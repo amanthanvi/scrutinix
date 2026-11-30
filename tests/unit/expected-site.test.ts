@@ -139,10 +139,13 @@ describe("compareExpectedSite", () => {
       outcome: "mismatch",
       sentence: "This link belongs to paypal.com, not 1.1.1.1.",
     });
-    // A bare number is a name, not an address.
-    expect(compareExpectedSite(parse, real, "7")).toMatchObject({
-      outcome: "unknown",
-    });
+    // A bare number is a name, not an address. tldts 7.6 reports these
+    // as IPv4 (a browser would too); this field still does not.
+    for (const typed of ["7", "2130706433"]) {
+      expect(compareExpectedSite(parse, real, typed), typed).toMatchObject({
+        outcome: "unknown",
+      });
+    }
   });
 
   it("treats a site under a hosting suffix as its own site", () => {

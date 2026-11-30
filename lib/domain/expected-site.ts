@@ -48,9 +48,12 @@ function expectedIp(parse: ParseHostname, expected: string): string | null {
     const host = expected.split(/[/?#]/, 1)[0] ?? "";
     if (host.startsWith("[")) {
       link = `https://${expected}`;
-    } else if (parse(host).isIp) {
+    } else if ((host.includes(".") || host.includes(":")) && parse(host).isIp) {
       // A bare IPv6 address (two or more colons) needs brackets to be a
       // link; an IPv4 address with a port is a link as typed.
+      // tldts 7.6 reports a bare integer ("7", "2130706433") as an IPv4
+      // address, the way a browser would. This field treats that as a
+      // name: only a dotted or colon address is compared as an IP.
       const bracketed = host.split(":").length > 2 ? `[${host}]` : host;
       link = `https://${bracketed}${expected.slice(host.length)}`;
     } else {
