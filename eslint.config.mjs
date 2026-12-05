@@ -87,6 +87,18 @@ const config = [
         "error",
         { ignoreVoid: true },
       ],
+      // Named `z` is Zod 4's whole namespace re-export; Turbopack cannot
+      // prune locales from it (~97 KB vs ~37 KB gzip on the eager chunk).
+      // Use syntax (not importNames) so `import * as z` stays allowed.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportDeclaration[source.value='zod'] > ImportSpecifier[imported.name='z']",
+          message:
+            'Import Zod as `import * as z from "zod"` (not `import { z } from "zod"`). The named `z` re-export ships every Zod 4 locale into the eager chunk.',
+        },
+      ],
     },
   },
   {
