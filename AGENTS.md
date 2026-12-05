@@ -117,11 +117,11 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 
 Mechanically checked rules. Prefer extending these over adding prose.
 
-| Rule | Enforcement |
-| --- | --- |
-| E2E specs use `pressTab` / `pressShiftTab` / `pageAtDefaultTextSize`; no raw Tab or `newCDPSession` in specs | `tests/unit/e2e-engine-helpers.test.ts` |
-| PR body Proof section quotes the current head SHA | `scripts/check-pr-proof.mjs` + Proof workflow |
-| Theme token pairs meet WCAG contrast | `scripts/check-contrast.mjs` + `tests/unit/contrast.test.ts` |
+| Rule                                                                                                         | Enforcement                                                  |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| E2E specs use `pressTab` / `pressShiftTab` / `pageAtDefaultTextSize`; no raw Tab or `newCDPSession` in specs | `tests/unit/e2e-engine-helpers.test.ts`                      |
+| PR body Proof section quotes the current head SHA                                                            | `scripts/check-pr-proof.mjs` + Proof workflow                |
+| Theme token pairs meet WCAG contrast                                                                         | `scripts/check-contrast.mjs` + `tests/unit/contrast.test.ts` |
 
 ## Self-Correction Log
 
