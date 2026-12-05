@@ -117,11 +117,11 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 
 Mechanically checked rules. Prefer extending these over adding prose.
 
-| Rule | Enforcement |
-| --- | --- |
+| Rule                                                                                                                        | Enforcement                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Client components/hooks must not statically import `verdict`, `registrable-domain`, `tldts`, or value-import `link-anatomy` | `eslint` `no-restricted-imports` on `components/**` and `hooks/**` (`eslint.config.mjs`) |
-| PR body Proof section quotes the current head SHA | `scripts/check-pr-proof.mjs` + Proof workflow |
-| Theme token pairs meet WCAG contrast | `scripts/check-contrast.mjs` + `tests/unit/contrast.test.ts` |
+| PR body Proof section quotes the current head SHA                                                                           | `scripts/check-pr-proof.mjs` + Proof workflow                                            |
+| Theme token pairs meet WCAG contrast                                                                                        | `scripts/check-contrast.mjs` + `tests/unit/contrast.test.ts`                             |
 
 ## Self-Correction Log
 
