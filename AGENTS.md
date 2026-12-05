@@ -113,6 +113,16 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 - Keep Cursor hook state and local IDE files out of git with `.cursor/*` in `.gitignore`, and keep the `!.cursor/skills/verify-scrutinix` exception so the verification skill symlink stays tracked. If hook state under `.cursor/` was ever tracked, drop it with `git rm -r --cached .cursor` while keeping files on disk.
 - `.gitignore` ignores `.cursor/*` except the `verify-scrutinix` skill symlink. Other Cursor hook state and local rules under that tree stay unversioned.
 
+## Enforced rules
+
+Mechanically checked rules. Prefer extending these over adding prose.
+
+| Rule                                                                      | Enforcement                                                                               |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Import Zod as `import * as z from "zod"`, never `import { z } from "zod"` | `eslint` `no-restricted-syntax` on `ImportSpecifier` `z` from `zod` (`eslint.config.mjs`) |
+| PR body Proof section quotes the current head SHA                         | `scripts/check-pr-proof.mjs` + Proof workflow                                             |
+| Theme token pairs meet WCAG contrast                                      | `scripts/check-contrast.mjs` + `tests/unit/contrast.test.ts`                              |
+
 ## Self-Correction Log
 
 - 2026-03-09: Next.js App Router no longer accepts `themeColor` in `metadata`; move it to the `viewport` export to avoid build warnings.
@@ -145,7 +155,6 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 - 2026-10-06: Same-lightness hues cannot meet 3:1 against each other and the ground at once; the strip separates flagged / caution / found-nothing by shape (solid / hatch / dash), and the contrast guard checks each mark against the track instead.
 - 2026-10-06: `hooks/use-link-anatomy.ts` caches the loaded tldts parser at module level, so a DOM test that must see the pre-parser render has to run before any test in the same file loads it (vitest isolates files, not tests).
 - 2026-10-06: Flex children are blockified, so Chromium's accessible name puts spaces between them ("malicious. scrutinix.test /login"). The compact row anatomy keeps one `sr-only` string and hides the visual parts; e2e should find rows by role name, not `getByText`, which now matches both.
-- 2026-10-06: Import Zod as `import * as z from "zod"`, never `import { z } from "zod"`. The named `z` is a re-exported namespace object Turbopack cannot prune, so every Zod 4 locale ships in the home page's eager chunk (97 KB vs 37 KB on the wire) and mobile Lighthouse Performance drops below the 0.90 gate.
 - 2026-10-06: Satori wraps share-card headlines on its own and justifies the first line ("before you", "click." alone). `lib/og/cards.tsx` breaks the default headline into explicit flex rows; check `/opengraph-image` at 1200x630 after any copy change.
 - 2026-10-06: A strip state drawn as a left-anchored partial length reads as progress, because the strip is the streaming indicator. Settled states use shapes whose length cannot read as "stuck at 50%" (the partial answer is a centred block that grows from the centre).
 - 2026-10-06: `toBeInViewport()` passes on a one-pixel sliver. A bring-into-view test must start with the target well off-screen after any layout shrink (re-scan from the bottom of a long page) and assert `{ ratio: 1 }`; confirm it fails with the scroll removed.
