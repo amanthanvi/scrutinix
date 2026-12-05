@@ -94,6 +94,44 @@ const config = [
     files: ["lib/server/logger.ts"],
     rules: { "no-console": "off" },
   },
+  {
+    // Client islands must not statically pull the Public Suffix List.
+    // verdict → registrable-domain → tldts; link-anatomy values belong in
+    // the lazy parser chunk (lib/client/link-parser.ts). Type-only
+    // link-anatomy imports stay allowed. Dynamic import() of verdict
+    // (history scoredSignals backfill) is not covered by this rule.
+    files: ["components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/lib/domain/verdict",
+              message:
+                "Do not statically import @/lib/domain/verdict from client code (it pulls tldts via registrable-domain). Use dynamic import() for history backfill, or @/lib/domain/reputation / @/lib/domain/verdict-guidance for shared thresholds and copy.",
+            },
+            {
+              name: "@/lib/domain/registrable-domain",
+              message:
+                "Do not import @/lib/domain/registrable-domain from client code. Load the PSL through getLoadedLinkParser() / loadLinkParser() (@/lib/client/link-parser).",
+            },
+            {
+              name: "@/lib/domain/link-anatomy",
+              allowTypeImports: true,
+              message:
+                "Value imports of @/lib/domain/link-anatomy pull tldts into the eager chunk. Use `import type`, or load splitLinkAnatomy via getLoadedLinkParser().",
+            },
+            {
+              name: "tldts",
+              message:
+                "Do not import tldts from client components or hooks. Load it only through @/lib/client/link-parser.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export default config;
