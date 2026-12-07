@@ -1,4 +1,3 @@
-import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetEnvForTests } from "@/lib/config/env";
@@ -8,7 +7,15 @@ import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { verifySharePayload } from "@/lib/server/share-signing";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";
 import { runSslSignal } from "@/lib/server/signals/ssl";
-import { server } from "@/tests/setup/msw.server";
+import {
+  batchEvents,
+  installAnalyzeHandlers,
+  parseNdjsonEvents,
+  postAnalyze,
+  postBatchAnalyze,
+  scanEvents,
+  scanRequest,
+} from "@/tests/integration/helpers";
 
 // DNSBL lookups ride raw DNS, which MSW cannot intercept; stub them out.
 vi.mock("@/lib/server/providers/dnsbl", () => ({
@@ -97,20 +104,9 @@ beforeEach(() => {
 
 describe("analysis routes", () => {
   it("streams single analysis events", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
-    );
-
-    const events = await parseNdjsonEvents(response);
+    const events = await scanEvents({ url: "example.com" });
 
     expect(events[0]?.type).toBe("scan_started");
     expect(
@@ -135,17 +131,9 @@ describe("analysis routes", () => {
   });
 
   it("rejects cross-origin scan requests", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: "https://evil.example",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
+    const response = await postAnalyze(
+      { url: "example.com" },
+      { headers: { origin: "https://evil.example" } },
     );
 
     expect(response.status).toBe(403);
@@ -154,17 +142,9 @@ describe("analysis routes", () => {
   });
 
   it("rejects opaque browser origins", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: "null",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
+    const response = await postAnalyze(
+      { url: "example.com" },
+      { headers: { origin: "null" } },
     );
 
     expect(response.status).toBe(403);
@@ -173,18 +153,11 @@ describe("analysis routes", () => {
   });
 
   it("allows same-origin scan requests", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: "http://localhost",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
+    const response = await postAnalyze(
+      { url: "example.com" },
+      { headers: { origin: "http://localhost" } },
     );
 
     expect(response.status).toBe(200);
@@ -193,20 +166,17 @@ describe("analysis routes", () => {
   });
 
   it("rejects a same-host origin with a different scheme", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const requestBody = JSON.stringify({ url: "example.com" });
-    const mismatchedResponse = await POST(
-      new Request("https://scrutinix.example/api/analyze", {
-        method: "POST",
+    const mismatchedResponse = await postAnalyze(
+      { url: "example.com" },
+      {
+        origin: "https://scrutinix.example",
         headers: {
-          "content-type": "application/json",
           host: "scrutinix.example",
           origin: "http://scrutinix.example",
         },
-        body: requestBody,
-      }),
+      },
     );
 
     if (mismatchedResponse.status === 200) {
@@ -214,16 +184,15 @@ describe("analysis routes", () => {
     }
     expect(mismatchedResponse.status).toBe(403);
 
-    const matchingResponse = await POST(
-      new Request("https://scrutinix.example/api/analyze", {
-        method: "POST",
+    const matchingResponse = await postAnalyze(
+      { url: "example.com" },
+      {
+        origin: "https://scrutinix.example",
         headers: {
-          "content-type": "application/json",
           host: "scrutinix.example",
           origin: "https://scrutinix.example",
         },
-        body: requestBody,
-      }),
+      },
     );
 
     expect(matchingResponse.status).toBe(200);
@@ -231,21 +200,18 @@ describe("analysis routes", () => {
   });
 
   it("matches the browser origin against the Host header, not request.url", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
     // Behind `next start`, request.url reports the server's configured
     // hostname (localhost) even when the browser connected via 127.0.0.1.
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
+    const response = await postAnalyze(
+      { url: "example.com" },
+      {
         headers: {
-          "content-type": "application/json",
           host: "127.0.0.1:3000",
           origin: "http://127.0.0.1:3000",
         },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -253,20 +219,18 @@ describe("analysis routes", () => {
   });
 
   it("rejects an origin spoofed through X-Forwarded-Host", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const response = await POST(
-      new Request("https://scrutinix.example/api/analyze", {
-        method: "POST",
+    const response = await postAnalyze(
+      { url: "example.com" },
+      {
+        origin: "https://scrutinix.example",
         headers: {
-          "content-type": "application/json",
           host: "scrutinix.example",
           origin: "https://attacker.example",
           "x-forwarded-host": "attacker.example",
         },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
+      },
     );
 
     if (response.status === 200) {
@@ -276,20 +240,9 @@ describe("analysis routes", () => {
   });
 
   it("reports RDAP outages as whois signal errors and partial failure", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers({ rdapStatus: 504 });
+    installAnalyzeHandlers({ rdapStatus: 504 });
 
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
-    );
-
-    const events = await parseNdjsonEvents(response);
+    const events = await scanEvents({ url: "example.com" });
     const completion = events.at(-1);
 
     expect(completion?.type).toBe("scan_complete");
@@ -307,20 +260,9 @@ describe("analysis routes", () => {
   });
 
   it("treats an RDAP 404 as an honest no-record answer, not an error", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers({ rdapStatus: 404 });
+    installAnalyzeHandlers({ rdapStatus: 404 });
 
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ url: "example.com" }),
-      }),
-    );
-
-    const events = await parseNdjsonEvents(response);
+    const events = await scanEvents({ url: "example.com" });
     const completion = events.at(-1);
 
     expect(completion?.result).toMatchObject({
@@ -339,33 +281,12 @@ describe("analysis routes", () => {
   });
 
   it("re-runs partial-failure results so recovered providers can contribute", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    const { virusTotalLookup } = installHandlers({
+    const { virusTotalLookup } = installAnalyzeHandlers({
       virusTotalStatuses: [503, undefined],
     });
 
-    const requestBody = JSON.stringify({ url: "partial.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({ url: "partial.example" });
+    const secondEvents = await scanEvents({ url: "partial.example" });
     const firstCompletion = firstEvents.at(-1);
     const secondCompletion = secondEvents.at(-1);
 
@@ -402,28 +323,12 @@ describe("analysis routes", () => {
   });
 
   it("re-runs warning-degraded threat-feed results after a source recovers", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    const { urlhausLookup } = installHandlers({
+    const { urlhausLookup } = installAnalyzeHandlers({
       urlhausStatuses: [503, undefined],
     });
 
-    const requestBody = JSON.stringify({ url: "feed-recovery.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({ url: "feed-recovery.example" });
+    const secondEvents = await scanEvents({ url: "feed-recovery.example" });
 
     expect(firstEvents.at(-1)?.result).toMatchObject({
       signals: {
@@ -448,28 +353,14 @@ describe("analysis routes", () => {
   });
 
   it("re-runs results after the URLhaus host fallback recovers", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    const { urlhausHostLookup } = installHandlers({
+    const { urlhausHostLookup } = installAnalyzeHandlers({
       urlhausHostStatuses: [503, undefined],
     });
 
-    const requestBody = JSON.stringify({ url: "host-feed-recovery.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({ url: "host-feed-recovery.example" });
+    const secondEvents = await scanEvents({
+      url: "host-feed-recovery.example",
+    });
 
     expect(firstEvents.at(-1)?.result).toMatchObject({
       signals: {
@@ -496,29 +387,17 @@ describe("analysis routes", () => {
   });
 
   it("re-runs lexical-fallback results after the local classifier recovers", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
     classifierMock
       .mockRejectedValueOnce(new Error("Classifier unavailable."))
       .mockResolvedValue(benignClassification);
 
-    const requestBody = JSON.stringify({ url: "classifier-recovery.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({
+      url: "classifier-recovery.example",
+    });
+    const secondEvents = await scanEvents({
+      url: "classifier-recovery.example",
+    });
 
     expect(firstEvents.at(-1)?.result).toMatchObject({
       signals: {
@@ -551,8 +430,7 @@ describe("analysis routes", () => {
   });
 
   it("re-runs incomplete redirect results after the chain recovers", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
     const terminalError =
       "The redirect probe stopped before the chain was fully followed (time budget exhausted).";
     redirectMock
@@ -573,23 +451,8 @@ describe("analysis routes", () => {
       })
       .mockResolvedValueOnce(cleanRedirectResult);
 
-    const requestBody = JSON.stringify({ url: "redirect-recovery.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({ url: "redirect-recovery.example" });
+    const secondEvents = await scanEvents({ url: "redirect-recovery.example" });
 
     expect(firstEvents.at(-1)?.result).toMatchObject({
       signals: {
@@ -617,8 +480,7 @@ describe("analysis routes", () => {
   });
 
   it("treats an unexpected TLS probe failure as lost coverage, never cached", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
     const sslMock = vi.mocked(runSslSignal);
     sslMock.mockResolvedValueOnce({
       protocol: null,
@@ -637,17 +499,8 @@ describe("analysis routes", () => {
       probeFailed: true,
     });
 
-    const requestBody = JSON.stringify({ url: "tls-probe-failure.example" });
-    const send = () =>
-      POST(
-        new Request("http://localhost/api/analyze", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: requestBody,
-        }),
-      );
-    const firstEvents = await parseNdjsonEvents(await send());
-    const secondEvents = await parseNdjsonEvents(await send());
+    const firstEvents = await scanEvents({ url: "tls-probe-failure.example" });
+    const secondEvents = await scanEvents({ url: "tls-probe-failure.example" });
 
     // Partial: the details show the scan's reference, and the cache skips it.
     expect(firstEvents.at(-1)?.result).toMatchObject({
@@ -664,30 +517,10 @@ describe("analysis routes", () => {
   });
 
   it("replays signal_result events and sets cached on cache hits", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const requestBody = JSON.stringify({ url: "cache-hit.example" });
-    const firstResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: requestBody,
-      }),
-    );
-    const firstEvents = await parseNdjsonEvents(firstResponse);
-    const secondResponse = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: requestBody,
-      }),
-    );
-    const secondEvents = await parseNdjsonEvents(secondResponse);
+    const firstEvents = await scanEvents({ url: "cache-hit.example" });
+    const secondEvents = await scanEvents({ url: "cache-hit.example" });
 
     expect(firstEvents[0]).toMatchObject({
       type: "scan_started",
@@ -717,20 +550,11 @@ describe("analysis routes", () => {
   });
 
   it("streams batch analysis events", async () => {
-    const { POST } = await import("@/app/api/analyze/batch/route");
-    installHandlers();
+    installAnalyzeHandlers();
 
-    const response = await POST(
-      new Request("http://localhost/api/analyze/batch", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ urls: ["example.com", "https://example.org"] }),
-      }),
-    );
-
-    const events = await parseNdjsonEvents(response);
+    const events = await batchEvents({
+      urls: ["example.com", "https://example.org"],
+    });
 
     expect(events[0]?.type).toBe("batch_started");
     expect(events.filter((event) => event.type === "url_started")).toHaveLength(
@@ -744,14 +568,6 @@ describe("analysis routes", () => {
 
   describe("server-issued share links", () => {
     const SECRET = "integration-share-secret-0123456789abcdef";
-
-    function scanRequest(path: string, body: unknown) {
-      return new Request(`http://localhost${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    }
 
     function expectSignedShare(
       result:
@@ -776,16 +592,11 @@ describe("analysis routes", () => {
     it("signs every completed single scan, cache hits included", async () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
       resetEnvForTests();
-      const { POST } = await import("@/app/api/analyze/route");
-      installHandlers();
+      installAnalyzeHandlers();
 
       const body = { url: "share-signing.example" };
-      const first = await parseNdjsonEvents(
-        await POST(scanRequest("/api/analyze", body)),
-      );
-      const second = await parseNdjsonEvents(
-        await POST(scanRequest("/api/analyze", body)),
-      );
+      const first = await scanEvents(body);
+      const second = await scanEvents(body);
 
       expect(first.at(-1)?.type).toBe("scan_complete");
       expectSignedShare(first.at(-1)?.result);
@@ -797,7 +608,7 @@ describe("analysis routes", () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
       resetEnvForTests();
       const { POST } = await import("@/app/api/analyze/route");
-      installHandlers();
+      installAnalyzeHandlers();
       // Only the clock is faked; the stream's own timers stay real.
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
@@ -833,16 +644,11 @@ describe("analysis routes", () => {
     it("signs every batch result", async () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
       resetEnvForTests();
-      const { POST } = await import("@/app/api/analyze/batch/route");
-      installHandlers();
+      installAnalyzeHandlers();
 
-      const events = await parseNdjsonEvents(
-        await POST(
-          scanRequest("/api/analyze/batch", {
-            urls: ["example.com", "https://example.org"],
-          }),
-        ),
-      );
+      const events = await batchEvents({
+        urls: ["example.com", "https://example.org"],
+      });
       const completed = events.filter((event) => event.type === "url_complete");
       expect(completed).toHaveLength(2);
       for (const event of completed) expectSignedShare(event.result);
@@ -860,12 +666,9 @@ describe("analysis routes", () => {
     it("issues an unsigned share when no secret is configured", async () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", "");
       resetEnvForTests();
-      const { POST } = await import("@/app/api/analyze/route");
-      installHandlers();
+      installAnalyzeHandlers();
 
-      const events = await parseNdjsonEvents(
-        await POST(scanRequest("/api/analyze", { url: "unsigned.example" })),
-      );
+      const events = await scanEvents({ url: "unsigned.example" });
       const share = events.at(-1)?.result?.share;
       expect(decodeSharedSnapshot(share?.payload)).not.toBeNull();
       expect(share?.sig).toBeUndefined();
@@ -904,17 +707,11 @@ describe("analysis routes", () => {
 
     const { POST } = await import("@/app/api/analyze/batch/route");
     const response = await POST(
-      new Request("http://localhost/api/analyze/batch", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          urls: Array.from(
-            { length: 10 },
-            (_, index) => `https://batch-${index}.example`,
-          ),
-        }),
+      scanRequest("/api/analyze/batch", {
+        urls: Array.from(
+          { length: 10 },
+          (_, index) => `https://batch-${index}.example`,
+        ),
       }),
     );
 
@@ -952,18 +749,12 @@ describe("analysis routes", () => {
     });
 
     const { POST } = await import("@/app/api/analyze/batch/route");
-    installHandlers();
+    installAnalyzeHandlers();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await POST(
-      new Request("http://localhost/api/analyze/batch", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          urls: ["example.com", "https://bad.example/test"],
-        }),
+      scanRequest("/api/analyze/batch", {
+        urls: ["example.com", "https://bad.example/test"],
       }),
     );
 
@@ -1004,14 +795,7 @@ describe("analysis routes", () => {
   });
 
   it("returns specific validation errors for a bad URL", async () => {
-    const { POST } = await import("@/app/api/analyze/route");
-    const response = await POST(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: "ftp://files.example/a" }),
-      }),
-    );
+    const response = await postAnalyze({ url: "ftp://files.example/a" });
 
     expect(response.status).toBe(400);
     const body = (await response.json()) as {
@@ -1024,14 +808,7 @@ describe("analysis routes", () => {
   });
 
   it("returns a specific batch-size error", async () => {
-    const { POST } = await import("@/app/api/analyze/batch/route");
-    const response = await POST(
-      new Request("http://localhost/api/analyze/batch", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ urls: [] }),
-      }),
-    );
+    const response = await postBatchAnalyze({ urls: [] });
 
     expect(response.status).toBe(400);
     const body = (await response.json()) as {
@@ -1060,11 +837,7 @@ describe("analysis routes", () => {
     try {
       const { POST } = await import("@/app/api/analyze/route");
       const response = await POST(
-        new Request("http://localhost/api/analyze", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ url: "https://example.com/" }),
-        }),
+        scanRequest("/api/analyze", { url: "https://example.com/" }),
       );
       const text = await response.text();
 
@@ -1109,13 +882,9 @@ describe("analysis routes", () => {
 
     try {
       const { POST } = await import("@/app/api/analyze/route");
-      installHandlers();
+      installAnalyzeHandlers();
       const safeResponse = await POST(
-        new Request("http://localhost/api/analyze", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ url: "https://example.com/" }),
-        }),
+        scanRequest("/api/analyze", { url: "https://example.com/" }),
       );
       const safeText = await safeResponse.text();
       expect(safeText).toContain("VirusTotal API key is not configured.");
@@ -1128,13 +897,9 @@ describe("analysis routes", () => {
         }),
       }));
       const { POST: failingPost } = await import("@/app/api/analyze/route");
-      installHandlers();
+      installAnalyzeHandlers();
       const failingResponse = await failingPost(
-        new Request("http://localhost/api/analyze", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ url: "https://example.com/" }),
-        }),
+        scanRequest("/api/analyze", { url: "https://example.com/" }),
       );
       const failingText = await failingResponse.text();
       expect(failingText).toContain("This check could not be completed.");
@@ -1161,12 +926,11 @@ describe("analysis routes", () => {
     );
 
     const response = await POST(
-      new Request("http://localhost/api/analyze/batch", {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ urls: ["https://example.com/"] }),
-      }),
+      scanRequest(
+        "/api/analyze/batch",
+        { urls: ["https://example.com/"] },
+        { signal: controller.signal },
+      ),
     );
     const text = await response.text();
 
@@ -1178,137 +942,3 @@ describe("analysis routes", () => {
     expect(text).not.toContain("redis://");
   });
 });
-
-async function parseNdjsonEvents(response: Response) {
-  const text = await response.text();
-  const events =
-    text.trim().length === 0
-      ? []
-      : text
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean)
-          .map(
-            (line) =>
-              JSON.parse(line) as {
-                type: string;
-                cached?: boolean;
-                url?: string;
-                results?: { share?: { payload?: string; sig?: string } }[];
-                result?: {
-                  url?: string;
-                  share?: { payload?: string; sig?: string };
-                  verdict?: string;
-                  metadata?: {
-                    cacheHit?: boolean;
-                    partialFailure?: boolean;
-                    completedAt?: string;
-                    checkedAt?: string;
-                    scanId?: string;
-                  };
-                };
-              },
-          );
-
-  // Keepalive frames are timing-dependent chatter; assertions target the
-  // semantic event stream.
-  return events.filter((event) => event.type !== "keepalive");
-}
-
-function installHandlers(
-  options: {
-    rdapStatus?: number;
-    urlhausHostStatuses?: readonly (number | undefined)[];
-    urlhausStatuses?: readonly (number | undefined)[];
-    virusTotalStatus?: number;
-    virusTotalStatuses?: readonly (number | undefined)[];
-  } = {},
-) {
-  let urlhausHostRequest = 0;
-  const urlhausHostLookup = vi.fn(() => {
-    const status = options.urlhausHostStatuses?.[urlhausHostRequest];
-    urlhausHostRequest += 1;
-
-    return status
-      ? new HttpResponse(null, { status })
-      : HttpResponse.json({ query_status: "no_results" });
-  });
-  let urlhausRequest = 0;
-  const urlhausLookup = vi.fn(() => {
-    const status = options.urlhausStatuses?.[urlhausRequest];
-    urlhausRequest += 1;
-
-    return status
-      ? new HttpResponse(null, { status })
-      : HttpResponse.json({ query_status: "no_results" });
-  });
-  let virusTotalRequest = 0;
-  const virusTotalLookup = vi.fn(() => {
-    const status =
-      options.virusTotalStatuses?.[virusTotalRequest] ??
-      options.virusTotalStatus;
-    virusTotalRequest += 1;
-
-    return status
-      ? new HttpResponse(null, { status })
-      : HttpResponse.json({
-          data: {
-            attributes: {
-              last_analysis_stats: {
-                malicious: 0,
-                suspicious: 0,
-                harmless: 5,
-                undetected: 20,
-                timeout: 0,
-              },
-              last_analysis_results: {},
-            },
-          },
-        });
-  });
-
-  server.use(
-    http.get("https://www.virustotal.com/api/v3/urls/:id", virusTotalLookup),
-    http.post("https://safebrowsing.googleapis.com/v4/threatMatches:find", () =>
-      HttpResponse.json({ matches: [] }),
-    ),
-    http.post("https://urlhaus-api.abuse.ch/v1/url/", urlhausLookup),
-    http.post("https://urlhaus-api.abuse.ch/v1/host/", urlhausHostLookup),
-    http.post("https://threatfox-api.abuse.ch/api/v1/", () =>
-      HttpResponse.json({ query_status: "no_result", data: [] }),
-    ),
-    http.get(
-      "https://openphish.com/feed.txt",
-      () => new HttpResponse("", { status: 200 }),
-    ),
-    http.get("https://rdap.org/domain/:hostname", () =>
-      options.rdapStatus
-        ? new HttpResponse(null, { status: options.rdapStatus })
-        : HttpResponse.json({
-            handle: "EXAMPLE-1",
-            country: "US",
-            entities: [
-              {
-                roles: ["registrar"],
-                vcardArray: [
-                  "vcard",
-                  [["fn", {}, "text", "Example Registrar"]],
-                ],
-              },
-            ],
-            events: [
-              {
-                eventAction: "registration",
-                eventDate: "2010-01-01T00:00:00.000Z",
-              },
-              {
-                eventAction: "expiration",
-                eventDate: "2030-01-01T00:00:00.000Z",
-              },
-            ],
-          }),
-    ),
-  );
-
-  return { urlhausHostLookup, urlhausLookup, virusTotalLookup };
-}

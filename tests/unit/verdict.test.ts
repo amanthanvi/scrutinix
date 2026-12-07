@@ -22,10 +22,25 @@ import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
 import {
   createPendingSignalResults,
   signalNames,
+  type ClassificationFinding,
+  type DNSData,
+  type MLSignalData,
+  type RedirectData,
+  type SignalResult,
   type SignalResults,
+  type SSLData,
   type ThreatFeedsData,
   type VirusTotalData,
+  type WhoisData,
 } from "@/lib/domain/types";
+
+function failedSignal(error: string, durationMs = 1): SignalResult<never> {
+  return { status: "error", data: null, error, durationMs };
+}
+
+function skippedSignal(error: string, durationMs = 0): SignalResult<never> {
+  return { status: "skipped", data: null, error, durationMs };
+}
 
 function withVirusTotal(signals: SignalResults, data: Partial<VirusTotalData>) {
   signals.virusTotal = {
@@ -41,6 +56,26 @@ function withVirusTotal(signals: SignalResults, data: Partial<VirusTotalData>) {
       results: [],
       permalink: "https://www.virustotal.com/gui/url/example",
       ...data,
+    },
+  };
+}
+
+function withSafeBrowsing(
+  signals: SignalResults,
+  threatTypes: readonly string[] = [],
+  options: { checkedAt?: string; durationMs?: number } = {},
+) {
+  signals.googleSafeBrowsing = {
+    status: "success",
+    error: null,
+    durationMs: options.durationMs ?? 8,
+    data: {
+      checkedAt: options.checkedAt ?? "2026-03-06T00:00:00.000Z",
+      matches: threatTypes.map((threatType) => ({
+        threatType,
+        platformType: "ANY_PLATFORM",
+        threatEntryType: "URL",
+      })),
     },
   };
 }
@@ -62,93 +97,198 @@ function withThreatFeedMatches(
   };
 }
 
-function markUnreachable(signals: SignalResults) {
+function withMlEnsemble(
+  signals: SignalResults,
+  data: Partial<Omit<MLSignalData, "lexicalModel" | "transformerModel">> & {
+    lexicalModel?: Partial<ClassificationFinding>;
+    transformerModel?: Partial<ClassificationFinding> | null;
+  },
+  durationMs = 12,
+) {
+  const lexicalModel: ClassificationFinding = {
+    label: "benign",
+    score: 0.09,
+    reasons: ["No suspicious lexical patterns were found."],
+    model: "lexical-heuristic",
+    ...data.lexicalModel,
+  };
+  const transformerModel: ClassificationFinding | null =
+    data.transformerModel === undefined || data.transformerModel === null
+      ? null
+      : {
+          label: "benign",
+          score: 0.12,
+          reasons: ["Hosted model did not detect malware patterns."],
+          model: "huggingface",
+          ...data.transformerModel,
+        };
+  signals.mlEnsemble = {
+    status: "success",
+    error: null,
+    durationMs,
+    data: {
+      transformerModel,
+      lexicalModel,
+      consensusLabel: data.consensusLabel ?? lexicalModel.label,
+      consensusScore: data.consensusScore ?? lexicalModel.score,
+      reasons: data.reasons ?? [...lexicalModel.reasons],
+      warnings: data.warnings ?? [],
+    },
+  };
+}
+
+function withSsl(
+  signals: SignalResults,
+  data: Partial<SSLData> = {},
+  durationMs = 12,
+) {
   signals.ssl = {
     status: "success",
     error: null,
-    durationMs: 12,
+    durationMs,
     data: {
+      protocol: "TLSv1.3",
+      available: true,
+      validationState: "trusted",
+      authorized: true,
+      authorizationError: null,
+      issuer: "Example CA",
+      subject: "example.com",
+      validFrom: "2025-01-01T00:00:00.000Z",
+      validTo: "2027-01-01T00:00:00.000Z",
+      daysRemaining: 365,
+      selfSigned: false,
+      fingerprint256: "abc",
+      observations: [],
+      ...data,
+    },
+  };
+}
+
+function withUnavailableSsl(
+  signals: SignalResults,
+  data: Partial<SSLData> = {},
+  durationMs = 12,
+) {
+  withSsl(
+    signals,
+    {
       protocol: null,
       available: false,
       validationState: "unavailable",
       authorized: false,
-      authorizationError: null,
       issuer: null,
       subject: null,
       validFrom: null,
       validTo: null,
       daysRemaining: null,
-      selfSigned: false,
       fingerprint256: null,
       observations: ["The host did not complete a TLS handshake."],
+      ...data,
     },
-  };
-  signals.redirectChain = {
+    durationMs,
+  );
+}
+
+function withWhois(signals: SignalResults, data: Partial<WhoisData> = {}) {
+  signals.whois = {
     status: "success",
     error: null,
     durationMs: 12,
     data: {
-      finalUrl: "https://dead.example/",
-      totalHops: 0,
-      httpsUpgraded: false,
-      reachable: false,
-      terminalStatus: null,
-      terminalError: "The host did not respond to the redirect probe.",
-      hops: [],
-      observations: ["The host did not respond to the redirect probe."],
+      subjectType: "domain",
+      available: true,
+      registrar: "Example Registrar",
+      registeredAt: "2020-01-01T00:00:00.000Z",
+      updatedAt: null,
+      expiresAt: null,
+      ageDays: 365,
+      country: null,
+      handle: null,
+      rdapUrl: "https://rdap.example.com/domain/example.com",
+      observations: [],
+      ...data,
     },
   };
+}
+
+function withDns(signals: SignalResults, data: Partial<DNSData> = {}) {
   signals.dns = {
     status: "success",
     error: null,
     durationMs: 12,
     data: {
       subjectType: "hostname",
-      addresses: [],
+      addresses: ["93.184.216.34"],
       cnames: [],
-      mx: [],
+      mx: ["mx.example.com"],
       txt: [],
-      nameservers: [],
+      nameservers: ["ns1.example.com"],
       reverseHostnames: [],
       anomalies: [],
-      observations: ["The hostname did not resolve to address records."],
+      observations: [],
+      ...data,
     },
   };
+}
+
+function withRedirectChain(
+  signals: SignalResults,
+  data: Partial<RedirectData> = {},
+  durationMs = 12,
+) {
+  const finalUrl = data.finalUrl ?? "https://example.com/";
+  signals.redirectChain = {
+    status: "success",
+    error: null,
+    durationMs,
+    data: {
+      finalUrl,
+      totalHops: 0,
+      httpsUpgraded: false,
+      reachable: true,
+      terminalStatus: 200,
+      terminalError: null,
+      hops: [{ url: finalUrl, status: 200 }],
+      observations: [],
+      ...data,
+    },
+  };
+}
+
+function markUnreachable(signals: SignalResults) {
+  withUnavailableSsl(signals);
+  withRedirectChain(signals, {
+    finalUrl: "https://dead.example/",
+    reachable: false,
+    terminalStatus: null,
+    terminalError: "The host did not respond to the redirect probe.",
+    hops: [],
+    observations: ["The host did not respond to the redirect probe."],
+  });
+  withDns(signals, {
+    addresses: [],
+    mx: [],
+    nameservers: [],
+    observations: ["The hostname did not resolve to address records."],
+  });
 }
 
 describe("a plain-HTTP link with no certificate in its path", () => {
   it("counts the certificate check as one that didn't apply, never as lost coverage", async () => {
     const signals = await fixtureSignals("example.com");
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 3,
-      data: {
-        protocol: null,
-        available: false,
-        validationState: "unavailable",
-        authorized: false,
-        authorizationError: null,
-        issuer: null,
-        subject: null,
-        validFrom: null,
-        validTo: null,
-        daysRemaining: null,
-        selfSigned: false,
-        fingerprint256: null,
+    withUnavailableSsl(
+      signals,
+      {
         noHttps: true,
         observations: [
           "This link never moves to HTTPS, so there's no certificate to check.",
         ],
       },
-    };
+      3,
+    );
     const skipped = structuredClone(signals);
-    skipped.ssl = {
-      status: "skipped",
-      error: "Not applicable.",
-      data: null,
-      durationMs: 3,
-    };
+    skipped.ssl = skippedSignal("Not applicable.", 3);
 
     const { verdict, threatInfo } = buildThreatAssessment(signals);
     // /about's arithmetic: the cell says "didn't apply", so it adds what a
@@ -179,42 +319,8 @@ describe("buildThreatAssessment", () => {
 
   it("returns safe when only low-risk local signals succeed", () => {
     const signals = createPendingSignalResults();
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: "TLSv1.3",
-        available: true,
-        validationState: "trusted",
-        authorized: true,
-        authorizationError: null,
-        issuer: "Example CA",
-        subject: "example.com",
-        validFrom: "2025-01-01T00:00:00.000Z",
-        validTo: "2027-01-01T00:00:00.000Z",
-        daysRemaining: 180,
-        selfSigned: false,
-        fingerprint256: "abc",
-        observations: [],
-      },
-    };
-    signals.dns = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "hostname",
-        addresses: ["93.184.216.34"],
-        cnames: [],
-        mx: ["mx.example.com"],
-        txt: [],
-        nameservers: ["ns1.example.com"],
-        reverseHostnames: [],
-        anomalies: [],
-        observations: [],
-      },
-    };
+    withSsl(signals, { daysRemaining: 180 });
+    withDns(signals);
 
     const result = buildThreatAssessment(signals);
 
@@ -224,35 +330,13 @@ describe("buildThreatAssessment", () => {
 
   it("promotes high-confidence reputation signals to malicious or critical", () => {
     const signals = createPendingSignalResults();
-    signals.virusTotal = {
-      status: "success",
-      error: null,
-      durationMs: 20,
-      data: {
-        malicious: 9,
-        suspicious: 2,
-        harmless: 1,
-        undetected: 12,
-        timeout: 0,
-        results: [],
-        permalink: "https://www.virustotal.com/gui/url/example",
-      },
-    };
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "SOCIAL_ENGINEERING",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
+    withVirusTotal(signals, {
+      malicious: 9,
+      suspicious: 2,
+      harmless: 1,
+      undetected: 12,
+    });
+    withSafeBrowsing(signals, ["SOCIAL_ENGINEERING"]);
 
     const result = buildThreatAssessment(signals);
 
@@ -264,124 +348,49 @@ describe("buildThreatAssessment", () => {
 
   it("reduces confidence when high-confidence sources disagree with a risk verdict", () => {
     const signals = createPendingSignalResults();
-    signals.virusTotal = {
-      status: "success",
-      error: null,
-      durationMs: 20,
-      data: {
-        malicious: 12,
-        suspicious: 1,
-        harmless: 10,
-        undetected: 20,
-        timeout: 0,
-        results: [],
-        permalink: "https://www.virustotal.com/gui/url/example",
+    withVirusTotal(signals, {
+      malicious: 12,
+      suspicious: 1,
+      harmless: 10,
+      undetected: 20,
+    });
+    withSafeBrowsing(signals);
+    withThreatFeedMatches(signals, []);
+    withMlEnsemble(signals, {
+      transformerModel: {
+        label: "malicious",
+        score: 0.81,
+        reasons: ["Hosted model predicted malware with 81% confidence."],
       },
-    };
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-      },
-    };
-    signals.threatFeeds = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-        observations: [],
-        warnings: [],
-      },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: {
-          label: "malicious",
-          score: 0.81,
-          reasons: ["Hosted model predicted malware with 81% confidence."],
-          model: "huggingface",
-        },
-        lexicalModel: {
-          label: "benign",
-          score: 0.08,
-          reasons: ["No suspicious lexical patterns were found."],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "risky",
-        consensusScore: 0.57,
-        reasons: [
-          "Hosted model predicted malware with 81% confidence.",
-          "No suspicious lexical patterns were found.",
-          "Model disagreement reduced the ensemble certainty.",
-        ],
-        warnings: [],
-      },
-    };
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: null,
-        available: false,
-        validationState: "unavailable",
-        authorized: false,
-        authorizationError: null,
-        issuer: null,
-        subject: null,
-        validFrom: null,
-        validTo: null,
-        daysRemaining: null,
-        selfSigned: false,
-        fingerprint256: null,
-        observations: ["The host did not complete a TLS handshake."],
-      },
-    };
-    signals.whois = {
-      status: "skipped",
-      error: "Registration lookups are not applicable to literal IP targets.",
-      durationMs: 2,
-      data: null,
-    };
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://45.151.155.223/x86_64",
-        totalHops: 0,
-        httpsUpgraded: false,
-        reachable: false,
-        terminalStatus: null,
-        terminalError: "The host did not respond to the redirect probe.",
-        hops: [],
-        observations: ["The host did not respond to the redirect probe."],
-      },
-    };
-    signals.dns = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "ip",
-        addresses: ["45.151.155.223"],
-        cnames: [],
-        mx: [],
-        txt: [],
-        nameservers: [],
-        reverseHostnames: [],
-        anomalies: [],
-        observations: ["DNS zone records do not apply to literal IP targets."],
-      },
-    };
+      lexicalModel: { score: 0.08 },
+      consensusLabel: "risky",
+      consensusScore: 0.57,
+      reasons: [
+        "Hosted model predicted malware with 81% confidence.",
+        "No suspicious lexical patterns were found.",
+        "Model disagreement reduced the ensemble certainty.",
+      ],
+    });
+    withUnavailableSsl(signals);
+    signals.whois = skippedSignal(
+      "Registration lookups are not applicable to literal IP targets.",
+      2,
+    );
+    withRedirectChain(signals, {
+      finalUrl: "https://45.151.155.223/x86_64",
+      reachable: false,
+      terminalStatus: null,
+      terminalError: "The host did not respond to the redirect probe.",
+      hops: [],
+      observations: ["The host did not respond to the redirect probe."],
+    });
+    withDns(signals, {
+      subjectType: "ip",
+      addresses: ["45.151.155.223"],
+      mx: [],
+      nameservers: [],
+      observations: ["DNS zone records do not apply to literal IP targets."],
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -394,135 +403,36 @@ describe("buildThreatAssessment", () => {
 
   it("raises invalid TLS endpoints into the suspicious band", () => {
     const signals = createPendingSignalResults();
-    signals.virusTotal = {
-      status: "success",
-      error: null,
-      durationMs: 20,
-      data: {
-        malicious: 0,
-        suspicious: 0,
-        harmless: 8,
-        undetected: 24,
-        timeout: 0,
-        results: [],
-        permalink: "https://www.virustotal.com/gui/url/example",
-      },
-    };
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-      },
-    };
-    signals.threatFeeds = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-        observations: [],
-        warnings: [],
-      },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: {
-          label: "benign",
-          score: 0.12,
-          reasons: ["Hosted model did not detect malware patterns."],
-          model: "huggingface",
-        },
-        lexicalModel: {
-          label: "benign",
-          score: 0.09,
-          reasons: ["No suspicious lexical patterns were found."],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "benign",
-        consensusScore: 0.1,
-        reasons: ["The ensemble found no direct malicious indicators."],
-        warnings: [],
-      },
-    };
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: "TLSv1.2",
-        available: true,
-        validationState: "invalid",
-        authorized: false,
-        authorizationError: "CERT_HAS_EXPIRED",
-        issuer: "Example CA",
-        subject: "expired.example",
-        validFrom: "2025-01-01T00:00:00.000Z",
-        validTo: "2025-01-31T00:00:00.000Z",
-        daysRemaining: -30,
-        selfSigned: false,
-        fingerprint256: "abc",
-        observations: [
-          "TLS validation failed: CERT_HAS_EXPIRED.",
-          "The TLS certificate is expired.",
-        ],
-      },
-    };
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://expired.example/",
-        totalHops: 0,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [{ url: "https://expired.example/", status: 200 }],
-        observations: [],
-      },
-    };
-    signals.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "Example Registrar",
-        registeredAt: "2020-01-01T00:00:00.000Z",
-        updatedAt: "2025-01-01T00:00:00.000Z",
-        expiresAt: "2027-01-01T00:00:00.000Z",
-        ageDays: 365,
-        country: "US",
-        handle: "12345",
-        rdapUrl: "https://rdap.example.com/domain/expired.example",
-        observations: [],
-      },
-    };
-    signals.dns = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "hostname",
-        addresses: ["203.0.113.10"],
-        cnames: [],
-        mx: ["mx.example.com"],
-        txt: [],
-        nameservers: ["ns1.example.com"],
-        reverseHostnames: [],
-        anomalies: [],
-        observations: [],
-      },
-    };
+    withVirusTotal(signals, { harmless: 8, undetected: 24 });
+    withSafeBrowsing(signals);
+    withThreatFeedMatches(signals, []);
+    withMlEnsemble(signals, {
+      transformerModel: {},
+      consensusScore: 0.1,
+      reasons: ["The ensemble found no direct malicious indicators."],
+    });
+    withSsl(signals, {
+      protocol: "TLSv1.2",
+      validationState: "invalid",
+      authorized: false,
+      authorizationError: "CERT_HAS_EXPIRED",
+      subject: "expired.example",
+      validTo: "2025-01-31T00:00:00.000Z",
+      daysRemaining: -30,
+      observations: [
+        "TLS validation failed: CERT_HAS_EXPIRED.",
+        "The TLS certificate is expired.",
+      ],
+    });
+    withRedirectChain(signals, { finalUrl: "https://expired.example/" });
+    withWhois(signals, {
+      updatedAt: "2025-01-01T00:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+      country: "US",
+      handle: "12345",
+      rdapUrl: "https://rdap.example.com/domain/expired.example",
+    });
+    withDns(signals, { addresses: ["203.0.113.10"] });
 
     // Checked 30 days after the certificate lapsed.
     const result = buildThreatAssessment(
@@ -544,30 +454,17 @@ describe("buildThreatAssessment", () => {
 
   it("treats a strong malicious ML verdict as suspicious even without reputation hits", () => {
     const signals = createPendingSignalResults();
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: null,
-        lexicalModel: {
-          label: "malicious",
-          score: 0.82,
-          reasons: [
-            "The URL targets a literal IP address instead of a domain.",
-            "The path or query references executable-style content such as x86_64, setup.",
-          ],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "malicious",
-        consensusScore: 0.82,
+    withMlEnsemble(signals, {
+      lexicalModel: {
+        label: "malicious",
+        score: 0.82,
         reasons: [
           "The URL targets a literal IP address instead of a domain.",
           "The path or query references executable-style content such as x86_64, setup.",
         ],
-        warnings: ["Hosted classifier failed with status 502."],
       },
-    };
+      warnings: ["Hosted classifier failed with status 502."],
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -577,124 +474,24 @@ describe("buildThreatAssessment", () => {
 
   it("caps clean-result confidence when a primary reputation source is incomplete", () => {
     const signals = createPendingSignalResults();
-    signals.virusTotal = {
-      status: "error",
-      error: "VirusTotal timed out.",
-      durationMs: 20,
-      data: null,
-    };
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-      },
-    };
-    signals.threatFeeds = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [],
-        observations: [],
-        warnings: [],
-      },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: {
-          label: "benign",
-          score: 0.12,
-          reasons: ["Hosted model did not detect malware patterns."],
-          model: "huggingface",
-        },
-        lexicalModel: {
-          label: "benign",
-          score: 0.07,
-          reasons: ["No suspicious lexical patterns were found."],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "benign",
-        consensusScore: 0.09,
-        reasons: ["The ensemble found no direct malicious indicators."],
-        warnings: [],
-      },
-    };
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: "TLSv1.3",
-        available: true,
-        validationState: "trusted",
-        authorized: true,
-        authorizationError: null,
-        issuer: "Example CA",
-        subject: "example.com",
-        validFrom: "2025-01-01T00:00:00.000Z",
-        validTo: "2027-01-01T00:00:00.000Z",
-        daysRemaining: 365,
-        selfSigned: false,
-        fingerprint256: "abc",
-        observations: [],
-      },
-    };
-    signals.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "Example Registrar",
-        registeredAt: "2020-01-01T00:00:00.000Z",
-        updatedAt: "2025-01-01T00:00:00.000Z",
-        expiresAt: "2027-01-01T00:00:00.000Z",
-        ageDays: 365,
-        country: "US",
-        handle: "12345",
-        rdapUrl: "https://rdap.example.com/domain/example.com",
-        observations: [],
-      },
-    };
-    signals.dns = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "hostname",
-        addresses: ["93.184.216.34"],
-        cnames: [],
-        mx: ["mx.example.com"],
-        txt: [],
-        nameservers: ["ns1.example.com"],
-        reverseHostnames: [],
-        anomalies: [],
-        observations: [],
-      },
-    };
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://example.com/",
-        totalHops: 0,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [{ url: "https://example.com/", status: 200 }],
-        observations: [],
-      },
-    };
+    signals.virusTotal = failedSignal("VirusTotal timed out.", 20);
+    withSafeBrowsing(signals);
+    withThreatFeedMatches(signals, []);
+    withMlEnsemble(signals, {
+      transformerModel: {},
+      lexicalModel: { score: 0.07 },
+      consensusScore: 0.09,
+      reasons: ["The ensemble found no direct malicious indicators."],
+    });
+    withSsl(signals);
+    withWhois(signals, {
+      updatedAt: "2025-01-01T00:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+      country: "US",
+      handle: "12345",
+    });
+    withDns(signals);
+    withRedirectChain(signals);
 
     const result = buildThreatAssessment(signals);
 
@@ -740,25 +537,19 @@ describe("buildThreatAssessment", () => {
     markUnreachable(signals);
     const terminalError =
       "The redirect chain exceeded the maximum of 5 redirects before reaching a terminal response.";
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "http://loop.example/hop-4",
-        totalHops: 5,
-        httpsUpgraded: false,
-        reachable: false,
-        terminalStatus: 302,
-        terminalError,
-        hops: Array.from({ length: 5 }, (_, index) => ({
-          url: `http://loop.example/hop-${index}`,
-          status: 302,
-          location: `http://loop.example/hop-${index + 1}`,
-        })),
-        observations: [terminalError],
-      },
-    };
+    withRedirectChain(signals, {
+      finalUrl: "http://loop.example/hop-4",
+      totalHops: 5,
+      reachable: false,
+      terminalStatus: 302,
+      terminalError,
+      hops: Array.from({ length: 5 }, (_, index) => ({
+        url: `http://loop.example/hop-${index}`,
+        status: 302,
+        location: `http://loop.example/hop-${index + 1}`,
+      })),
+      observations: [terminalError],
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -789,21 +580,7 @@ describe("buildThreatAssessment", () => {
 
   it("lets a Google Safe Browsing match convict on its own", () => {
     const signals = createPendingSignalResults();
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "SOCIAL_ENGINEERING",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
+    withSafeBrowsing(signals, ["SOCIAL_ENGINEERING"]);
 
     const result = buildThreatAssessment(signals);
 
@@ -832,25 +609,11 @@ describe("buildThreatAssessment", () => {
   it("grants the registration-age discount only to the registered domain itself", () => {
     const withAge = (subdomainOf?: string) => {
       const signals = createPendingSignalResults();
-      signals.whois = {
-        status: "success",
-        error: null,
-        durationMs: 12,
-        data: {
-          subjectType: "domain",
-          available: true,
-          registrar: "Example Registrar",
-          registeredAt: "2010-01-01T00:00:00.000Z",
-          updatedAt: null,
-          expiresAt: null,
-          ageDays: 365 * 15,
-          country: null,
-          handle: null,
-          rdapUrl: "https://rdap.example.com/domain/example.com",
-          ...(subdomainOf ? { subdomainOf } : {}),
-          observations: [],
-        },
-      };
+      withWhois(signals, {
+        registeredAt: "2010-01-01T00:00:00.000Z",
+        ageDays: 365 * 15,
+        ...(subdomainOf ? { subdomainOf } : {}),
+      });
       return buildThreatAssessment(signals).threatInfo?.reasons.join(" ") ?? "";
     };
 
@@ -870,25 +633,13 @@ describe("buildThreatAssessment", () => {
     if (platform.threatFeeds.data) {
       platform.threatFeeds.data.sharedPlatformListingsIgnored = true;
     }
-    platform.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "MarkMonitor Inc.",
-        registeredAt: "2007-10-09T00:00:00.000Z",
-        updatedAt: null,
-        expiresAt: null,
-        ageDays: 365 * 18,
-        country: null,
-        handle: null,
-        rdapUrl: "https://rdap.verisign.com/com/v1/domain/github.com",
-        sharedPlatform: true,
-        observations: [],
-      },
-    };
+    withWhois(platform, {
+      registrar: "MarkMonitor Inc.",
+      registeredAt: "2007-10-09T00:00:00.000Z",
+      ageDays: 365 * 18,
+      rdapUrl: "https://rdap.verisign.com/com/v1/domain/github.com",
+      sharedPlatform: true,
+    });
     const info = buildThreatAssessment(platform).threatInfo;
     expect(info?.reasons.join(" ")).not.toContain(
       "years of registration history",
@@ -969,23 +720,8 @@ describe("buildThreatAssessment", () => {
   });
 
   it("counts exact feed evidence, but not hostname fallbacks, as high-confidence support", () => {
-    const googleMatch = {
-      status: "success" as const,
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "SOCIAL_ENGINEERING",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
     const exact = createPendingSignalResults();
-    exact.googleSafeBrowsing = googleMatch;
+    withSafeBrowsing(exact, ["SOCIAL_ENGINEERING"]);
     withThreatFeedMatches(exact, [
       {
         feed: "urlhaus",
@@ -997,7 +733,7 @@ describe("buildThreatAssessment", () => {
     ]);
 
     const hostLevel = createPendingSignalResults();
-    hostLevel.googleSafeBrowsing = googleMatch;
+    withSafeBrowsing(hostLevel, ["SOCIAL_ENGINEERING"]);
     withThreatFeedMatches(hostLevel, [
       {
         feed: "urlhaus",
@@ -1043,42 +779,22 @@ describe("buildThreatAssessment", () => {
   it("offsets weak heuristic-only positives with exculpatory evidence", () => {
     const signals = createPendingSignalResults();
     withVirusTotal(signals, { harmless: 70, undetected: 10 });
-    signals.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "Example Registrar",
-        registeredAt: "2015-01-01T00:00:00.000Z",
-        updatedAt: "2025-01-01T00:00:00.000Z",
-        expiresAt: "2027-01-01T00:00:00.000Z",
-        ageDays: 4_000,
-        country: "US",
-        handle: "12345",
-        rdapUrl: "https://rdap.example.com/domain/old.example",
-        observations: [],
-      },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: null,
-        lexicalModel: {
-          label: "risky",
-          score: 0.5,
-          reasons: ["The URL contains high-risk terms such as login."],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "risky",
-        consensusScore: 0.5,
+    withWhois(signals, {
+      registeredAt: "2015-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+      ageDays: 4_000,
+      country: "US",
+      handle: "12345",
+      rdapUrl: "https://rdap.example.com/domain/old.example",
+    });
+    withMlEnsemble(signals, {
+      lexicalModel: {
+        label: "risky",
+        score: 0.5,
         reasons: ["The URL contains high-risk terms such as login."],
-        warnings: [],
       },
-    };
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1094,21 +810,7 @@ describe("buildThreatAssessment", () => {
   it("does not haggle down a confirmed hit with exculpatory evidence", () => {
     const signals = createPendingSignalResults();
     withVirusTotal(signals, { harmless: 70, undetected: 10 });
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 8,
-      data: {
-        checkedAt: "2026-03-06T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "MALWARE",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
+    withSafeBrowsing(signals, ["MALWARE"]);
 
     const result = buildThreatAssessment(signals);
 
@@ -1121,38 +823,28 @@ describe("buildThreatAssessment", () => {
 
   it("scores cross-domain redirects and credential-harvesting page content", () => {
     const signals = createPendingSignalResults();
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://landing.evil/login",
-        totalHops: 1,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [
-          {
-            url: "https://short.example/x",
-            status: 302,
-            location: "https://landing.evil/login",
-          },
-          { url: "https://landing.evil/login", status: 200 },
-        ],
-        observations: [],
-        content: {
-          title: "Account Login",
-          crossOriginFormHosts: ["collector.other"],
-          crossOriginPasswordFormHosts: ["collector.other"],
-          passwordInputCount: 1,
-          iframeCount: 0,
-          hiddenIframeCount: 0,
-          obfuscationHints: ["eval() call", "atob() base64 decoding"],
-          metaRefreshTarget: null,
+    withRedirectChain(signals, {
+      finalUrl: "https://landing.evil/login",
+      totalHops: 1,
+      hops: [
+        {
+          url: "https://short.example/x",
+          status: 302,
+          location: "https://landing.evil/login",
         },
+        { url: "https://landing.evil/login", status: 200 },
+      ],
+      content: {
+        title: "Account Login",
+        crossOriginFormHosts: ["collector.other"],
+        crossOriginPasswordFormHosts: ["collector.other"],
+        passwordInputCount: 1,
+        iframeCount: 0,
+        hiddenIframeCount: 0,
+        obfuscationHints: ["eval() call", "atob() base64 decoding"],
+        metaRefreshTarget: null,
       },
-    };
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1169,28 +861,16 @@ describe("buildThreatAssessment", () => {
 
   it("does not conflate a local password form with an unrelated cross-origin form", () => {
     const signals = createPendingSignalResults();
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://landing.example/login",
-        totalHops: 0,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [{ url: "https://landing.example/login", status: 200 }],
-        observations: [],
-        content: analyzePageContent(
-          `
+    withRedirectChain(signals, {
+      finalUrl: "https://landing.example/login",
+      content: analyzePageContent(
+        `
             <form action="/login"><input type="password"></form>
             <form action="https://newsletter.other/subscribe"><input type="email"></form>
           `,
-          "https://landing.example/login",
-        ),
-      },
-    };
+        "https://landing.example/login",
+      ),
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1202,30 +882,18 @@ describe("buildThreatAssessment", () => {
 
   it("scores a cross-origin submit-control override on a password form", () => {
     const signals = createPendingSignalResults();
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        finalUrl: "https://landing.example/login",
-        totalHops: 0,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [{ url: "https://landing.example/login", status: 200 }],
-        observations: [],
-        content: analyzePageContent(
-          `
+    withRedirectChain(signals, {
+      finalUrl: "https://landing.example/login",
+      content: analyzePageContent(
+        `
             <form action="/login">
               <input type="password">
               <button formaction="https://collector.evil/capture">Continue</button>
             </form>
           `,
-          "https://landing.example/login",
-        ),
-      },
-    };
+        "https://landing.example/login",
+      ),
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1279,24 +947,13 @@ describe("buildThreatAssessment", () => {
       undetected: 10,
       lastAnalysisDate: "2000-01-01T00:00:00.000Z",
     });
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: null,
-        lexicalModel: {
-          label: "risky",
-          score: 0.5,
-          reasons: ["The URL contains high-risk terms such as login."],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "risky",
-        consensusScore: 0.5,
+    withMlEnsemble(signals, {
+      lexicalModel: {
+        label: "risky",
+        score: 0.5,
         reasons: ["The URL contains high-risk terms such as login."],
-        warnings: [],
       },
-    };
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1309,46 +966,19 @@ describe("buildThreatAssessment", () => {
 
   it("flags a fresh certificate on a brand-new domain", () => {
     const signals = createPendingSignalResults();
-    signals.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "Example Registrar",
-        registeredAt: new Date(
-          Date.now() - 10 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
-        updatedAt: null,
-        expiresAt: null,
-        ageDays: 10,
-        country: null,
-        handle: null,
-        rdapUrl: "https://rdap.example.com/domain/new.example",
-        observations: [],
-      },
-    };
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: "TLSv1.3",
-        available: true,
-        validationState: "trusted",
-        authorized: true,
-        authorizationError: null,
-        issuer: "Example CA",
-        subject: "new.example",
-        validFrom: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-        validTo: new Date(Date.now() + 88 * 24 * 60 * 60 * 1000).toISOString(),
-        daysRemaining: 88,
-        selfSigned: false,
-        fingerprint256: "abc",
-        observations: [],
-      },
-    };
+    withWhois(signals, {
+      registeredAt: new Date(
+        Date.now() - 10 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      ageDays: 10,
+      rdapUrl: "https://rdap.example.com/domain/new.example",
+    });
+    withSsl(signals, {
+      subject: "new.example",
+      validFrom: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+      validTo: new Date(Date.now() + 88 * 24 * 60 * 60 * 1000).toISOString(),
+      daysRemaining: 88,
+    });
 
     const result = buildThreatAssessment(signals);
 
@@ -1369,44 +999,17 @@ describe("buildThreatAssessment", () => {
       undetected: 20,
       lastAnalysisDate: new Date(checkedAt - 29 * DAY).toISOString(),
     });
-    signals.whois = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        subjectType: "domain",
-        available: true,
-        registrar: "Example Registrar",
-        registeredAt: new Date(checkedAt - 10 * DAY).toISOString(),
-        updatedAt: null,
-        expiresAt: null,
-        ageDays: 10,
-        country: null,
-        handle: null,
-        rdapUrl: "https://rdap.example.com/domain/new.example",
-        observations: [],
-      },
-    };
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        protocol: "TLSv1.3",
-        available: true,
-        validationState: "trusted",
-        authorized: true,
-        authorizationError: null,
-        issuer: "Example CA",
-        subject: "new.example",
-        validFrom: new Date(checkedAt - 2 * DAY).toISOString(),
-        validTo: new Date(checkedAt + 88 * DAY).toISOString(),
-        daysRemaining: 88,
-        selfSigned: false,
-        fingerprint256: "abc",
-        observations: [],
-      },
-    };
+    withWhois(signals, {
+      registeredAt: new Date(checkedAt - 10 * DAY).toISOString(),
+      ageDays: 10,
+      rdapUrl: "https://rdap.example.com/domain/new.example",
+    });
+    withSsl(signals, {
+      subject: "new.example",
+      validFrom: new Date(checkedAt - 2 * DAY).toISOString(),
+      validTo: new Date(checkedAt + 88 * DAY).toISOString(),
+      daysRemaining: 88,
+    });
 
     const asChecked = buildThreatAssessment(signals, checkedAt);
     expect(asChecked.threatInfo?.reasons.join(" ")).toMatch(/phishing setup/);
@@ -1463,26 +1066,18 @@ describe("verdict copy", () => {
 
   it("names warning signs when no reputation source flagged the link", () => {
     const signals = createPendingSignalResults();
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 9,
-      data: {
+    withUnavailableSsl(
+      signals,
+      {
         protocol: "TLSv1.2",
         available: true,
         validationState: "untrusted",
-        authorized: false,
         authorizationError: "SELF_SIGNED_CERT_IN_CHAIN",
-        issuer: null,
-        subject: null,
-        validFrom: null,
-        validTo: null,
-        daysRemaining: null,
         selfSigned: true,
-        fingerprint256: null,
         observations: [],
       },
-    };
+      9,
+    );
 
     const info = buildThreatAssessment(signals).threatInfo;
 
@@ -1496,13 +1091,10 @@ describe("verdict copy", () => {
     // risky link pattern reading (11) read only "The link pattern model
     // flagged this link."
     const signals = createPendingSignalResults();
-    signals.ssl = {
-      status: "success",
-      error: null,
-      durationMs: 9,
-      data: {
+    withSsl(
+      signals,
+      {
         protocol: "TLSv1.2",
-        available: true,
         validationState: "invalid",
         authorized: false,
         authorizationError: "CERT_HAS_EXPIRED",
@@ -1511,29 +1103,15 @@ describe("verdict copy", () => {
         validFrom: "2015-04-09T00:00:00.000Z",
         validTo: "2015-04-12T23:59:59.000Z",
         daysRemaining: -4214,
-        selfSigned: false,
         fingerprint256: null,
-        observations: [],
       },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 9,
-      data: {
-        transformerModel: null,
-        lexicalModel: {
-          label: "risky",
-          score: 0.7,
-          reasons: [],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "risky",
-        consensusScore: 0.7,
-        reasons: [],
-        warnings: [],
-      },
-    };
+      9,
+    );
+    withMlEnsemble(
+      signals,
+      { lexicalModel: { label: "risky", score: 0.7, reasons: [] } },
+      9,
+    );
 
     expect(buildThreatAssessment(signals).threatInfo?.summary).toBe(
       "An invalid certificate makes this link look risky, and the link pattern model flagged it.",
@@ -1542,21 +1120,10 @@ describe("verdict copy", () => {
     // A stronger source leads, but the certificate (28) still outweighs
     // the link pattern model (about 11), so it isn't dropped while the
     // weaker source is named.
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
+    withSafeBrowsing(signals, ["MALWARE"], {
+      checkedAt: "2026-10-25T00:00:00.000Z",
       durationMs: 5,
-      data: {
-        checkedAt: "2026-10-25T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "MALWARE",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
+    });
     const listed = buildThreatAssessment(signals).threatInfo;
     expect(listed?.summary).toBe(
       "Google Safe Browsing and the link pattern model flagged this link, and an invalid certificate makes it look risky too.",
@@ -1578,19 +1145,10 @@ describe("verdict copy", () => {
   it("tailors what to do to the threat the lists name", () => {
     const listedFor = (...threatTypes: string[]) => {
       const signals = createPendingSignalResults();
-      signals.googleSafeBrowsing = {
-        status: "success",
-        error: null,
+      withSafeBrowsing(signals, threatTypes, {
+        checkedAt: "2026-10-25T00:00:00.000Z",
         durationMs: 5,
-        data: {
-          checkedAt: "2026-10-25T00:00:00.000Z",
-          matches: threatTypes.map((threatType) => ({
-            threatType,
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          })),
-        },
-      };
+      });
       return buildThreatAssessment(signals).threatInfo?.recommendations ?? [];
     };
 
@@ -1664,27 +1222,11 @@ describe("verdict copy", () => {
     const signals = createPendingSignalResults();
     withVirusTotal(signals, { malicious: 1, suspicious: 1 });
     withThreatFeedMatches(signals, []);
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
+    withSafeBrowsing(signals, ["SOCIAL_ENGINEERING"], {
+      checkedAt: "2026-10-06T00:00:00.000Z",
       durationMs: 5,
-      data: {
-        checkedAt: "2026-10-06T00:00:00.000Z",
-        matches: [
-          {
-            threatType: "SOCIAL_ENGINEERING",
-            platformType: "ANY_PLATFORM",
-            threatEntryType: "URL",
-          },
-        ],
-      },
-    };
-    signals.dns = {
-      status: "error",
-      error: "DNS timed out.",
-      data: null,
-      durationMs: 2_000,
-    };
+    });
+    signals.dns = failedSignal("DNS timed out.", 2_000);
 
     const copy = allCopy(signals);
 
@@ -1747,30 +1289,12 @@ describe("confidence reasons and coverage", () => {
         matchType: "host",
       },
     ]);
-    signals.googleSafeBrowsing = {
-      status: "success",
-      error: null,
-      durationMs: 5,
-      data: { checkedAt: "", matches: [] },
-    };
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 5,
-      data: {
-        transformerModel: null,
-        lexicalModel: {
-          label: "risky",
-          score: 0.7,
-          reasons: [],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "risky",
-        consensusScore: 0.7,
-        reasons: [],
-        warnings: [],
-      },
-    };
+    withSafeBrowsing(signals, [], { checkedAt: "", durationMs: 5 });
+    withMlEnsemble(
+      signals,
+      { lexicalModel: { label: "risky", score: 0.7, reasons: [] } },
+      5,
+    );
 
     const { verdict, threatInfo } = buildThreatAssessment(signals);
     expect(verdict).toBe("suspicious");
@@ -1815,23 +1339,13 @@ describe("confidence reasons and coverage", () => {
 
   it("names the checks that fell short, with agreement", async () => {
     const signals = await fixtureSignals("example.com");
-    signals.dns = {
-      status: "error",
-      error: "timeout",
-      data: null,
-      durationMs: 1,
-    };
+    signals.dns = failedSignal("timeout");
     let reasons = buildThreatAssessment(signals).threatInfo?.confidenceReasons;
     expect(reasons).toContain(
       "DNS Profile didn't finish, which lowers confidence.",
     );
 
-    signals.virusTotal = {
-      status: "error",
-      error: "timeout",
-      data: null,
-      durationMs: 1,
-    };
+    signals.virusTotal = failedSignal("timeout");
     reasons = buildThreatAssessment(signals).threatInfo?.confidenceReasons;
     expect(reasons).toContain(
       "VirusTotal and DNS Profile didn't finish, which capped confidence.",
@@ -1856,26 +1370,11 @@ describe("Safe recommendations", () => {
 
   it("does not repeat a provisional imperative as the first thing to do", async () => {
     const limited = await safeResult((signals) => {
-      signals.virusTotal = {
-        status: "error",
-        error: "timeout",
-        data: null,
-        durationMs: 1,
-      };
+      signals.virusTotal = failedSignal("timeout");
     });
     const moderate = await safeResult((signals) => {
-      signals.googleSafeBrowsing = {
-        status: "skipped",
-        error: "No API key.",
-        data: null,
-        durationMs: 0,
-      };
-      signals.threatFeeds = {
-        status: "skipped",
-        error: "No feeds.",
-        data: null,
-        durationMs: 0,
-      };
+      signals.googleSafeBrowsing = skippedSignal("No API key.");
+      signals.threatFeeds = skippedSignal("No feeds.");
     });
 
     for (const result of [limited, moderate]) {
@@ -1997,12 +1496,7 @@ describe("limited coverage: summary and caveat agree", () => {
 
   it("names a check that errored", async () => {
     const signals = await fixtureSignals("example.com");
-    signals.dns = {
-      status: "error",
-      data: null,
-      error: "DNS lookup timed out.",
-      durationMs: 5_000,
-    };
+    signals.dns = failedSignal("DNS lookup timed out.", 5_000);
 
     const { verdict, summary, caveat } = assess(signals);
     expect(verdict).toBe("safe");
@@ -2012,12 +1506,9 @@ describe("limited coverage: summary and caveat agree", () => {
 
   it("names a skipped check", async () => {
     const signals = await fixtureSignals("example.com");
-    signals.googleSafeBrowsing = {
-      status: "skipped",
-      data: null,
-      error: "Google Safe Browsing is not configured.",
-      durationMs: 0,
-    };
+    signals.googleSafeBrowsing = skippedSignal(
+      "Google Safe Browsing is not configured.",
+    );
 
     const { verdict, summary, caveat } = assess(signals);
     expect(verdict).toBe("safe");
@@ -2032,7 +1523,7 @@ describe("limited coverage: summary and caveat agree", () => {
     }
     signals.ssl.data.validationState = "warning";
     signals.whois.data.available = false;
-    signals.dns = { status: "error", data: null, error: "x", durationMs: 1 };
+    signals.dns = failedSignal("x");
 
     const { summary, caveat } = assess(signals);
     expect(summary).toMatch(LIMITED);
@@ -2195,21 +1686,11 @@ describe("redirects over plain HTTP", () => {
     location: string;
   }) {
     const signals = createPendingSignalResults();
-    signals.redirectChain = {
-      status: "success",
-      error: null,
-      durationMs: 5,
-      data: {
-        finalUrl: "http://site.com/b",
-        totalHops: 1,
-        httpsUpgraded: false,
-        reachable: true,
-        terminalStatus: 200,
-        terminalError: null,
-        hops: [hop],
-        observations: [],
-      },
-    };
+    withRedirectChain(
+      signals,
+      { finalUrl: "http://site.com/b", totalHops: 1, hops: [hop] },
+      5,
+    );
     return buildThreatAssessment(signals).threatInfo?.score;
   }
 
