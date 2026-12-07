@@ -1,3 +1,5 @@
+import { createSocket, type Socket } from "node:dgram";
+
 import {
   afterEach,
   beforeEach,
@@ -10,6 +12,7 @@ import {
 
 import * as logger from "@/lib/server/logger";
 import {
+  createResolver,
   lookupHostingNetwork,
   originQueryName,
   parseAsNameRecords,
@@ -420,4 +423,136 @@ describe("lookupHostingNetwork", () => {
     ).resolves.toBeUndefined();
     expect(resolver.queries).toEqual([]);
   });
+});
+
+/**
+ * A nameserver on 127.0.0.1 that stays silent (`null`) or answers each
+ * TXT query after `delayMs` with the Cymru record for its name.
+ */
+async function loopbackNameserver(delayMs: number | null) {
+  const socket: Socket = createSocket("udp4");
+  const queries: string[] = [];
+  socket.on("message", (query, from) => {
+    let end = 12;
+    const labels: string[] = [];
+    while (query[end]) {
+      labels.push(query.toString("latin1", end + 1, end + 1 + query[end]!));
+      end += query[end]! + 1;
+    }
+    const name = labels.join(".");
+    queries.push(name);
+    if (delayMs === null) {
+      return;
+    }
+    const text = Buffer.from(
+      name === V4_ORIGIN
+        ? "15133 | 93.184.216.0/24 | EU | ripencc | 2008-06-02"
+        : "15133 | US | arin | 2007-03-19 | EDGECAST, US",
+    );
+    const header = Buffer.from(query.subarray(0, 12));
+    header.writeUInt16BE(0x8180, 2); // response, recursion, NOERROR
+    header.writeUInt32BE(0x00010001, 4); // one question, one answer
+    header.writeUInt32BE(0, 8);
+    const record = Buffer.alloc(12);
+    record.writeUInt16BE(0xc00c, 0); // the question's name
+    record.writeUInt16BE(16, 2); // TXT
+    record.writeUInt16BE(1, 4); // IN
+    record.writeUInt32BE(60, 6);
+    record.writeUInt16BE(text.length + 1, 10);
+    const answer = Buffer.concat([
+      header,
+      query.subarray(12, end + 5),
+      record,
+      Buffer.from([text.length]),
+      text,
+    ]);
+    setTimeout(() => socket.send(answer, from.port, from.address), delayMs);
+  });
+  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  return {
+    server: `127.0.0.1:${socket.address().port}`,
+    queries,
+    close: () => socket.close(),
+  };
+}
+
+describe("lookupHostingNetwork over several nameservers", () => {
+  const open: Array<{ close(): void }> = [];
+
+  beforeEach(() => {
+    resetTeamCymruCacheForTests();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    for (const nameserver of open.splice(0)) {
+      nameserver.close();
+    }
+  });
+
+  async function nameservers(...delays: Array<number | null>) {
+    const started = await Promise.all(delays.map(loopbackNameserver));
+    open.push(...started);
+    return started;
+  }
+
+  it("asks the next nameserver inside the 2 s when the first stays silent", async () => {
+    const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
+    const [silent, working] = await nameservers(null, 10);
+    const started = performance.now();
+
+    const hosting = await lookupHostingNetwork(
+      ["93.184.216.34"],
+      undefined,
+      createResolver([silent!.server, working!.server]),
+    );
+
+    expect(hosting).toEqual({
+      ip: "93.184.216.34",
+      asn: 15133,
+      asName: "EDGECAST",
+      prefix: "93.184.216.0/24",
+      registeredCountry: "US",
+    });
+    // Each query is answered inside its own cap, not after it.
+    expect(performance.now() - started).toBeLessThan(2 * 2_000);
+    expect(silent!.queries).toContain(V4_ORIGIN);
+    expect(warn).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it("still gives up at 2 s, once, when every nameserver stays silent", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
+    const silent = await nameservers(null, null, null, null);
+
+    let settled = false;
+    const lookup = lookupHostingNetwork(
+      ["93.184.216.34"],
+      undefined,
+      createResolver(silent.map(({ server }) => server)),
+    ).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(lookup).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledExactlyOnceWith("dns.hosting_lookup_failed", {
+      stage: "origin",
+      code: "ETIMEOUT",
+    });
+    // Every nameserver got its turn before the cap, and nothing is left
+    // to ask once it has passed.
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.waitFor(
+      () => {
+        for (const nameserver of silent) {
+          expect(nameserver.queries).toEqual([V4_ORIGIN]);
+        }
+      },
+      { timeout: 5_000 },
+    );
+  }, 10_000);
 });

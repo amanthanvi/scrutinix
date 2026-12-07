@@ -19,6 +19,11 @@ import { logWarn } from "@/lib/server/logger";
 
 /** Same per-query budget as the DNSBL lookups (`dnsbl.ts`). */
 const QUERY_TIMEOUT_MS = 2_000;
+/**
+ * With several nameservers, the next one is asked if none has answered
+ * after this long, so four fit inside `QUERY_TIMEOUT_MS` with 800 ms left.
+ */
+const NEXT_SERVER_AFTER_MS = 400;
 const AS_NAME_CACHE_LIMIT = 256;
 /** AS names and registrations change on the scale of months. */
 const AS_NAME_TTL_MS = 1000 * 60 * 60 * 24;
@@ -284,8 +289,91 @@ async function lookupAsName(
   }
 }
 
-function createResolver(): TxtResolver {
-  return new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
+/**
+ * The system's nameservers (or `servers`). With one, this is a plain
+ * resolver. With several, each gets a resolver of its own, started
+ * `NEXT_SERVER_AFTER_MS` apart, and the first answer wins: c-ares walks
+ * servers one at a time and drops an earlier server's late answer once it
+ * moves on, so inside the 2 s cap a second server would otherwise never
+ * get a turn while the first stays silent.
+ */
+export function createResolver(servers?: readonly string[]): TxtResolver {
+  const system = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
+  const targets = servers ?? system.getServers();
+  if (targets.length <= 1) {
+    if (servers) {
+      system.setServers(servers);
+    }
+    return system;
+  }
+  return new FailoverResolver(
+    targets.map((server) => {
+      const resolver = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
+      resolver.setServers([server]);
+      return resolver;
+    }),
+  );
+}
+
+/** Answers about the name itself; any other error means try the next server. */
+const ANSWER_CODES = new Set(["ENOTFOUND", "ENODATA"]);
+
+class FailoverResolver implements TxtResolver {
+  private readonly stops = new Set<(error: Error) => void>();
+
+  constructor(private readonly resolvers: readonly TxtResolver[]) {}
+
+  resolveTxt(hostname: string): Promise<string[][]> {
+    return new Promise((resolve, reject) => {
+      let started = 0;
+      let pending = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (settle: () => void) => {
+        if (!this.stops.delete(stop)) {
+          return;
+        }
+        clearTimeout(timer);
+        settle();
+        // The losing queries; their ECANCELLED lands after `finish`.
+        for (const resolver of this.resolvers) {
+          resolver.cancel();
+        }
+      };
+      const stop = (error: Error) => finish(() => reject(error));
+      const startNext = () => {
+        clearTimeout(timer);
+        const resolver = this.resolvers[started++];
+        if (!resolver || !this.stops.has(stop)) {
+          return;
+        }
+        pending += 1;
+        if (started < this.resolvers.length) {
+          timer = setTimeout(startNext, NEXT_SERVER_AFTER_MS);
+        }
+        resolver.resolveTxt(hostname).then(
+          (records) => finish(() => resolve(records)),
+          (error: unknown) => {
+            pending -= 1;
+            if (ANSWER_CODES.has(errorCode(error))) {
+              finish(() => reject(error));
+            } else if (started < this.resolvers.length) {
+              startNext();
+            } else if (pending === 0) {
+              finish(() => reject(error));
+            }
+          },
+        );
+      };
+      this.stops.add(stop);
+      startNext();
+    });
+  }
+
+  cancel() {
+    for (const stop of [...this.stops]) {
+      stop(Object.assign(new Error("ECANCELLED"), { code: "ECANCELLED" }));
+    }
+  }
 }
 
 /**
