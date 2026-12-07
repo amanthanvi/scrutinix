@@ -1352,11 +1352,6 @@ main:has(#sx-verdict-heading) > .sx-hero-form {
   padding-bottom: 1rem;
 }
 
-.sx-table-frame:focus-visible {
-  outline: 2px solid var(--sx-focus-ring);
-  outline-offset: 4px;
-}
-
 /* ---------------------------------------------------------------------
  * Controls
  * ------------------------------------------------------------------- */
