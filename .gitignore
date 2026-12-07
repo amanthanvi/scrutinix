@@ -28,8 +28,6 @@
 .cursor/skills/*
 !.cursor/skills/verify-scrutinix
 *.pem
-!tests/fixtures/localhost-self-signed.key.pem
-!tests/fixtures/localhost-self-signed.cert.pem
 
 # debug
 npm-debug.log*

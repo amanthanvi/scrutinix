@@ -2,11 +2,9 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 
-import { countOf, formatAge } from "@/lib/domain/copy";
+import { countOf } from "@/lib/domain/copy";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
-import { YOUNG_DOMAIN_DAYS } from "@/lib/domain/signal-severity";
-import type { SignalName, SignalResults } from "@/lib/domain/types";
-import { formatDisplayUrl, redirectDestination } from "@/lib/domain/url";
+import { formatDisplayUrl } from "@/lib/domain/url";
 import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 import { cn } from "@/lib/utils";
 
@@ -131,20 +129,6 @@ function breakablePath(path: string): ReactNode {
  * real owner, emphasised), and the quiet path. A look-alike gets one plain
  * sentence, said once here (the verdict's instruction stays action-only).
  *
- * Findings attach to the part they describe by naming it, set in the same
- * mono directly beneath the link: a certificate problem by `https://`, a
- * young domain by the registered domain, and where the link ends when
- * that is another host. Only facts that matter show (no "valid
- * certificate" next to a Malicious verdict), and a fact whose evidence is
- * already on screen (`visibleSignals`) is not repeated, nor is its slot
- * held while the scan runs: the result page's Evidence states all eight
- * checks, so there it draws no facts at all, and nothing collapses under
- * the band when the verdict lands.
- *
- * A fact that could still show (its evidence isn't on screen) holds its
- * slot while a scan streams, reading "Checking…" until its check lands;
- * empty slots collapse when the scan ends.
- *
  * `anatomy` is null until the Public Suffix List has loaded (a shared link
  * gets it from the server); the mono URL shows meanwhile, never a naive
  * split.
@@ -156,19 +140,11 @@ function breakablePath(path: string): ReactNode {
 export function LinkAnatomyView({
   url,
   anatomy,
-  signals,
-  visibleSignals = [],
-  streaming = false,
   id = "sx-link-anatomy",
   size = "result",
 }: {
   url: string;
   anatomy: LinkAnatomy | null;
-  signals?: SignalResults | null;
-  /** Evidence rows on screen: their facts are not repeated here. */
-  visibleSignals?: readonly SignalName[];
-  /** The scan is running: hold every fact slot open. */
-  streaming?: boolean;
   /** Element id of the link line (the form's own breakdown needs its own). */
   id?: string;
   /** The result's link at reading size, or the form's a step down. */
@@ -176,10 +152,6 @@ export function LinkAnatomyView({
 }) {
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
   const expanded = expandedFor === url;
-  const facts =
-    signals && anatomy
-      ? getAnatomyFacts(url, anatomy, signals, visibleSignals, streaming)
-      : [];
   const truncates = Boolean(anatomy && anatomy.path.length > PATH_LIMIT);
 
   return (
@@ -221,35 +193,6 @@ export function LinkAnatomyView({
           impersonates={anatomy.impersonates}
         />
       ) : null}
-
-      {facts.length > 0 ? (
-        <dl className="text-meta sm:text-body grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-5 gap-y-1.5">
-          {facts.map((fact) => (
-            <div key={fact.key} className="contents">
-              <dt
-                className={cn(
-                  "min-w-0 truncate",
-                  fact.anchor === "label"
-                    ? "text-[var(--sx-text-soft)]"
-                    : "font-mono text-[var(--sx-text-muted)]",
-                )}
-              >
-                {fact.term}
-              </dt>
-              <dd
-                className={cn(
-                  "min-w-0 break-words",
-                  fact.pending
-                    ? "text-[var(--sx-text-soft)]"
-                    : "text-[var(--sx-text)]",
-                )}
-              >
-                {fact.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
     </div>
   );
 }
@@ -284,7 +227,7 @@ function CaptionedLink({
       )}
     >
       {/* Phones stack the named parts; the bare scheme steps out of sight
-          there (the certificate fact below still speaks for it). */}
+          there (the certificate check below still speaks for it). */}
       <span className="max-sm:sr-only">{`${anatomy.scheme}://`}</span>
       {anatomy.userinfo ? (
         <LinkPart caption="Ignored by browsers" spoken={userinfo}>
@@ -368,118 +311,6 @@ function LinkPart({
       </span>
     </span>
   );
-}
-
-interface AnatomyFact {
-  key: string;
-  /** The segment the fact describes, as it appears in the link. */
-  term: ReactNode;
-  /** "segment": the term is a piece of the link; "label": plain words. */
-  anchor: "segment" | "label";
-  value: ReactNode;
-  /** A held slot while the scan runs: not a finding. */
-  pending?: boolean;
-}
-
-const CHECKING = "Checking…";
-/** A slot whose check landed with nothing to say, held until the scan ends. */
-const NOTHING = <span aria-hidden="true">—</span>;
-
-/** The plain facts attached to the anatomy, as their checks resolve. */
-function getAnatomyFacts(
-  url: string,
-  anatomy: LinkAnatomy,
-  signals: SignalResults,
-  visibleSignals: readonly SignalName[],
-  streaming: boolean,
-): AnatomyFact[] {
-  const facts: AnatomyFact[] = [];
-  // Evidence on screen states the fact, so it neither shows here nor holds
-  // a slot while the scan runs (a held slot would collapse under the band
-  // when the verdict lands).
-  const shown = (name: SignalName) => visibleSignals.includes(name);
-
-  const ssl = signals.ssl;
-  const sslValue = schemeFact(anatomy, signals);
-  if (!shown("ssl") && (streaming || sslValue)) {
-    facts.push({
-      key: "scheme",
-      term: `${anatomy.scheme}://`,
-      anchor: "segment",
-      value: sslValue ?? (ssl.status === "pending" ? CHECKING : NOTHING),
-      pending: !sslValue,
-    });
-  }
-
-  if (!anatomy.isIp) {
-    const whois = signals.whois;
-    const ageDays =
-      whois.status === "success" && whois.data?.available
-        ? whois.data.ageDays
-        : null;
-    const young = ageDays !== null && ageDays < YOUNG_DOMAIN_DAYS;
-    if (!shown("whois") && (streaming || young)) {
-      facts.push({
-        key: "domain",
-        term: anatomy.registeredDomain,
-        anchor: "segment",
-        value: young
-          ? `Registered ${formatAge(ageDays)} ago`
-          : whois.status === "pending"
-            ? CHECKING
-            : NOTHING,
-        pending: !young,
-      });
-    }
-  }
-
-  const redirect = signals.redirectChain;
-  const destination =
-    redirect.status === "success"
-      ? redirectDestination(url, redirect.data?.finalUrl)
-      : null;
-  if (destination && !shown("redirectChain")) {
-    facts.push({
-      key: "destination",
-      term: "Ends at",
-      anchor: "label",
-      value: <span className="font-mono">{destination}</span>,
-    });
-  } else if (streaming && !shown("redirectChain")) {
-    // Sized but empty: most links end where they start.
-    facts.push({
-      key: "destination",
-      term: <span aria-hidden="true">&nbsp;</span>,
-      anchor: "label",
-      value: <span aria-hidden="true">&nbsp;</span>,
-      pending: true,
-    });
-  }
-
-  return facts;
-}
-
-/**
- * The certificate fact, only when it is a problem. An unavailable check on
- * an https link means we got no answer (DNS failure, timeout, refusal), so
- * it says exactly that; an http link is unencrypted whatever the probe saw.
- */
-function schemeFact(
-  anatomy: LinkAnatomy,
-  signals: SignalResults,
-): string | null {
-  const ssl = signals.ssl;
-  if (ssl.status !== "success" || !ssl.data) return null;
-  if (!ssl.data.available) {
-    return anatomy.scheme === "https"
-      ? "Couldn't check the certificate"
-      : "Not encrypted";
-  }
-  if (ssl.data.validationState === "warning") {
-    return "Encrypted, certificate not fully verified";
-  }
-  if (ssl.data.validationState === "trusted") return null;
-  return "Encrypted, but the certificate isn't trusted";
 }
 
 /**

@@ -7,19 +7,11 @@ import { isSharedPlatformHost } from "@/lib/domain/shared-platforms";
 import type { ThreatFeedsData } from "@/lib/domain/types";
 import { simplifyUrlForMatching } from "@/lib/domain/url";
 import { checkFailureMessage } from "@/lib/server/client-error";
-import { fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, fetchWithTimeout } from "@/lib/server/http";
 import { parseAbuseChTimestamp } from "@/lib/server/providers/abuse-ch";
 import { queryDnsbls } from "@/lib/server/providers/dnsbl";
 import { checkOpenPhishFeed } from "@/lib/server/providers/openphish-feed";
 import { checkThreatFox } from "@/lib/server/providers/threatfox";
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
-}
 
 /** Shown when URLhaus returns `no_results` so SAFE is not read as “verified clean.” */
 export const URLHAUS_NO_LISTING_OBSERVATION =

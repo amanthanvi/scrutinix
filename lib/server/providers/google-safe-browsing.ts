@@ -1,16 +1,8 @@
 import { getEnv } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
 import type { GoogleSafeBrowsingData } from "@/lib/domain/types";
-import { fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, fetchWithTimeout } from "@/lib/server/http";
 import packageJson from "@/package.json";
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
-}
 
 export async function runGoogleSafeBrowsingProvider(
   url: string,

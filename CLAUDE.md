@@ -72,7 +72,7 @@ components/
     no-link-note.tsx      # /?nolink=1: one muted line under the form, said once via the announcer; goes once the visitor moves on
     results-section.tsx   # Band → anatomy → strip → Summary questions / Full rows → details → actions; focus + live region
     verdict-panel.tsx     # VerdictBand (Checking/result/snapshot, one element tree) + VerdictDetails
-    link-anatomy.tsx      # Registered domain emphasised, look-alike sentence, segment-keyed facts, full-link toggle
+    link-anatomy.tsx      # Registered domain emphasised, look-alike sentence, full-link toggle
     signal-strip.tsx      # SignalStrip (numbered roving toolbar), SignatureStrip, SignalGlyph, cellNumber
     signal-cell.tsx       # Server-safe atoms: SignalCell, cellNames, BrandMark
     signal-row.tsx        # Typed per-signal disclosure row (<li>, strip cell as marker)
@@ -177,7 +177,7 @@ tests/
   or partial result. The stream backstop names its route ("scan"/"batch").
 - **One encoding per fact**: threat score renders once; severity renders once
   per signal. Verdict text uses AA-safe `--sx-<verdict>-fg` tokens. A source
-  that found nothing is `clear` (gray `--sx-clear`), never green; Unknown has
+  that found nothing is `clear` (gray `--sx-cell-clear`), never green; Unknown has
   its own slate `--sx-unknown` pair.
 - **Verdict copy is pure**: `lib/domain/verdict-guidance.ts` (imperative,
   score visibility, live announcement, caveat) and `lib/domain/verdict.ts`
@@ -264,8 +264,7 @@ tests/
   gives, and the numbered "From 1 VirusTotal · 3 Safe Browsing" line,
   which is `aria-hidden` and `select-none`. The
   owner and look-alike are stated by the anatomy, never by a question; the
-  anatomy's own facts (certificate, young domain, "Ends at") step aside
-  once the evidence below states them. Legacy records, Error results, and
+  evidence below states all eight checks. Legacy records, Error results, and
   shared snapshots get no questions. An Error result has one view, its
   eight rows, so it draws no Summary/Full switch (a switch must never claim
   a view that isn't shown); the stored choice carries to the next result.
@@ -303,8 +302,8 @@ tests/
 - **Link anatomy**: `lib/domain/link-anatomy.ts` is isomorphic (tldts passed
   in). In the browser it ships only in the lazy parser chunk
   (`lib/client/link-parser.ts`, reached through `getLoadedLinkParser()` or
-  `loadLinkParser()`); `hostOf` and `redirectDestination`, which the page
-  needs before that chunk, live in `url.ts`.
+  `loadLinkParser()`); `hostOf`, which the page
+  needs before that chunk, lives in `url.ts`.
   Every contiguous run of 2+ subdomain labels is tested; a two-letter
   country-code run counts only for a listed brand (`amazon.de`), so
   regional/tenant hosts (`acme.us.auth0.com`) never read as look-alikes.
@@ -465,7 +464,7 @@ tests/
 ## Stack
 
 - Node 24 LTS, Next.js 16, React 19, TypeScript 5.9 (strict + noUncheckedIndexedAccess)
-- Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), Radix, Lucide (shadcn's icon library; the page draws its four inline), Zod 4, idb, sonner,
+- Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), Radix, four inline Lucide SVG icons, Zod 4, idb, sonner,
   next-themes, local `@huggingface/transformers`
 - ESLint 10 with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
 - Vitest, MSW, fake-indexeddb, Playwright, axe-core, Lighthouse

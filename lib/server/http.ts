@@ -97,3 +97,12 @@ function abortReason(signal?: AbortSignal): Error {
     ? reason
     : new Error("The operation was aborted.");
 }
+
+/** Narrow an untrusted JSON value to a plain object record, or null. */
+export function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  return value as Record<string, unknown>;
+}

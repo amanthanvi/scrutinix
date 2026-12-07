@@ -112,7 +112,6 @@
   --sx-cell-clear: oklch(0.6 0.008 262);
   --sx-cell-track: oklch(0.945 0.004 255);
   --sx-cell-na: oklch(0.62 0.008 262);
-  --sx-clear: var(--sx-cell-clear);
 
   /* shadcn-compatible aliases */
   --background: var(--sx-bg);

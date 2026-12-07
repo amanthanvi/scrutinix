@@ -39,8 +39,6 @@ import { threatScoreToVerdict } from "@/lib/domain/score-bands";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { NOTHING_FLAGGED_SUMMARY } from "@/lib/domain/verdict-guidance";
 
-export { hasConfirmedReputationHit } from "@/lib/domain/reputation";
-
 interface Contribution {
   /** The check this evidence came from; drives the Summary row selection. */
   signal: SignalName;

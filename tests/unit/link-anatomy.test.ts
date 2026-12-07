@@ -7,7 +7,6 @@ import {
   splitLinkAnatomy,
 } from "@/lib/domain/link-anatomy";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
-import { redirectDestination } from "@/lib/domain/url";
 
 const split = (url: string) => splitLinkAnatomy(parse, url);
 
@@ -154,18 +153,5 @@ describe("registrableDomainOf", () => {
       expect(registrableDomainOf(parse, host)).toBe(getRegistrableDomain(host));
     }
     expect(registrableDomainOf(parse, "EXAMPLE.com.")).toBe("example.com");
-  });
-});
-
-describe("redirectDestination", () => {
-  it("names the final host only when it differs", () => {
-    expect(
-      redirectDestination("https://bit.example/x", "https://landing.example/"),
-    ).toBe("landing.example");
-    expect(
-      redirectDestination("https://a.example/x", "https://a.example/y"),
-    ).toBeNull();
-    expect(redirectDestination("https://a.example/", null)).toBeNull();
-    expect(redirectDestination("https://a.example/", "nonsense")).toBeNull();
   });
 });

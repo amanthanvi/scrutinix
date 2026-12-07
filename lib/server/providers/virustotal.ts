@@ -3,7 +3,12 @@ import { Buffer } from "node:buffer";
 import { getEnv } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
 import type { VirusTotalData } from "@/lib/domain/types";
-import { fetchWithTimeout, sleep, withTimeout } from "@/lib/server/http";
+import {
+  asRecord,
+  fetchWithTimeout,
+  sleep,
+  withTimeout,
+} from "@/lib/server/http";
 
 const API_BASE = "https://www.virustotal.com/api/v3";
 
@@ -35,14 +40,6 @@ interface VirusTotalStatsPayload {
   harmless?: number;
   undetected?: number;
   timeout?: number;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
 }
 
 function readStats(value: unknown): VirusTotalStatsPayload {

@@ -359,6 +359,19 @@ score band. No score or verdict changes.
 - [x] `cross-spawn` needed no override: `eslint@10.9.1` asks for `^7.0.6`, so a lockfile update took it to `7.1.2` (a fixed 7.x, no major bump). `package-lock.json` changes only those three entries; `ACCEPTED_ADVISORIES` stays empty.
 - [x] `npm run audit:ci` now reports 0 advisories ("Audit gate passed with 0 reviewed exception(s)"), down from 7 unreviewed; `npm ci` from a clean `node_modules` and the full local gate pass.
 
+### P33 Delete code nothing uses (2026-12-06)
+
+- [x] Removed the link anatomy's facts list (`AnatomyFact`) and `redirectDestination`: it could never render, because the results section passed every check as shown whenever any check had landed or a scan was running, and passed no finished check otherwise, so no fact was ever left to state. Its two DOM tests, the "names the final host only when it differs" unit test, and the matching `CLAUDE.md` lines went with it.
+- [x] Removed `vocab.txt` and `special_tokens_map.json` from `lib/server/ml/model/`: the model never loads them. The classifier's output was byte-identical over 279 links before and after.
+- [x] Removed dead exports (`severityColor`, `threatScoreBandLabel`, `SCORE_BANDS`, `readJsonBody`, two re-exports) and the test-only `isProviderConfigured` with its "reports provider availability" test.
+- [x] Removed the unused `asChild` path on `Button` and the direct `@radix-ui/react-slot` dependency, plus the unused `lucide-react` and `@testing-library/user-event` dependencies.
+- [x] Removed the unread localhost TLS fixtures and their `.gitignore` exceptions.
+- [x] Made the four identical `asRecord` copies (VirusTotal, Safe Browsing, threat feeds, WHOIS) one helper in `lib/server/http.ts`.
+- [x] Removed the two superseded design briefs, `DESIGN-HOME-SHAPE.md` and `DESIGN-REDIRECTION.md`.
+- [x] Removed five tests along with the code they tested.
+- [x] Kept on purpose because the design record names them: `TableFrame`, the `.sx-public` table and code rules, the `lead` type step and radius steps, and the shadcn-compatible aliases.
+- [x] Net change from `main`: 36 files changed, 56 insertions(+), 1107 deletions(-).
+
 ### P24 Resolve September dependency maintenance
 
 - [x] Merge the green minor-and-patch dependency group, including the Next.js `16.3.3` security update.

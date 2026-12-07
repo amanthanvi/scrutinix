@@ -139,8 +139,3 @@ export function resetEnvForTests() {
   cachedEnv = null;
   warnedWeakSecret = false;
 }
-
-export function isProviderConfigured(key: keyof AppEnv) {
-  const value = getEnv()[key];
-  return typeof value === "string" && value.length > 0;
-}
