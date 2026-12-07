@@ -37,6 +37,17 @@ function compact(value: string): string {
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /**
+ * tldts 7.6 reports a bare integer ("7", "2130706433") as a decimal IPv4
+ * address. This field treats that as a name, so only a dotted or colon
+ * address counts.
+ */
+function isTypedIpAddress(parse: ParseHostname, host: string): boolean {
+  return (
+    (host.includes(".") || host.includes(":")) && Boolean(parse(host).isIp)
+  );
+}
+
+/**
  * An IP address typed bare ("1.1.1.1", "2606:4700::1111"), bracketed, or
  * in a link, written exactly as a link's anatomy writes its owner
  * ("[2606:4700::1111]"); null if it isn't one.
@@ -48,7 +59,7 @@ function expectedIp(parse: ParseHostname, expected: string): string | null {
     const host = expected.split(/[/?#]/, 1)[0] ?? "";
     if (host.startsWith("[")) {
       link = `https://${expected}`;
-    } else if (parse(host).isIp) {
+    } else if (isTypedIpAddress(parse, host)) {
       // A bare IPv6 address (two or more colons) needs brackets to be a
       // link; an IPv4 address with a port is a link as typed.
       const bracketed = host.split(":").length > 2 ? `[${host}]` : host;
