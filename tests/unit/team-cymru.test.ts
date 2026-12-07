@@ -521,6 +521,37 @@ describe("lookupHostingNetwork over several nameservers", () => {
     expect(warn).not.toHaveBeenCalled();
   }, 10_000);
 
+  it("keeps the first nameserver's answer when it lands after the second was asked", async () => {
+    const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
+    // The AS name is already known, so only the origin query reaches the
+    // stubs and the wait is the first server's alone.
+    globalThis.__cymruAsNames = new Map([
+      [15133, { asName: "EDGECAST", country: "US", cachedAt: Date.now() }],
+    ]);
+    // The second server starts at 400 ms; the first answers at 650 ms.
+    const [slow, silent] = await nameservers(650, null);
+    const started = performance.now();
+
+    const hosting = await lookupHostingNetwork(
+      ["93.184.216.34"],
+      undefined,
+      createResolver([slow!.server, silent!.server]),
+    );
+
+    expect(hosting).toEqual({
+      ip: "93.184.216.34",
+      asn: 15133,
+      asName: "EDGECAST",
+      prefix: "93.184.216.0/24",
+      registeredCountry: "US",
+    });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    // The second query did start before the answer, so this is the late
+    // answer of a query that was still allowed to finish.
+    await vi.waitFor(() => expect(silent!.queries).toEqual([V4_ORIGIN]));
+    expect(warn).not.toHaveBeenCalled();
+  }, 10_000);
+
   it("still gives up at 2 s, once, when every nameserver stays silent", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
