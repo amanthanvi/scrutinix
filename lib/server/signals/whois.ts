@@ -7,6 +7,7 @@ import { isSharedPlatformHost } from "@/lib/domain/shared-platforms";
 import type { WhoisData } from "@/lib/domain/types";
 import { bareHostname } from "@/lib/domain/url";
 import {
+  asRecord,
   fetchWithTimeout,
   SCRUTINIX_USER_AGENT,
   withTimeout,
@@ -18,14 +19,6 @@ import { SignalSkipError } from "@/lib/server/signal-error";
 interface RdapEntity {
   roles?: string[];
   vcardArray?: unknown[];
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
 }
 
 export async function runWhoisSignal(
