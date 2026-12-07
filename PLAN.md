@@ -370,7 +370,7 @@ score band. No score or verdict changes.
 - [x] Removed the two superseded design briefs, `DESIGN-HOME-SHAPE.md` and `DESIGN-REDIRECTION.md`.
 - [x] Removed five tests along with the code they tested.
 - [x] Kept on purpose because the design record names them: `TableFrame`, the `.sx-public` table and code rules, the `lead` type step and radius steps, and the shadcn-compatible aliases.
-- [x] Net change from 1273a0b: 35 files changed, 43 insertions(+), 1107 deletions(-) (before this entry).
+- [x] Net change from `main`: 36 files changed, 56 insertions(+), 1107 deletions(-).
 
 ### P24 Resolve September dependency maintenance
 
