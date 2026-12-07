@@ -194,6 +194,7 @@ describe("lookupHostingNetwork", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -260,6 +261,42 @@ describe("lookupHostingNetwork", () => {
       code: "ETIMEOUT",
     });
     expect(JSON.stringify(warn.mock.calls)).not.toContain("93.184");
+  });
+
+  it("gives up on a query after 2 s however many nameservers stay silent", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(logger, "logWarn").mockImplementation(() => {});
+    const resolver = fakeResolver({});
+    // Like c-ares with several silent nameservers: no answer within 2 s,
+    // and a cancel rejects the pending query.
+    resolver.resolveTxt = (name: string) => {
+      resolver.queries.push(name);
+      return new Promise((_, reject) => {
+        resolver.cancel.mockImplementation(() =>
+          reject(dnsError("ECANCELLED")),
+        );
+      });
+    };
+
+    let settled = false;
+    const lookup = lookupHostingNetwork(
+      ["93.184.216.34"],
+      undefined,
+      resolver,
+    ).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(settled).toBe(true);
+    await expect(lookup).resolves.toBeUndefined();
+    expect(resolver.cancel).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledExactlyOnceWith("dns.hosting_lookup_failed", {
+      stage: "origin",
+      code: "ETIMEOUT",
+    });
   });
 
   it("leaves hosting unset on a malformed origin answer", async () => {

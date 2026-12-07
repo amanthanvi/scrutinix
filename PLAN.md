@@ -346,6 +346,13 @@ score band. No score or verdict changes.
 - [x] `CODEOWNERS` now covers the Proof guard: `@amanthanvi` owns `.github/workflows/proof.yml`, `scripts/check-pr-proof.mjs`, `tests/unit/check-pr-proof.test.ts`, and `.github/CODEOWNERS`. Under `pull_request` a PR runs its own copy of the guard, so it could edit the guard to pass itself.
 - [ ] Code-owner review is being turned on in the `fleet-merge-gate` ruleset (done separately by Aman's steward, not in this PR). Every fleet PR is authored as amanthanvi and GitHub ignores an author's own approval, so with code-owner review required, a PR touching the guard files needs Aman to merge it through his admin bypass. That's intended.
 
+### P31 Hold the hosting lookup to its 2 s (2026-12-06)
+
+- [x] The Team Cymru hosting lookup's 2 s limit is now wall-clock time per query. Node's resolver applied it once per configured nameserver, so with four silent nameservers one query took 8 s and the scan's verdict waited for it; measured against four TEST-NET nameservers, 8,007 ms before and 2,003 ms after. A late answer (after 2 s) is dropped; hosting is evidence only, so no verdict or score changes.
+- [x] A unit test with fake timers holds it (`tests/unit/team-cymru.test.ts`).
+- [x] `npm run test:e2e` runs on four Playwright workers locally: 92 s to about 41 s for the 78 Chromium tests, ten clean runs including two three-engine runs. CI keeps one worker.
+- [x] Not changed: the DNSBL resolver is built the same way and can also wait 2 s per nameserver. Its answers feed the score, so bounding it is a separate decision.
+
 ### P32 Clear the December audit advisories (2026-12-06)
 
 - [x] New advisories made `npm run audit:ci` fail on an unchanged main (7 distinct advisories, all unreviewed: `cross-spawn` 7.0.6, `minimatch` 11.0.5, `ws` 8.21.1). Moved the `minimatch` override from `11.0.5` to `11.0.10` and the `ws` override from `8.21.1` to `8.23.1`; the nested `minimatch@^3`, `@^9`, `@^10` `brace-expansion` pins are unchanged.
