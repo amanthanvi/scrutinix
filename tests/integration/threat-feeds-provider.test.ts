@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryDnsbls } from "@/lib/server/providers/dnsbl";
@@ -27,10 +27,33 @@ beforeEach(() => {
   });
 });
 
-function stubThreatFox() {
+interface ThreatFeedOverrides {
+  urlhausUrl?: HttpResponseResolver;
+  urlhausHost?: HttpResponseResolver;
+  openphish?: HttpResponseResolver;
+  threatfox?: HttpResponseResolver;
+}
+
+function stubThreatFeeds(overrides: ThreatFeedOverrides = {}) {
   server.use(
-    http.post("https://threatfox-api.abuse.ch/api/v1/", () =>
-      HttpResponse.json({ query_status: "no_result" }),
+    http.post(
+      "https://urlhaus-api.abuse.ch/v1/url/",
+      overrides.urlhausUrl ??
+        (() => HttpResponse.json({ query_status: "no_results" })),
+    ),
+    http.post(
+      "https://urlhaus-api.abuse.ch/v1/host/",
+      overrides.urlhausHost ??
+        (() => HttpResponse.json({ query_status: "no_results" })),
+    ),
+    http.get(
+      "https://openphish.com/feed.txt",
+      overrides.openphish ?? (() => new HttpResponse("", { status: 200 })),
+    ),
+    http.post(
+      "https://threatfox-api.abuse.ch/api/v1/",
+      overrides.threatfox ??
+        (() => HttpResponse.json({ query_status: "no_result" })),
     ),
   );
 }
@@ -39,23 +62,16 @@ describe("threat feed provider", () => {
   it("uses the documented URLhaus header and the OpenPhish community feed", async () => {
     let urlhausHeader: string | null = null;
 
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", ({ request }) => {
+    stubThreatFeeds({
+      urlhausUrl: ({ request }) => {
         urlhausHeader = request.headers.get("Auth-Key");
         return HttpResponse.json({ query_status: "no_results" });
-      }),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () =>
-          new HttpResponse("https://example.com/\nhttps://login.example/\n", {
-            status: 200,
-          }),
-      ),
-    );
-    stubThreatFox();
+      },
+      openphish: () =>
+        new HttpResponse("https://example.com/\nhttps://login.example/\n", {
+          status: 200,
+        }),
+    });
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
@@ -74,21 +90,15 @@ describe("threat feed provider", () => {
   });
 
   it("keeps the URLhaus listing date for an exact match", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
+    stubThreatFeeds({
+      urlhausUrl: () =>
         HttpResponse.json({
           query_status: "ok",
           threat: "malware_download",
           url_status: "online",
           date_added: "2026-10-23 07:12:45 UTC",
         }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    });
 
     const result = await runThreatFeedsProvider("https://evil.example/x.exe");
 
@@ -102,19 +112,10 @@ describe("threat feed provider", () => {
   });
 
   it("falls back to URLhaus host-level listings when the exact URL is unknown", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
+    stubThreatFeeds({
+      urlhausHost: () =>
         HttpResponse.json({ query_status: "ok", url_count: 12 }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    });
 
     const result = await runThreatFeedsProvider("https://bad-host.example/x");
 
@@ -131,23 +132,18 @@ describe("threat feed provider", () => {
 
   it("does not score host-level listings on a shared platform", async () => {
     const listed = "https://github.com/someone/tool/releases/download/v1/x.exe";
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", async ({ request }) => {
+    stubThreatFeeds({
+      urlhausUrl: async ({ request }) => {
         const body = new URLSearchParams(await request.text());
         return HttpResponse.json(
           body.get("url") === listed
             ? { query_status: "ok", threat: "malware_download" }
             : { query_status: "no_results" },
         );
-      }),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
+      },
+      urlhausHost: () =>
         HttpResponse.json({ query_status: "ok", url_count: 8006 }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-      http.post("https://threatfox-api.abuse.ch/api/v1/", () =>
+      threatfox: () =>
         HttpResponse.json({
           query_status: "ok",
           data: [
@@ -158,8 +154,7 @@ describe("threat feed provider", () => {
             },
           ],
         }),
-      ),
-    );
+    });
 
     const repo = await runThreatFeedsProvider(
       "https://github.com/vercel/next.js",
@@ -197,19 +192,7 @@ describe("threat feed provider", () => {
       warnings: [],
       observations: [],
     });
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    stubThreatFeeds();
 
     const result = await runThreatFeedsProvider("https://bit.ly/3abcXYZ");
 
@@ -221,20 +204,9 @@ describe("threat feed provider", () => {
   });
 
   it("warns when the URLhaus host fallback returns an HTTP error", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post(
-        "https://urlhaus-api.abuse.ch/v1/host/",
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    stubThreatFeeds({
+      urlhausHost: () => new HttpResponse(null, { status: 503 }),
+    });
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
@@ -245,19 +217,9 @@ describe("threat feed provider", () => {
   });
 
   it("warns when the URLhaus host fallback has a network failure", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.error(),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    stubThreatFeeds({
+      urlhausHost: () => HttpResponse.error(),
+    });
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
@@ -270,18 +232,8 @@ describe("threat feed provider", () => {
   });
 
   it("surfaces ThreatFox IOC matches for the registrable domain", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-      http.post("https://threatfox-api.abuse.ch/api/v1/", () =>
+    stubThreatFeeds({
+      threatfox: () =>
         HttpResponse.json({
           query_status: "ok",
           data: [
@@ -293,8 +245,7 @@ describe("threat feed provider", () => {
             },
           ],
         }),
-      ),
-    );
+    });
 
     const result = await runThreatFeedsProvider("https://evil.example/path");
 
@@ -310,35 +261,22 @@ describe("threat feed provider", () => {
 
   it("does not promote a sibling ThreatFox IOC to the scanned host", async () => {
     let searchTerm: string | null = null;
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-      http.post(
-        "https://threatfox-api.abuse.ch/api/v1/",
-        async ({ request }) => {
-          const body = (await request.json()) as { search_term?: string };
-          searchTerm = body.search_term ?? null;
-          return HttpResponse.json({
-            query_status: "ok",
-            data: [
-              {
-                ioc: "malware.example.com",
-                threat_type: "payload_delivery",
-                confidence_level: 100,
-              },
-            ],
-          });
-        },
-      ),
-    );
+    stubThreatFeeds({
+      threatfox: async ({ request }) => {
+        const body = (await request.json()) as { search_term?: string };
+        searchTerm = body.search_term ?? null;
+        return HttpResponse.json({
+          query_status: "ok",
+          data: [
+            {
+              ioc: "malware.example.com",
+              threat_type: "payload_delivery",
+              confidence_level: 100,
+            },
+          ],
+        });
+      },
+    });
 
     const result = await runThreatFeedsProvider("https://www.example.com/");
 
@@ -351,18 +289,7 @@ describe("threat feed provider", () => {
   it("marks ThreatFox coverage incomplete when no auth key is configured", async () => {
     vi.stubEnv("URLHAUS_AUTH_KEY", "");
 
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
+    stubThreatFeeds();
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
@@ -386,19 +313,7 @@ describe("threat feed provider", () => {
       observations: [],
     });
 
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    stubThreatFeeds();
 
     const result = await runThreatFeedsProvider("https://evil.example/");
 
@@ -417,19 +332,7 @@ describe("threat feed provider", () => {
       observations: [],
     });
 
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-        HttpResponse.json({ query_status: "no_results" }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    stubThreatFeeds();
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
@@ -441,19 +344,12 @@ describe("threat feed provider", () => {
   it("fails the signal only when every feed source fails", async () => {
     vi.mocked(queryDnsbls).mockRejectedValue(new Error("resolver down"));
 
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
+    stubThreatFeeds({
+      urlhausUrl: () =>
         HttpResponse.json({ error: "Unauthorized" }, { status: 401 }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 503 }),
-      ),
-      http.post(
-        "https://threatfox-api.abuse.ch/api/v1/",
-        () => new HttpResponse("", { status: 500 }),
-      ),
-    );
+      openphish: () => new HttpResponse("", { status: 503 }),
+      threatfox: () => new HttpResponse("", { status: 500 }),
+    });
 
     await expect(
       runThreatFeedsProvider("https://example.com/"),
@@ -461,16 +357,10 @@ describe("threat feed provider", () => {
   });
 
   it("stays successful when only some feed sources fail", async () => {
-    server.use(
-      http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
+    stubThreatFeeds({
+      urlhausUrl: () =>
         HttpResponse.json({ error: "Unauthorized" }, { status: 401 }),
-      ),
-      http.get(
-        "https://openphish.com/feed.txt",
-        () => new HttpResponse("", { status: 200 }),
-      ),
-    );
-    stubThreatFox();
+    });
 
     const result = await runThreatFeedsProvider("https://example.com/");
 
