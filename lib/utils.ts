@@ -13,7 +13,6 @@ const twMerge = extendTailwindMerge({
         "caption",
         "meta",
         "body",
-        "lead",
         "answer",
         "question",
         "owner",

@@ -113,17 +113,6 @@
   --sx-cell-track: oklch(0.945 0.004 255);
   --sx-cell-na: oklch(0.62 0.008 262);
   --sx-clear: var(--sx-cell-clear);
-
-  /* shadcn-compatible aliases */
-  --background: var(--sx-bg);
-  --foreground: var(--sx-text);
-  --card: var(--sx-surface);
-  --card-foreground: var(--sx-text);
-  --muted: var(--sx-subtle);
-  --muted-foreground: var(--sx-text-muted);
-  --border: var(--sx-border);
-  --input: var(--sx-control);
-  --ring: var(--sx-focus-ring);
 }
 
 .dark {
@@ -200,19 +189,7 @@
     "Liberation Mono", monospace;
   /* `font-serif` is the display face; tailwind-merge knows it as a family. */
   --font-serif: var(--font-display);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) * 1.5);
-  --radius-xl: calc(var(--radius) * 2);
 
   /*
    * Type scale. The interface runs on tight sans steps (13/15/16); the
@@ -226,8 +203,6 @@
   --text-meta--line-height: 1.375rem;
   --text-body: 1rem;
   --text-body--line-height: 1.5rem;
-  --text-lead: 1.125rem;
-  --text-lead--line-height: 1.45;
   --text-answer: 1.3125rem;
   --text-answer--line-height: 1.5;
   --text-question: 1.375rem;
