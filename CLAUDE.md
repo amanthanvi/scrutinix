@@ -81,7 +81,7 @@ components/
     result-row.tsx        # Shared history/batch row parts: verdict word (look-alike tone), compact anatomy
     history-section.tsx   # Dynamic-import wrapper; drains completed-result queue
     history-panel.tsx     # Search, clear/undo, export, entry list (draws nothing when empty)
-    public-page-shell.tsx # Shared 71rem shell for /about and /privacy (prose measures, .sx-public tables)
+    public-page-shell.tsx # Shared 71rem shell for /about and /privacy (prose measures, TableFrame, .sx-public tables)
     error-boundary.tsx    # Class-based error boundary
     retryable-chunk.tsx   # next/dynamic loader: a failed optional chunk (Batch) says so in place, with Try again
   shared/

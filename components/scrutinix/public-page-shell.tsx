@@ -44,6 +44,35 @@ export function SectionHeading({
   );
 }
 
+/**
+ * A wide table's frame: it scrolls sideways on its own on a phone rather
+ * than widening the page, and takes focus so the keyboard can scroll it.
+ * Tables inside the shell are styled from `app/scrutinix.css` (hairline
+ * rows under an ink header rule, tabular figures), so plain `<table>`
+ * markup needs no classes.
+ */
+export function TableFrame({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      // A scroll container must take focus for keyboard users (axe
+      // scrollable-region-focusable); the region role names it.
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex
+      tabIndex={0}
+      className="sx-table-frame -mx-[16px] overflow-x-auto px-[16px] sm:mx-0 sm:px-0"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function PublicPageShell({
   title,
   lead,
