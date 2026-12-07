@@ -1,12 +1,14 @@
 import tls from "node:tls";
 
-import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RedirectData } from "@/lib/domain/types";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";
-import { server } from "@/tests/setup/msw.server";
+import {
+  installAnalyzeHandlers,
+  scanEvents,
+} from "@/tests/integration/helpers";
 
 /**
  * A plain http:// link through the real TLS check (`runSslSignal`): only
@@ -69,7 +71,22 @@ beforeEach(() => {
     });
   redirectMock.mockReset();
   vi.restoreAllMocks();
-  installHandlers();
+  installAnalyzeHandlers({
+    rdapBody: {
+      events: [
+        {
+          eventAction: "registration",
+          eventDate: "2010-01-01T00:00:00.000Z",
+        },
+      ],
+      entities: [
+        {
+          roles: ["registrar"],
+          vcardArray: ["vcard", [["fn", {}, "text", "Example Registrar"]]],
+        },
+      ],
+    },
+  });
 });
 
 describe("plain http:// links", () => {
@@ -306,93 +323,10 @@ function refusedSocket() {
   return socket as unknown as tls.TLSSocket;
 }
 
-interface ScanEvent {
-  type: string;
-  cached?: boolean;
-  result?: {
-    verdict?: string;
-    metadata?: { cacheHit?: boolean; partialFailure?: boolean };
-    signals?: {
-      ssl?: {
-        data?: { probeFailed?: boolean; otherSite?: string } | null;
-      };
-    };
-    threatInfo?: {
-      confidenceReasons?: string[];
-      limitations?: string[];
-    } | null;
-  };
-}
-
 async function scan(url: string) {
-  const { POST } = await import("@/app/api/analyze/route");
-  const response = await POST(
-    new Request("http://localhost/api/analyze", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url }),
-    }),
-  );
-  const events = (await response.text())
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as ScanEvent);
+  const events = await scanEvents({ url });
   return {
     cached: events.find((event) => event.type === "scan_started")?.cached,
     result: events.find((event) => event.type === "scan_complete")?.result,
   };
-}
-
-function installHandlers() {
-  server.use(
-    http.get("https://www.virustotal.com/api/v3/urls/:id", () =>
-      HttpResponse.json({
-        data: {
-          attributes: {
-            last_analysis_stats: {
-              malicious: 0,
-              suspicious: 0,
-              harmless: 5,
-              undetected: 20,
-              timeout: 0,
-            },
-            last_analysis_results: {},
-          },
-        },
-      }),
-    ),
-    http.post("https://safebrowsing.googleapis.com/v4/threatMatches:find", () =>
-      HttpResponse.json({ matches: [] }),
-    ),
-    http.post("https://urlhaus-api.abuse.ch/v1/url/", () =>
-      HttpResponse.json({ query_status: "no_results" }),
-    ),
-    http.post("https://urlhaus-api.abuse.ch/v1/host/", () =>
-      HttpResponse.json({ query_status: "no_results" }),
-    ),
-    http.post("https://threatfox-api.abuse.ch/api/v1/", () =>
-      HttpResponse.json({ query_status: "no_result", data: [] }),
-    ),
-    http.get(
-      "https://openphish.com/feed.txt",
-      () => new HttpResponse("", { status: 200 }),
-    ),
-    http.get("https://rdap.org/domain/:hostname", () =>
-      HttpResponse.json({
-        events: [
-          {
-            eventAction: "registration",
-            eventDate: "2010-01-01T00:00:00.000Z",
-          },
-        ],
-        entities: [
-          {
-            roles: ["registrar"],
-            vcardArray: ["vcard", [["fn", {}, "text", "Example Registrar"]]],
-          },
-        ],
-      }),
-    ),
-  );
 }
