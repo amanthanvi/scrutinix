@@ -202,7 +202,7 @@ export async function lookupHostingNetwork(
     active = resolver ?? createResolver();
     let origin: OriginRecord | null;
     try {
-      origin = parseOriginRecords(await active.resolveTxt(queryName));
+      origin = parseOriginRecords(await resolveWithin(active, queryName));
     } catch (error) {
       if (errorCode(error) === "ENOTFOUND") {
         return {
@@ -263,7 +263,7 @@ async function lookupAsName(
 
   try {
     const record = parseAsNameRecords(
-      await resolver.resolveTxt(`AS${asn}.asn.cymru.com`),
+      await resolveWithin(resolver, `AS${asn}.asn.cymru.com`),
       asn,
     );
     if (record) {
@@ -286,6 +286,28 @@ async function lookupAsName(
 
 function createResolver(): TxtResolver {
   return new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
+}
+
+/**
+ * c-ares applies the resolver's `timeout` to each nameserver in turn, so a
+ * host with four of them waits 8 s for one unanswered query. This holds a
+ * query to `QUERY_TIMEOUT_MS` of wall-clock time and reports it as the
+ * timeout it is, not as the cancel that stops it.
+ */
+function resolveWithin(
+  resolver: TxtResolver,
+  hostname: string,
+): Promise<string[][]> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(Object.assign(new Error("ETIMEOUT"), { code: "ETIMEOUT" }));
+      resolver.cancel();
+    }, QUERY_TIMEOUT_MS);
+    resolver
+      .resolveTxt(hostname)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
 }
 
 function splitFields(record: string[]) {
