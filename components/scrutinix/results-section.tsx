@@ -378,16 +378,7 @@ export function ResultsSection() {
               <h3 id="sx-link-anatomy-heading" className="sx-rail-heading">
                 The link, taken apart
               </h3>
-              <LinkAnatomyView
-                url={linkUrl}
-                anatomy={anatomy}
-                signals={showShared ? null : signals}
-                // The questions and rows state every check's facts, so the
-                // anatomy draws none of them, nor holds their room while a
-                // scan streams: nothing under the band collapses as it lands.
-                visibleSignals={hasSignalActivity ? signalNames : []}
-                streaming={scan.state.isStreaming && !active}
-              />
+              <LinkAnatomyView url={linkUrl} anatomy={anatomy} />
             </div>
           ) : null}
 

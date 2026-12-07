@@ -167,16 +167,3 @@ export function hostOf(url: string): string | null {
     return null;
   }
 }
-
-/**
- * Where the link actually ends, when that is a different host from the one
- * it names: the final redirect host. Null when it ends where it started.
- */
-export function redirectDestination(
-  scannedUrl: string,
-  finalUrl: string | null | undefined,
-): string | null {
-  const start = hostOf(scannedUrl);
-  const end = finalUrl ? hostOf(finalUrl) : null;
-  return start && end && start !== end ? end : null;
-}
