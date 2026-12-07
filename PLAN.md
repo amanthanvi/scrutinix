@@ -372,6 +372,12 @@ score band. No score or verdict changes.
 - [x] Kept on purpose because the design record names them: `TableFrame`, the `.sx-public` table and code rules, the `lead` type step and radius steps, and the shadcn-compatible aliases.
 - [x] Net change from `main`: 36 files changed, 56 insertions(+), 1107 deletions(-).
 
+### P34 Shorter test setup, same tests (2026-12-06)
+
+- [x] `tests/unit/verdict.test.ts` builds its check results with typed builders instead of spelling each one out; `tests/integration/analyze-routes.test.ts` and `tests/integration/plain-http-scan.test.ts` share a request helper and handler setup in `tests/integration/helpers.ts`; `tests/integration/threat-feeds-provider.test.ts` shares one feed handler builder (`stubThreatFeeds`). Across `tests/`, 834 lines were added and 1,718 removed, a net of 884 fewer.
+- [x] No test was added, removed, renamed, or merged, and no assertion changed: the unit (836), integration (60), and DOM (160) counts match `origin/main`, and the `expect()` lines in the four changed files are the same. Unit and integration make the same 4,219 and 249 `expect()` calls, and v8 coverage counts match for every statement, function, and branch in the 128 product source files. The DOM suite is untouched, but its counts vary between runs even on unchanged `main`, so it is left out of that comparison.
+- [x] Route imports still sit in the tests that reset modules, mock a module, or fake the clock (`vi.resetModules`, `vi.doMock`, `vi.useFakeTimers`); the shared helpers import at the call, so each test still loads the route where it did. One plain import, in `rejects requests without a JSON content type`, was left in place.
+
 ### P24 Resolve September dependency maintenance
 
 - [x] Merge the green minor-and-patch dependency group, including the Next.js `16.3.3` security update.
