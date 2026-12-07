@@ -31,6 +31,11 @@ const nextConfig: NextConfig = {
   // `next dev` otherwise rewrites AGENTS.md/CLAUDE.md with a managed
   // agent-rules block on every run; this repo curates those files by hand.
   agentRules: false,
+  experimental: {
+    // Next 16.5 also writes an upgrade-reminders block into those files
+    // unless this is false.
+    agentUpgrade: false,
+  },
   turbopack: {
     root: rootDir,
   },
