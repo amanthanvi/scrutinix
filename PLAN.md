@@ -346,6 +346,12 @@ score band. No score or verdict changes.
 - [x] `CODEOWNERS` now covers the Proof guard: `@amanthanvi` owns `.github/workflows/proof.yml`, `scripts/check-pr-proof.mjs`, `tests/unit/check-pr-proof.test.ts`, and `.github/CODEOWNERS`. Under `pull_request` a PR runs its own copy of the guard, so it could edit the guard to pass itself.
 - [ ] Code-owner review is being turned on in the `fleet-merge-gate` ruleset (done separately by Aman's steward, not in this PR). Every fleet PR is authored as amanthanvi and GitHub ignores an author's own approval, so with code-owner review required, a PR touching the guard files needs Aman to merge it through his admin bypass. That's intended.
 
+### P32 Clear the December audit advisories (2026-12-06)
+
+- [x] New advisories made `npm run audit:ci` fail on an unchanged main (7 distinct advisories, all unreviewed: `cross-spawn` 7.0.6, `minimatch` 11.0.5, `ws` 8.21.1). Moved the `minimatch` override from `11.0.5` to `11.0.10` and the `ws` override from `8.21.1` to `8.23.1`; the nested `minimatch@^3`, `@^9`, `@^10` `brace-expansion` pins are unchanged.
+- [x] `cross-spawn` needed no override: `eslint@10.9.1` asks for `^7.0.6`, so a lockfile update took it to `7.1.2` (a fixed 7.x, no major bump). `package-lock.json` changes only those three entries; `ACCEPTED_ADVISORIES` stays empty.
+- [x] `npm run audit:ci` now reports 0 advisories ("Audit gate passed with 0 reviewed exception(s)"), down from 7 unreviewed; `npm ci` from a clean `node_modules` and the full local gate pass.
+
 ### P24 Resolve September dependency maintenance
 
 - [x] Merge the green minor-and-patch dependency group, including the Next.js `16.3.3` security update.
