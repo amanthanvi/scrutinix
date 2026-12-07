@@ -1,13 +1,3 @@
-export async function readJsonBody<T = unknown>(
-  request: Request,
-): Promise<T | null> {
-  try {
-    return (await request.json()) as T;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The request body, or null when it is longer than `maxBytes`. Bytes are
  * counted as they arrive, so a `Content-Length` that understates the body

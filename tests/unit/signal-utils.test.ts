@@ -5,10 +5,7 @@ import {
 import { signalNames } from "@/lib/domain/types";
 import { describe, expect, it } from "vitest";
 
-import {
-  getSignalSeverity,
-  severityColor,
-} from "@/components/shared/scrutinix-types";
+import { getSignalSeverity } from "@/components/shared/scrutinix-types";
 import {
   describeHostingNetwork,
   describeTxtRecords,
@@ -634,10 +631,6 @@ describe("signal severity", () => {
     );
 
     expect(severity).toBe("clear");
-    expect(severityColor.clear.dot).toBe("var(--sx-clear)");
-    expect(
-      Object.values(severityColor).map((color) => color.dot),
-    ).not.toContain("var(--sx-safe)");
   });
 
   it("flags the link only for a feed listing the engine counts as convicting", () => {

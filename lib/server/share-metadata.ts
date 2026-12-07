@@ -189,7 +189,7 @@ export function getSharedMetadata(
 }
 
 /** The per-result image for a signed payload. */
-export function shareImagePath(payload: string, sig: string): string {
+function shareImagePath(payload: string, sig: string): string {
   const params = new URLSearchParams({ shared: payload, sig });
   return `${SHARE_IMAGE_PATH}?${params.toString()}`;
 }

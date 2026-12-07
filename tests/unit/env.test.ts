@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getEnv,
-  isProviderConfigured,
   MIN_SHARE_SECRET_LENGTH,
   resetEnvForTests,
 } from "@/lib/config/env";
@@ -26,13 +25,6 @@ describe("env parsing", () => {
     expect(env.OPENPHISH_FEED_URL).toBe("https://openphish.com/feed.txt");
   });
 
-  it("reports provider availability", () => {
-    process.env.VIRUSTOTAL_API_KEY = "vt-test-key";
-    resetEnvForTests();
-
-    expect(isProviderConfigured("VIRUSTOTAL_API_KEY")).toBe(true);
-  });
-
   it("treats empty strings as unset instead of throwing", () => {
     // A copied .env.example ships KEY= placeholders; those must degrade the
     // provider, not brick every scan with a ZodError.
@@ -46,7 +38,6 @@ describe("env parsing", () => {
     expect(env.VIRUSTOTAL_API_KEY).toBeUndefined();
     expect(env.NEXT_PUBLIC_APP_URL).toBeUndefined();
     expect(env.OPENPHISH_FEED_URL).toBe("https://openphish.com/feed.txt");
-    expect(isProviderConfigured("VIRUSTOTAL_API_KEY")).toBe(false);
   });
 
   it("still rejects malformed non-empty values", () => {

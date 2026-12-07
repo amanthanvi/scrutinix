@@ -10,7 +10,6 @@ import {
 import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
   ANY_BAND,
-  SCORE_BANDS,
   SCORE_BAND_TOPS,
   bandSays,
   clampScore,
@@ -249,7 +248,9 @@ describe("what a band can say", () => {
     const bands = new Set(
       Array.from({ length: 101 }, (_, score) => getScoreBandText(score)),
     );
-    expect([...bands].sort()).toEqual([...SCORE_BANDS].sort());
+    expect([...bands].sort()).toEqual(
+      SCORE_BAND_TOPS.map(getScoreBandText).sort(),
+    );
     // Each band's room holds its widest score: as many digits as any in it.
     for (let score = 0; score <= 100; score += 1) {
       const top = SCORE_BAND_TOPS.find(

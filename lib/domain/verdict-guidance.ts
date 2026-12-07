@@ -435,10 +435,6 @@ export function getScoreBandText(score: number): string {
  */
 export const SCORE_BAND_TOPS: readonly number[] = [100, 79, 54, 24];
 
-/** Every score band's wording. */
-export const SCORE_BANDS: readonly string[] =
-  SCORE_BAND_TOPS.map(getScoreBandText);
-
 /**
  * What the polite live region says when a result is shown, e.g.
  * "Result for evil.example: Malicious, 73 out of 100. Don't open this

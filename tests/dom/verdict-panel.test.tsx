@@ -9,7 +9,11 @@ import {
 } from "@/components/scrutinix/verdict-panel";
 import { createErrorAnalysisResult } from "@/lib/domain/analysis-result";
 import { spokenTextNodes } from "@/tests/dom/helpers/speech";
-import { SCORE_BANDS, bandSays } from "@/lib/domain/verdict-guidance";
+import {
+  SCORE_BAND_TOPS,
+  bandSays,
+  getScoreBandText,
+} from "@/lib/domain/verdict-guidance";
 import {
   createPendingSignalResults,
   type AnalysisResult,
@@ -667,7 +671,7 @@ describe("VerdictBand", () => {
       ...says.across.imperatives,
       ...says.across.notes,
       ...says.confidenceLabels,
-      ...SCORE_BANDS,
+      ...SCORE_BAND_TOPS.map(getScoreBandText),
       "Cancel scan",
       "Try again",
     ]) {

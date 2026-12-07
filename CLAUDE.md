@@ -177,7 +177,7 @@ tests/
   or partial result. The stream backstop names its route ("scan"/"batch").
 - **One encoding per fact**: threat score renders once; severity renders once
   per signal. Verdict text uses AA-safe `--sx-<verdict>-fg` tokens. A source
-  that found nothing is `clear` (gray `--sx-clear`), never green; Unknown has
+  that found nothing is `clear` (gray `--sx-cell-clear`), never green; Unknown has
   its own slate `--sx-unknown` pair.
 - **Verdict copy is pure**: `lib/domain/verdict-guidance.ts` (imperative,
   score visibility, live announcement, caveat) and `lib/domain/verdict.ts`
