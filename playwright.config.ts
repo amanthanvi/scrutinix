@@ -25,7 +25,8 @@ const firefoxLaunchOptions =
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
-  workers: 1,
+  // Four files at a time locally. CI runners have few cores, so CI keeps one.
+  workers: process.env.CI ? 1 : 4,
   // The suite runs offline against deterministic fixtures, so a failure is
   // a real regression - retries would only hide flakes.
   retries: 0,
