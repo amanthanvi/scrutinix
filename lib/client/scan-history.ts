@@ -262,18 +262,41 @@ export async function clearStoredHistory() {
 }
 
 export async function restoreStoredHistory(snapshot: HistorySnapshot) {
-  const db = await getDatabase();
+  const [db, { sanitizeHistoryEntry }] = await Promise.all([
+    getDatabase(),
+    loadResultValidators(),
+  ]);
   const tx = db.transaction(STORE, "readwrite");
-  // Another tab can save a new scan between Clear and Undo. Keep its result
-  // even when the spelling of the URL changed.
   const restore = tx.store.getAll().then((current) => {
     const ids = new Set(current.map((entry) => entry.id));
-    const keys = new Set(current.map((entry) => entry.urlKey));
-    return Promise.all(
-      snapshot
-        .filter((entry) => !ids.has(entry.id) && !keys.has(entry.urlKey))
-        .map((entry) => tx.store.add(entry)),
-    );
+    const byUrl = new Map<string, StoredEntry[]>();
+    for (const row of current) {
+      if (!row.urlKey) continue;
+      const matches = byUrl.get(row.urlKey) ?? [];
+      matches.push(row);
+      byUrl.set(row.urlKey, matches);
+    }
+
+    const writes: Promise<unknown>[] = [];
+    for (const row of snapshot) {
+      if (ids.has(row.id)) continue;
+      const matches = byUrl.get(row.urlKey);
+      if (matches) {
+        // A response saved after Clear may have completed before it. On
+        // a tie, keep the scan already saved by the other tab.
+        const restored = sanitizeHistoryEntry(row);
+        if (!restored) continue;
+        const keepCurrent = matches.some((match) => {
+          const entry = sanitizeHistoryEntry(match);
+          return entry && !isNewerScan(restored, entry);
+        });
+        if (keepCurrent) continue;
+        for (const match of matches) writes.push(tx.store.delete(match.id));
+        byUrl.set(row.urlKey, [row]);
+      }
+      writes.push(tx.store.add(row));
+    }
+    return Promise.all(writes);
   });
   await Promise.all([restore, tx.done]);
 }

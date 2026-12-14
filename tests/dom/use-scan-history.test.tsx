@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { preloadLinkParser } from "@/hooks/use-link-anatomy";
 import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
 import { useScanHistory } from "@/hooks/use-scan-history";
+import { PublicError } from "@/lib/domain/public-error";
 import {
   createPendingSignalResults,
   type AnalysisResult,
@@ -129,6 +130,39 @@ describe("useScanHistory", () => {
       expect(await db.getAllKeys("scans")).toEqual(["a", "new"]);
     } finally {
       db.close();
+    }
+  });
+
+  it("undo replaces a delayed result with the later completion it cleared", async () => {
+    const first = renderHook(() => useScanHistory());
+    const newer = buildResult("newer", "https://a.example/");
+    newer.metadata.completedAt = "2026-07-01T00:00:02.000Z";
+    newer.verdict = "malicious";
+    await act(() => first.result.current.addResults(newer));
+    await act(() => first.result.current.clearHistory());
+
+    const other = renderHook(() => useScanHistory());
+    await act(() =>
+      other.result.current.addResults(
+        buildResult("delayed", "https://A.example:443/#top"),
+        buildResult("unrelated", "https://b.example/"),
+      ),
+    );
+    await act(() => first.result.current.undoClearHistory());
+
+    const db = await openDB("scrutinix-v2");
+    try {
+      expect(await db.getAllKeys("scans")).toEqual(["newer", "unrelated"]);
+    } finally {
+      db.close();
+    }
+    for (const tab of [first, other]) {
+      await act(() => tab.result.current.retryHistory());
+      expect(tab.result.current.filteredEntries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "newer", verdict: "malicious" }),
+        ]),
+      );
     }
   });
 
@@ -618,6 +652,35 @@ describe("useScanHistory", () => {
     ]);
     expect(result.current.canUndoClear).toBe(false);
   });
+
+  it.each([
+    ["QuotaExceededError", new DOMException("sensitive", "QuotaExceededError")],
+    [
+      "validators_unavailable",
+      new PublicError("validators_unavailable", "sensitive"),
+    ],
+    ["Error", new DOMException("sensitive", "https://sensitive.example/")],
+  ] as const)(
+    "logs only the safe history failure category %s",
+    async (category, error) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const open = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+        throw error;
+      });
+      try {
+        const { result } = renderHook(() => useScanHistory());
+        await waitFor(() =>
+          expect(result.current.historyUnavailable).toBe(true),
+        );
+        expect(warn.mock.calls).toEqual([
+          ["[Scrutinix] Scan history loading failed.", category],
+        ]);
+      } finally {
+        open.mockRestore();
+        warn.mockRestore();
+      }
+    },
+  );
 
   it("degrades to historyUnavailable instead of throwing when IndexedDB is broken", async () => {
     const openSpy = vi.spyOn(indexedDB, "open").mockImplementation(() => {

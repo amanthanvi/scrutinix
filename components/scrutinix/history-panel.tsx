@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { downloadTextFile } from "@/lib/client/export";
 import { resultsToCsv, resultsToJson } from "@/lib/client/export-formats";
@@ -38,10 +38,33 @@ interface HistoryPanelProps extends HistoryListProps {
 const PAGE_SIZE = 10;
 const CLEARED = "History was cleared. Undo restores the previous list.";
 
-function formatTimestamp(iso: string): string {
+function localDay() {
+  return new Date().toDateString();
+}
+
+// One clock for the whole list. Recheck when a suspended tab becomes visible.
+function watchLocalDay(onChange: () => void) {
+  function schedule() {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    return setTimeout(refresh, midnight.getTime() - Date.now());
+  }
+  function refresh() {
+    clearTimeout(timer);
+    timer = schedule();
+    onChange();
+  }
+  let timer = schedule();
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+function formatTimestamp(iso: string, today: string): string {
   const d = new Date(iso);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) {
+  if (d.toDateString() === today) {
     return d.toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
@@ -55,9 +78,11 @@ function formatTimestamp(iso: string): string {
 const HistoryRow = memo(function HistoryRow({
   entry,
   onSelect,
+  today,
 }: {
   entry: HistoryEntry;
   onSelect: (entry: HistoryEntry) => void;
+  today: string;
 }) {
   const { anatomy, status: anatomyStatus } = useRowAnatomy(entry.url);
   return (
@@ -88,7 +113,7 @@ const HistoryRow = memo(function HistoryRow({
               {/* The space outside the hidden words keeps the time separate
                   in the button name, as in ", scanned 15:44". */}
               <span className="sr-only">, scanned</span>{" "}
-              {formatTimestamp(entry.savedAt)}
+              {formatTimestamp(entry.savedAt, today)}
             </>
           ) : (
             "Undated"
@@ -107,6 +132,7 @@ function HistoryList({
   onHistoryQueryChange,
 }: HistoryListProps) {
   const [page, setPage] = useState(0);
+  const today = useSyncExternalStore(watchLocalDay, localDay, () => "");
   const lastPage = Math.max(0, Math.ceil(entries.length / PAGE_SIZE) - 1);
   const current = Math.min(page, lastPage);
   const start = current * PAGE_SIZE;
@@ -185,7 +211,12 @@ function HistoryList({
             )}
           >
             {entries.slice(start, start + PAGE_SIZE).map((entry) => (
-              <HistoryRow key={entry.id} entry={entry} onSelect={onSelect} />
+              <HistoryRow
+                key={entry.id}
+                entry={entry}
+                onSelect={onSelect}
+                today={today}
+              />
             ))}
           </ul>
           <HistoryExport

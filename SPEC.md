@@ -446,7 +446,7 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 
 - No persistent server data — nothing to corrupt or roll back
 - A failed IndexedDB upgrade leaves the previous version intact. Retry history reopens the database. While the original rows are unavailable, the panel withholds Clear and Export.
-- Clear captures the rows it removes in the same transaction. Undo restores them except where a newer scan already occupies the ID or normalized URL.
+- Clear captures the rows it removes in the same transaction. Undo skips existing IDs. For the same normalized URL it compares completion times, then save times, just as a regular save does. If both times tie, it keeps the result already in the database.
 
 ## 7) Observability & Ops
 
@@ -488,7 +488,7 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
    schema import in `lib/domain/runtime-safety.ts`. This keeps the same date
    validation and prevents undated results from acquiring a new timestamp.
    Keep the matching DOM tests for `use-scan-history`, `history-legacy-drivers`,
-   `history-search-parser` and `link-parser-failed`.
+   `history-export-parser`, `history-search-parser` and `link-parser-failed`.
 2. In `history-section.tsx`, use the older runtime's `useAnalyzerRuntime()`
    directly in place of `useAnalyzerRuntime().history`, and call
    `drainHistoryQueue()` without an argument.

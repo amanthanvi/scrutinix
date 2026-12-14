@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { HistoryPanel } from "@/components/scrutinix/history-panel";
@@ -41,11 +47,11 @@ vi.mock("@/lib/client/export", async (importOriginal) => ({
 
 const download = vi.mocked(downloadTextFile);
 
-function renderHistory() {
+function renderHistory(savedAt = "2026-10-06T00:00:02.000Z") {
   const entries: HistoryEntry[] = [
     {
       ...storedResult("safe", LOOK_ALIKE_URL),
-      savedAt: "2026-10-06T00:00:02.000Z",
+      savedAt,
     },
   ];
   return render(
@@ -66,6 +72,23 @@ function exportedRow(): string {
   const csv = String(download.mock.calls.at(-1)?.[1] ?? "");
   return csv.replace(/^\uFEFF/, "").split("\r\n")[1] ?? "";
 }
+
+it("refreshes a saved time at local midnight without another scan", () => {
+  const saved = new Date(2026, 6, 1, 23, 59, 59);
+  vi.useFakeTimers({ now: saved });
+  try {
+    const { unmount } = renderHistory(saved.toISOString());
+    const row = screen.getByRole("listitem");
+    expect(row.textContent).toContain("23:59");
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(row.textContent).toContain("Jul 1");
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 // In order: the parser is cached at module level once it loads.
 describe("history CSV export while the link parser settles", () => {

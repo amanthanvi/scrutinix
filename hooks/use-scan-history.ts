@@ -24,10 +24,37 @@ import {
   saveHistory,
   type HistorySnapshot,
 } from "@/lib/client/scan-history";
+import { isPublicError } from "@/lib/domain/public-error";
 import type { AnalysisResult, HistoryEntry } from "@/lib/domain/types";
 import { verdictWord } from "@/lib/domain/verdict-guidance";
 
 type EntriesByUrl = ReadonlyMap<string, HistoryEntry>;
+
+// Messages, stacks and even custom exception names can contain scanned links.
+const storageErrors = new Set([
+  "AbortError",
+  "ConstraintError",
+  "DataCloneError",
+  "DataError",
+  "InvalidStateError",
+  "NotFoundError",
+  "QuotaExceededError",
+  "ReadOnlyError",
+  "SecurityError",
+  "TransactionInactiveError",
+  "UnknownError",
+  "VersionError",
+]);
+
+function historyFailureCode(error: unknown) {
+  if (isPublicError(error) && error.code === "validators_unavailable") {
+    return error.code;
+  }
+  if (error instanceof DOMException && storageErrors.has(error.name)) {
+    return error.name;
+  }
+  return "Error";
+}
 
 /** Input is in display order. Keep each winning scan in its own position. */
 function newestByUrl(entries: HistoryEntry[]) {
@@ -96,8 +123,11 @@ export function useScanHistory() {
   // writes in order with that work so a late read can't replace a fresh scan.
   const pending = useRef(Promise.resolve());
   const run = useCallback((action: string, operation: () => Promise<void>) => {
-    pending.current = pending.current.then(operation).catch(() => {
-      console.warn(`[Scrutinix] Scan history ${action} failed.`);
+    pending.current = pending.current.then(operation).catch((error) => {
+      console.warn(
+        `[Scrutinix] Scan history ${action} failed.`,
+        historyFailureCode(error),
+      );
       if (action === "loading") {
         setHistoryUnavailable(true);
         return;
