@@ -4,10 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { getLinkParserStatus, warmLinkParser } from "@/hooks/use-link-anatomy";
-import {
-  resetHistoryDatabaseForTests,
-  useScanHistory,
-} from "@/hooks/use-scan-history";
+import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
+import { useScanHistory } from "@/hooks/use-scan-history";
 import {
   LOOK_ALIKE_URL,
   storedResult,
@@ -33,11 +31,11 @@ describe("history search while the link parser settles", () => {
     await resetHistoryDatabaseForTests();
     const { result } = renderHook(() => useScanHistory());
     await act(async () => {
-      await result.current.addResult(
+      await result.current.addResults(
         storedResult("safe", "https://example.com/"),
       );
-      await result.current.addResult(storedResult("safe", LOOK_ALIKE_URL));
-      await result.current.addResult(
+      await result.current.addResults(storedResult("safe", LOOK_ALIKE_URL));
+      await result.current.addResults(
         storedResult("malicious", "https://evil.scrutinix.test/"),
       );
     });

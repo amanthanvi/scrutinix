@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 import { createPendingSignalResults } from "@/lib/domain/types";
@@ -22,53 +23,82 @@ const SITE_TITLE = "Scrutinix — Is this link what it says it is?";
 /** The approved line under that title in the site's own previews. */
 const SITE_PREVIEW_DESCRIPTION = "Eight separate checks, one plain verdict.";
 
+/** Seed the original store before the scanner opens it. */
+async function seedHistory(
+  page: Page,
+  rows: (typeof legacyHistoryEntry)[],
+  name = "scrutinix-v2",
+) {
+  await page.goto("/privacy");
+  await page.evaluate(
+    ({ rows, name }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open(name, 1);
+        open.onupgradeneeded = () => {
+          open.result
+            .createObjectStore("scans", { keyPath: "id" })
+            .createIndex("by-saved-at", "savedAt");
+        };
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction("scans", "readwrite");
+          for (const row of rows) tx.objectStore("scans").put(row);
+          tx.onabort = () => reject(tx.error);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    { rows, name },
+  );
+}
+
 test("legacy history migrates into the Scrutinix database @smoke", async ({
   page,
 }) => {
-  await page.addInitScript(
-    async ({ entry }) => {
-      await new Promise<void>((resolve, reject) => {
-        const request = window.indexedDB.open("malicious-url-detector-v2", 1);
-        request.onupgradeneeded = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("scans")) {
-            const store = database.createObjectStore("scans", {
-              keyPath: "id",
-            });
-            store.createIndex("by-saved-at", "savedAt");
-          }
-        };
-        request.onsuccess = () => {
-          const database = request.result;
-          const transaction = database.transaction("scans", "readwrite");
-          transaction.objectStore("scans").put(entry);
-          transaction.oncomplete = () => {
-            database.close();
-            resolve();
-          };
-          transaction.onerror = () => {
-            reject(
-              transaction.error ?? new Error("Failed to seed legacy history."),
-            );
-          };
-        };
-        request.onerror = () => {
-          reject(
-            request.error ??
-              new Error("Failed to open the legacy history database."),
-          );
-        };
-      });
+  const undated = {
+    ...legacyHistoryEntry,
+    id: "undated",
+    url: "https://archive.example/",
+    // Some engines silently convert June 31 to July 1.
+    savedAt: "2026-06-31T00:00:00Z",
+    metadata: {
+      ...legacyHistoryEntry.metadata,
+      startedAt: "",
+      completedAt: "2026-02-29T00:00:00Z",
     },
-    { entry: legacyHistoryEntry },
+  };
+  await seedHistory(
+    page,
+    [undated, legacyHistoryEntry],
+    "malicious-url-detector-v2",
   );
-
   await gotoApp(page);
 
   const historyRegion = page.getByRole("region", { name: /scan history/i });
   await expect(
     historyRegion.getByRole("button", { name: /legacy\.example/i }),
   ).toBeVisible();
+  await expect(historyRegion.getByRole("listitem").last()).toContainText(
+    "Undated",
+  );
+  const download = page.waitForEvent("download");
+  await historyRegion
+    .getByRole("button", { name: "Export history JSON" })
+    .click();
+  const rows = JSON.parse(
+    await readFile(await (await download).path(), "utf8"),
+  );
+  expect(rows).toMatchObject([
+    { id: legacyHistoryEntry.id, savedAt: legacyHistoryEntry.savedAt },
+    {
+      id: undated.id,
+      savedAt: "",
+      metadata: { startedAt: "", completedAt: "", checkedAt: "" },
+    },
+  ]);
 
   const databaseNames = await page.evaluate(async () => {
     if (typeof indexedDB.databases !== "function") {
@@ -83,6 +113,115 @@ test("legacy history migrates into the Scrutinix database @smoke", async ({
 
   expect(databaseNames).toContain("scrutinix-v2");
   expect(databaseNames).not.toContain("malicious-url-detector-v2");
+});
+
+test("history pages keep search and both exports scoped to every match", async ({
+  page,
+}) => {
+  await seedHistory(
+    page,
+    Array.from({ length: 23 }, (_, i) => ({
+      ...legacyHistoryEntry,
+      id: String(i),
+      url: `https://${i % 2 ? "odd" : "even"}.example/${i}`,
+      savedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    })),
+  );
+
+  await gotoApp(page);
+  const history = page.getByRole("region", { name: "Scan history" });
+  const rows = history.getByRole("listitem");
+  const older = history.getByRole("button", { name: "Older scans" });
+  const newer = history.getByRole("button", { name: "Newer scans" });
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText("even.example/22");
+  await expect(newer).toBeDisabled();
+  await older.focus();
+  await older.press("Enter");
+  await expect(older).toBeFocused();
+  await expect(statusRegion(page)).toHaveText("Showing scans 11 to 20 of 23.");
+  await older.press("Enter");
+  await expect(rows).toHaveCount(3);
+  await expect(older).toBeDisabled();
+  await expect(older).toBeFocused();
+  await expect(rows.last()).toContainText("even.example/0");
+
+  await history.getByRole("searchbox").fill("even.example");
+  await expect(newer).toBeDisabled();
+  await expect(history.getByText("1 to 10 of 12")).toBeVisible();
+  await older.click();
+  await expect(rows).toHaveCount(2);
+  await expect(history.getByText("Export 12 matches")).toBeVisible();
+  for (const format of ["JSON", "CSV"]) {
+    const download = page.waitForEvent("download");
+    await history
+      .getByRole("button", { name: `Export filtered history ${format}` })
+      .click();
+    const contents = await readFile(await (await download).path(), "utf8");
+    expect(contents).not.toContain("odd.example");
+    expect(contents).not.toContain("urlKey");
+    expect(contents).not.toContain("batchOrder");
+    expect(contents).toContain("even.example/22");
+    expect(contents).toContain("even.example/0");
+    expect(
+      format === "JSON"
+        ? JSON.parse(contents)
+        : contents.trim().split("\n").slice(1),
+    ).toHaveLength(12);
+  }
+
+  await newer.click();
+  await expect(rows.first()).toContainText("even.example/22");
+  await history.getByRole("searchbox").fill("odd.example");
+  await older.click();
+  await expect(rows).toHaveCount(1);
+  await expect(statusRegion(page)).toHaveText("Showing scan 11 of 11.");
+  await history.getByRole("searchbox").fill("odd.example/21");
+  await expect(rows).toHaveCount(1);
+  await expect(older).toHaveCount(0);
+  await rows.first().getByRole("button").click();
+  await expect(
+    page.getByRole("heading", { name: "Safe", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("textbox", { name: "URL to analyze" }),
+  ).toHaveValue("https://odd.example/21");
+});
+
+test("a failed history download can be retried without clearing unseen scans", async ({
+  page,
+}) => {
+  await seedHistory(page, [legacyHistoryEntry]);
+  // Only block the result validators. The page and its scanner still hydrate.
+  const chunks = "**/_next/static/chunks/**/*.js";
+  await page.route(chunks, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes("Scan completion result is invalid."))
+      return route.abort();
+    await route.fulfill({ response, body });
+  });
+  await gotoApp(page);
+  const history = page.getByRole("region", { name: "Scan history" });
+  const retry = history.getByRole("button", { name: "Retry history" });
+  await expect(retry).toBeVisible();
+
+  await page.unroute(chunks);
+  await submitSingleScan(page, "https://malicious.scrutinix.test/");
+  await expect(
+    page.getByRole("heading", { name: "Malicious", exact: true }),
+  ).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: /Clear|Export/ }),
+  ).toHaveCount(0);
+  await retry.click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(
+    history.getByRole("button", { name: /legacy\.example/i }),
+  ).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: /malicious\.scrutinix/i }),
+  ).toBeVisible();
 });
 
 function buildLegacyHistoryEntry() {

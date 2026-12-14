@@ -3,7 +3,6 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
-import { sanitizeBatchEvent } from "@/lib/domain/runtime-safety";
 import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 
 interface BatchItem {
@@ -61,7 +60,7 @@ export function useBatchStream(
       await request.start(
         { urls },
         {
-          onEvent: (rawEvent) => {
+          onEvent: (rawEvent, { sanitizeBatchEvent }) => {
             const event = sanitizeBatchEvent(rawEvent);
             if (!event) {
               return "continue";

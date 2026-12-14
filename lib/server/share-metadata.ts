@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { parse } from "tldts";
 
 import { splitLinkAnatomy, type LinkAnatomy } from "@/lib/domain/link-anatomy";
+import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
-  decodeSharedSnapshot,
   sharedSnapshotAge,
   type SharedView,
 } from "@/lib/domain/signal-signature";

@@ -49,7 +49,10 @@ function batchNdjson(urls: string[]): string {
 }
 
 function Probe() {
-  const { batch, historyQueue } = useAnalyzerRuntime();
+  const {
+    form: { batch },
+    history: { historyQueue },
+  } = useAnalyzerRuntime();
   return (
     <>
       <button

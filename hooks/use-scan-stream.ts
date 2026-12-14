@@ -9,7 +9,6 @@ import {
   type ApiError,
   type SignalResults,
 } from "@/lib/domain/types";
-import { sanitizeAnalyzeEvent } from "@/lib/domain/runtime-safety";
 
 interface ScanState {
   url: string;
@@ -49,7 +48,7 @@ export function useScanStream(onComplete?: (result: AnalysisResult) => void) {
       await request.start(
         { url },
         {
-          onEvent: (rawEvent) => {
+          onEvent: (rawEvent, { sanitizeAnalyzeEvent }) => {
             const event = sanitizeAnalyzeEvent(rawEvent);
             if (!event) {
               return "continue";

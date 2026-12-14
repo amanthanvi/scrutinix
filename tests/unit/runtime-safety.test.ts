@@ -174,6 +174,76 @@ describe("runtime boundary sanitizers", () => {
     ).toBeNull();
   });
 
+  it("keeps each saved time independent and rejects malformed metadata containers", () => {
+    const sample = {
+      ...buildResult("https://example.com/"),
+      metadata: { completedAt: 42 },
+    };
+    for (const day of ["01", "02"]) {
+      const savedAt = `2026-05-${day}T12:00:00.000Z`;
+      expect(
+        sanitizeHistoryEntry({ ...sample, savedAt, urlKey: "internal" }),
+      ).toEqual({
+        ...sample,
+        savedAt,
+        metadata: {
+          scanId: "",
+          startedAt: "",
+          completedAt: "",
+          checkedAt: "",
+          cacheHit: false,
+          partialFailure: false,
+          durationMs: 0,
+          signalCount: 8,
+        },
+      });
+    }
+    for (const metadata of [null, [], new Map(), new Date(), "bad"]) {
+      expect(sanitizeAnalysisResult({ ...sample, metadata })).toBeNull();
+    }
+  });
+
+  it("uses real calendar dates with explicit zones for history", () => {
+    const sample = buildResult("https://example.com/");
+    const savedAt = "2024-02-29T10:15:00+02:00";
+    expect(sanitizeHistoryEntry({ ...sample, savedAt })?.savedAt).toBe(savedAt);
+    expect(
+      sanitizeHistoryEntry({
+        ...sample,
+        savedAt: "2026-02-29T00:00:00Z",
+        metadata: { completedAt: "2026-06-31T00:00:00Z" },
+      }),
+    ).toMatchObject({
+      savedAt: "",
+      metadata: { startedAt: "", completedAt: "", checkedAt: "" },
+    });
+  });
+
+  it("uses event defaults even for omitted fields and rejects missing completion data", () => {
+    expect(
+      sanitizeAnalyzeEvent({
+        type: "scan_started",
+        scanId: "id",
+        url: "link",
+        startedAt: "t",
+      }),
+    ).toMatchObject({ cached: false });
+    expect(
+      sanitizeBatchEvent({ type: "batch_started", startedAt: "t" }),
+    ).toMatchObject({ total: 0 });
+    expect(
+      sanitizeBatchEvent({ type: "url_started", url: "link" }),
+    ).toMatchObject({ index: 0 });
+    expect(sanitizeBatchEvent({ type: "batch_complete" })).toMatchObject({
+      results: [],
+    });
+    expect(sanitizeBatchEvent({ type: "batch_error" })).toMatchObject({
+      error: { message: "The batch scan failed." },
+    });
+    expect(sanitizeAnalyzeEvent({ type: "scan_complete" })).toBeNull();
+    expect(sanitizeBatchEvent({ type: "url_complete" })).toBeNull();
+  });
+
   it("restores legacy history entries and backfills savedAt", () => {
     const entry = sanitizeHistoryEntry({
       ...buildResult("https://example.com/legacy"),

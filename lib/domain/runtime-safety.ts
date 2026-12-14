@@ -1,9 +1,12 @@
 import {
   analyzeEventSchema,
   batchEventSchema,
-  createAnalysisResultSchema,
-  createApiErrorSchema,
-  type AnalysisResult,
+  historyTimeSchema,
+  parseAnalysisResult as sanitizeAnalysisResult,
+  parseApiError,
+  SHARED_PAYLOAD_MAX_LENGTH,
+  sharedSnapshotSchema,
+  type SharedSnapshot,
   type AnalyzeEvent,
   type ApiError,
   type BatchEvent,
@@ -17,13 +20,7 @@ import {
  * parse failures into nulls.
  */
 
-export function sanitizeAnalysisResult(
-  value: unknown,
-  fallbackTimestamp = new Date().toISOString(),
-): AnalysisResult | null {
-  const result = createAnalysisResultSchema(fallbackTimestamp).safeParse(value);
-  return result.success ? result.data : null;
-}
+export { sanitizeAnalysisResult };
 
 export function sanitizeHistoryEntry(value: unknown): HistoryEntry | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -31,31 +28,27 @@ export function sanitizeHistoryEntry(value: unknown): HistoryEntry | null {
   }
 
   const record = value as Record<string, unknown>;
-  const savedAt = typeof record.savedAt === "string" ? record.savedAt : "";
-  const fallbackTimestamp = savedAt || new Date().toISOString();
-  const result = sanitizeAnalysisResult(record, fallbackTimestamp);
+  // Keep missing completions unknown. The browser's save time is a separate
+  // fallback and the time of this read says nothing about the scan.
+  const result = sanitizeAnalysisResult(record, "");
   if (!result) {
     return null;
   }
 
+  // Legacy results can use the same timestamp for all three fields.
+  // Discard impossible dates before they reach the evidence or an export.
+  const { metadata } = result;
+  const completedAt = historyTimeSchema.parse(metadata.completedAt);
   return {
     ...result,
-    savedAt: savedAt || result.metadata.completedAt || fallbackTimestamp,
+    metadata: {
+      ...metadata,
+      startedAt: historyTimeSchema.parse(metadata.startedAt) || completedAt,
+      completedAt,
+      checkedAt: historyTimeSchema.parse(metadata.checkedAt) || completedAt,
+    },
+    savedAt: historyTimeSchema.parse(record.savedAt) || completedAt,
   };
-}
-
-export function sanitizeApiError(
-  value: unknown,
-  fallbackMessage: string,
-): ApiError {
-  const result = createApiErrorSchema(fallbackMessage).safeParse(value);
-  return result.success
-    ? result.data
-    : {
-        code: "unexpected_error",
-        message: fallbackMessage,
-        retryable: false,
-      };
 }
 
 export function sanitizeApiErrorResponse(
@@ -66,7 +59,7 @@ export function sanitizeApiErrorResponse(
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : null;
-  return sanitizeApiError(record?.error ?? value, fallbackMessage);
+  return parseApiError(record?.error ?? value, fallbackMessage);
 }
 
 export function sanitizeAnalyzeEvent(value: unknown): AnalyzeEvent | null {
@@ -77,4 +70,33 @@ export function sanitizeAnalyzeEvent(value: unknown): AnalyzeEvent | null {
 export function sanitizeBatchEvent(value: unknown): BatchEvent | null {
   const result = batchEventSchema.safeParse(value);
   return result.success ? result.data : null;
+}
+
+/**
+ * Parse a `?shared=` value. Accepts both encodings that have shipped
+ * (URI-encoded and raw JSON inside base64) and validates the result, so a
+ * tampered or truncated link yields null rather than a broken view.
+ */
+export function decodeSharedSnapshot(
+  payload: string | null | undefined,
+): SharedSnapshot | null {
+  if (!payload || payload.length > SHARED_PAYLOAD_MAX_LENGTH) {
+    return null;
+  }
+
+  const parse = (text: string): SharedSnapshot | null => {
+    const parsed = sharedSnapshotSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  };
+
+  try {
+    const decoded = atob(payload);
+    try {
+      return parse(decodeURIComponent(decoded));
+    } catch {
+      return parse(decoded);
+    }
+  } catch {
+    return null;
+  }
 }

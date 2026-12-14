@@ -62,7 +62,7 @@ components/
   theme-provider.tsx      # next-themes wrapper (system default)
   theme-toggle.tsx        # Mount-safe light/dark toggle in the header
   scrutinix/
-    analyzer-runtime.tsx  # Context: inputs, streams, view mode, share/rescan/history queue
+    analyzer-runtime.tsx  # Form, result and history props, active scan, share and re-scan
     app-header.tsx        # Header: eight-square mark + wordmark, About/Privacy nav, theme toggle
     app-footer.tsx        # One-line footer
     scan-form.tsx         # Single/Batch tabs + inputs (id="scan-console")
@@ -80,10 +80,10 @@ components/
     batch-table.tsx       # Batch result list with mini strips
     result-row.tsx        # Shared history/batch row parts: verdict word (look-alike tone), compact anatomy
     history-section.tsx   # Dynamic-import wrapper; drains completed-result queue
-    history-panel.tsx     # Search, clear/undo, export, entry list (draws nothing when empty)
+    history-panel.tsx     # Ten rows per page, filter, export across pages, clear and undo
     public-page-shell.tsx # Shared 71rem shell for /about and /privacy (prose measures, TableFrame, .sx-public tables)
     error-boundary.tsx    # Class-based error boundary
-    retryable-chunk.tsx   # next/dynamic loader: a failed optional chunk (Batch) says so in place, with Try again
+    retryable-chunk.tsx   # Batch and history panels retry failed imports in place
   shared/
     scrutinix-types.ts    # Verdict/severity presentation helpers ("clear" = found nothing)
     signal-utils.ts       # Signal findings, summaries + detail entries
@@ -92,7 +92,7 @@ hooks/
   use-ndjson-request.ts   # Shared stream core
   use-scan-stream.ts      # NDJSON consumer for one scan
   use-batch-stream.ts     # NDJSON consumer for batch scans
-  use-scan-history.ts     # IndexedDB history with search
+  use-scan-history.ts     # Serialized history operations and search across all saved links
   use-link-anatomy.ts     # Lazy parser chunk (preloadLinkParser, getLoadedLinkParser) + memoized anatomy and ready flag
 
 lib/
@@ -121,6 +121,8 @@ lib/
     share-signing.ts      # HMAC sign/verify for share links; attaches result.share to streamed results
     rate-limit.ts         # Upstash/in-memory limiter with "scan" and "image" tiers
   client/                 # NDJSON parser, downloads (export.ts), export formats (export-formats.ts: Batch/history only)
+    result-validators.ts  # Load stream and storage validators on demand
+    scan-history.ts       # IndexedDB migration, indexed batch writes, clear and restore
     link-parser.ts        # The lazy parser chunk: tldts parse + link anatomy + expected-site (nothing eager imports these)
   config/                 # Environment validation
 
@@ -140,11 +142,22 @@ tests/
 
 ## Key Patterns
 
-- **Zod-first schemas**: payload and event shapes live in
-  `lib/domain/schemas.ts`; old IndexedDB/cache/stream data is sanitized at
-  boundaries.
-- **NDJSON streaming**: server routes stream signal results as they resolve;
-  `use-ndjson-request.ts` owns client parsing and cancellation.
+- `lib/domain/schemas.ts` defines the schemas once and infers both event
+  types. `lib/domain/runtime-safety.ts` validates history, cache entries, stream
+  events and shared snapshots. Keep eager client imports of schemas type-only.
+  The ordered signal names and missing-data message live in `lib/domain/types.ts`.
+- `use-ndjson-request.ts` loads the validators before the POST. Cancelling or
+  leaving during that import sends nothing. The reader cancels the body after
+  the first terminal event, even if the server keeps the connection open.
+- `lib/client/scan-history.ts` upgrades `scrutinix-v2` to version 2. It keeps
+  the original spelling in the result and uses `by-url` to replace older
+  spellings in one transaction per group of completions. A delayed write
+  keeps a newer scan from another tab. For the same link, compare server
+  completion times first, then save times if either completion is unknown
+  or both are equal. The `by-saved-at` index preserves batch order across
+  writes in the same millisecond. Neither storage key is exported. Search and
+  export take all matches. Only the displayed list is paged.
+  A rollback must retain version 2 reads and writes. See `SPEC.md` section 8.
 - **Abort plumbing**: request abort, stream cancel, and scan budget signals
   reach network-bound providers. Local ML and Node DNS use internal timeouts.
 - **Local ML**: `lib/server/ml/` runs a bundled quantized ONNX classifier via
@@ -497,6 +510,11 @@ the committed e2e key (`scripts/run-e2e.mjs`; `env.ts` ignores it unless
 on). Rotate the production key if it was ever set for Preview/Development
 or pulled with `vercel env pull`.
 
-### P29.4 speed
+### First-load performance
 
-When P29.4 landed the page requested no web fonts and `--font-display` defaulted to `--font-sans`; P29.6 since fills that hook with Newsreader (two cuts, 46,864 B, budget 48,000), the only web font the page loads. Batch input and results load on demand; history storage hydrates eagerly, but its panel loads only for entries or Undo. Sonner mounts on the first notification and waits for its subscription before publishing. `npm run check:bundle` audits actual first-load browser requests after build; budgets live in `package.json`. CI runs it with provisioned Chromium.
+`npm run check:bundle` measures browser requests after a production build.
+The limits in `package.json` are 200,000 gzip bytes of JavaScript and 48,000
+font bytes. The two Newsreader cuts total 46,864 bytes. History opens storage
+on arrival. A fresh visit loads the result validators on scanner focus or
+submission. A visit with saved scans also needs them to read history. Batch
+panels, the history list and notifications load when needed.

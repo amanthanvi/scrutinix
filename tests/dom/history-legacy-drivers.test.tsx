@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyzerRuntimeProvider } from "@/components/scrutinix/analyzer-runtime";
 import { HistorySection } from "@/components/scrutinix/history-section";
 import { ResultsSection } from "@/components/scrutinix/results-section";
-import { resetHistoryDatabaseForTests } from "@/hooks/use-scan-history";
+import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import {
   cleanSignals,

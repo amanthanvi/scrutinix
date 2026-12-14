@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
@@ -207,14 +207,59 @@ describe("useNdjsonRequest", () => {
     );
   });
 
+  it("stops reading as soon as the first terminal event arrives", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"type":"terminal"}\n'));
+        // The server keeps the connection open.
+      },
+      cancel,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body)),
+    );
+    const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
+    const onError = vi.fn();
+    await result.current.start(
+      {},
+      {
+        onEvent: () => "terminal",
+        onError,
+        onAborted: vi.fn(),
+      },
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each(["cancel", "unmount"])(
+    "does not send a pending link after %s",
+    async (action) => {
+      vi.stubGlobal("fetch", vi.fn());
+      const { result, unmount } = renderHook(() => useNdjsonRequest(OPTIONS));
+      const onError = vi.fn();
+      const onAborted = vi.fn();
+      const request = result.current.start(
+        {},
+        { onEvent: vi.fn(), onError, onAborted },
+      );
+      if (action === "cancel") result.current.cancel();
+      else unmount();
+      await request;
+      expect(fetch).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(onAborted).toHaveBeenCalledTimes(action === "cancel" ? 1 : 0);
+    },
+  );
+
   it("reports cancellation through onAborted, not onError", async () => {
-    let release: (() => void) | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn(
         (_input: unknown, init?: RequestInit) =>
           new Promise<Response>((_, reject) => {
-            release = () => reject(new DOMException("Aborted", "AbortError"));
             init?.signal?.addEventListener("abort", () =>
               reject(new DOMException("Aborted", "AbortError")),
             );
@@ -231,8 +276,8 @@ describe("useNdjsonRequest", () => {
         { url: "https://example.com/" },
         { onEvent: vi.fn(), onError, onAborted },
       );
+      await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
       result.current.cancel();
-      release?.();
       await pending;
     });
 
@@ -269,6 +314,8 @@ describe("useNdjsonRequest", () => {
           onAborted: firstAborted,
         },
       );
+      // Let the first request reach fetch before superseding it.
+      await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
       const second = result.current.start(
         { url: "https://new.example/" },
         {

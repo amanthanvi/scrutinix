@@ -17,10 +17,8 @@ import {
   getLoadedLinkParser,
   warmLinkParser,
 } from "@/hooks/use-link-anatomy";
-import {
-  resetHistoryDatabaseForTests,
-  useScanHistory,
-} from "@/hooks/use-scan-history";
+import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
+import { useScanHistory } from "@/hooks/use-scan-history";
 import {
   LOOK_ALIKE_URL,
   VERDICT_SAFE,
@@ -162,10 +160,10 @@ describe("when the link parser fails to load", () => {
     expect(getLinkParserStatus()).toBe("failed");
     const { result } = renderHook(() => useScanHistory());
     await act(async () => {
-      await result.current.addResult(
+      await result.current.addResults(
         storedResult("safe", "https://example.com/"),
       );
-      await result.current.addResult(
+      await result.current.addResults(
         storedResult("malicious", "https://evil.scrutinix.test/"),
       );
     });

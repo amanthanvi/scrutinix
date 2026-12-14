@@ -17,7 +17,9 @@ and ML scoring in one place.
 - Streamed analysis over NDJSON instead of spinner-then-dump results.
 - Eight normalized signals on every scan result.
 - Batch triage for up to 10 URLs with per-item failure isolation.
-- Client-side history with re-scan, search, filters, and CSV/JSON export.
+- History keeps the latest scan of each link on this device. Browse ten at a
+  time, open a saved result, or scan it again. Search covers the whole list.
+  CSV and JSON downloads include every match across all pages.
 - Privacy-aware defaults: history stays in IndexedDB, and server logs avoid raw
   URL strings.
 - Public-facing trust surfaces that explain methodology, caveats, and data

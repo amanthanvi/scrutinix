@@ -3,7 +3,7 @@ import {
   signalNames,
   type SignalSignature,
   type Verdict,
-} from "@/lib/domain/schemas";
+} from "@/lib/domain/types";
 import type { Severity } from "@/lib/domain/signal-severity";
 import { shareHeadline } from "@/lib/domain/verdict-guidance";
 import {

@@ -31,6 +31,7 @@ import {
   type AnalysisResult,
   type SignalResults,
 } from "@/lib/domain/types";
+import { scanStarted, stubScanStream } from "@/tests/dom/helpers/scan-stream";
 import { spokenTextNodes, visibleText } from "@/tests/dom/helpers/speech";
 import { cleanSignals } from "@/tests/fixtures/lure-signals";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
@@ -105,19 +106,11 @@ function resultFrom(
   };
 }
 
-function scanNdjson(result: AnalysisResult) {
-  return `${[
-    {
-      type: "scan_started",
-      scanId: result.id,
-      url: result.url,
-      cached: false,
-      startedAt: "2026-10-06T00:00:00.000Z",
-    },
+function scanEvents(result: AnalysisResult) {
+  return [
+    scanStarted(result.id, result.url),
     { type: "scan_complete", result },
-  ]
-    .map((event) => JSON.stringify(event))
-    .join("\n")}\n`;
+  ] as const;
 }
 
 function OpenStored({
@@ -127,7 +120,7 @@ function OpenStored({
   result: AnalysisResult;
   label?: string;
 }) {
-  const { openStoredResult } = useAnalyzerRuntime();
+  const { openStoredResult } = useAnalyzerRuntime().history;
   return (
     <button type="button" onClick={() => openStoredResult(result)}>
       {label}
@@ -276,16 +269,9 @@ describe("ResultsSection", () => {
 
   it("announces the verdict and answers five questions in Summary", async () => {
     const result = buildResult("scan-1", 7);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(scanNdjson(result), {
-            status: 200,
-            headers: { "content-type": "application/x-ndjson" },
-          }),
-      ),
-    );
+    const stream = stubScanStream();
+    stream.send(...scanEvents(result));
+    stream.close();
     renderApp();
 
     fireEvent.change(screen.getByRole("textbox", { name: "URL to analyze" }), {
@@ -374,7 +360,7 @@ describe("ResultsSection", () => {
   });
 
   it("holds each question's space with a placeholder until its checks land", async () => {
-    const stream = stubHeldStream();
+    const stream = stubScanStream();
     renderApp();
     fireEvent.change(screen.getByRole("textbox", { name: "URL to analyze" }), {
       target: { value: "example.com" },
@@ -383,19 +369,9 @@ describe("ResultsSection", () => {
       fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
     });
     const clean = cleanSignals();
-    const send = (event: unknown) =>
-      stream.controller?.enqueue(
-        new TextEncoder().encode(`${JSON.stringify(event)}\n`),
-      );
     await act(async () => {
-      send({
-        type: "scan_started",
-        scanId: "live",
-        url: "https://example.com/",
-        cached: false,
-        startedAt: "2026-10-06T00:00:00.000Z",
-      });
-      send({ type: "signal_result", name: "ssl", result: clean.ssl });
+      stream.send(scanStarted("live", "https://example.com/"));
+      stream.send({ type: "signal_result", name: "ssl", result: clean.ssl });
     });
 
     const questions = await screen.findByRole("list", { name: "Questions" });
@@ -413,7 +389,7 @@ describe("ResultsSection", () => {
     expect(reported?.textContent).toContain("Sources:");
 
     await act(async () => {
-      stream.controller?.close();
+      stream.close();
     });
   });
 
@@ -447,36 +423,21 @@ describe("ResultsSection", () => {
     });
   });
 
-  it("announces an opened saved verdict even while a scan is streaming", async () => {
-    const stream: {
-      controller?: ReadableStreamDefaultController<Uint8Array>;
-    } = {};
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream.controller = controller;
-        controller.enqueue(
-          new TextEncoder().encode(
-            `${JSON.stringify({
-              type: "scan_started",
-              scanId: "live",
-              url: "https://live.example/",
-              cached: false,
-              startedAt: "2026-10-06T00:00:00.000Z",
-            })}\n`,
-          ),
-        );
-      },
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(body, {
-            status: 200,
-            headers: { "content-type": "application/x-ndjson" },
-          }),
-      ),
+  it("keeps the selected history result when the next input is invalid", async () => {
+    renderApp(<OpenStored result={buildResult("stored", 9)} />);
+    fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    const field = screen.getByRole("textbox", { name: "URL to analyze" });
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Paste a link to check.",
     );
+    expect(screen.getByLabelText("Scan result: Malicious")).toBeTruthy();
+  });
+
+  it("announces an opened saved verdict even while a scan is streaming", async () => {
+    const stream = stubScanStream();
+    stream.send(scanStarted("live", "https://live.example/"));
     const { unmount } = renderApp(
       <OpenStored result={buildResult("stored-1", 0)} />,
     );
@@ -503,7 +464,7 @@ describe("ResultsSection", () => {
     } finally {
       unmount();
       try {
-        stream.controller?.close();
+        stream.close();
       } catch {
         // Already cancelled by the unmount.
       }
@@ -527,42 +488,11 @@ describe("ResultsSection", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
 
     const streamScan = (result: AnalysisResult) => {
-      const stream: {
-        controller?: ReadableStreamDefaultController<Uint8Array>;
-      } = {};
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          stream.controller = controller;
-          controller.enqueue(
-            new TextEncoder().encode(
-              `${JSON.stringify({
-                type: "scan_started",
-                scanId: result.id,
-                url: result.url,
-                cached: false,
-                startedAt: "2026-10-06T00:00:00.000Z",
-              })}\n`,
-            ),
-          );
-        },
-      });
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(
-          async () =>
-            new Response(body, {
-              status: 200,
-              headers: { "content-type": "application/x-ndjson" },
-            }),
-        ),
-      );
+      const stream = stubScanStream();
+      stream.send(scanStarted(result.id, result.url));
       return () => {
-        stream.controller?.enqueue(
-          new TextEncoder().encode(
-            `${JSON.stringify({ type: "scan_complete", result })}\n`,
-          ),
-        );
-        stream.controller?.close();
+        stream.send({ type: "scan_complete", result });
+        stream.close();
       };
     };
 
@@ -618,7 +548,7 @@ describe("ResultsSection", () => {
     const second = buildResult("stored-b", 0, "https://two.example/");
 
     function OpenBoth() {
-      const { openStoredResult } = useAnalyzerRuntime();
+      const { openStoredResult } = useAnalyzerRuntime().history;
       return (
         <>
           <button type="button" onClick={() => openStoredResult(first)}>
@@ -843,24 +773,7 @@ describe("ResultsSection", () => {
   it("keeps keyboard focus on the band through a Re-scan", async () => {
     const stored = buildResult("stored-rescan", 7);
     const fresh = buildResult("fresh-rescan", 7);
-    const stream: {
-      controller?: ReadableStreamDefaultController<Uint8Array>;
-    } = {};
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream.controller = controller;
-      },
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(body, {
-            status: 200,
-            headers: { "content-type": "application/x-ndjson" },
-          }),
-      ),
-    );
+    const stream = stubScanStream();
     renderApp(<OpenStored result={stored} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
@@ -878,8 +791,8 @@ describe("ResultsSection", () => {
     });
 
     await act(async () => {
-      stream.controller?.enqueue(new TextEncoder().encode(scanNdjson(fresh)));
-      stream.controller?.close();
+      stream.send(...scanEvents(fresh));
+      stream.close();
     });
     await waitFor(() => {
       expect(document.activeElement?.id).toBe(VERDICT_HEADING_ID);
@@ -887,29 +800,6 @@ describe("ResultsSection", () => {
     });
   });
 });
-
-/** A held-open scan stream the test can finish later. */
-function stubHeldStream() {
-  const stream: {
-    controller?: ReadableStreamDefaultController<Uint8Array>;
-  } = {};
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      stream.controller = controller;
-    },
-  });
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      async () =>
-        new Response(body, {
-          status: 200,
-          headers: { "content-type": "application/x-ndjson" },
-        }),
-    ),
-  );
-  return stream;
-}
 
 describe("shared links and their signature", () => {
   const maliciousShare = encodeSharedSnapshot({
@@ -1113,7 +1003,7 @@ describe("shared links and their signature", () => {
 
 describe("ResultsSection focus and states", () => {
   it("keeps focus on the band when a shared snapshot's fresh scan starts", async () => {
-    const stream = stubHeldStream();
+    const stream = stubScanStream();
     const fresh = buildResult(
       "fresh-shared",
       7,
@@ -1136,8 +1026,8 @@ describe("ResultsSection focus and states", () => {
     });
 
     await act(async () => {
-      stream.controller?.enqueue(new TextEncoder().encode(scanNdjson(fresh)));
-      stream.controller?.close();
+      stream.send(...scanEvents(fresh));
+      stream.close();
     });
     await waitFor(() => {
       expect(document.activeElement?.id).toBe(VERDICT_HEADING_ID);
@@ -1146,7 +1036,7 @@ describe("ResultsSection focus and states", () => {
   });
 
   it("hands focus to the link field when a scan is cancelled", async () => {
-    stubHeldStream();
+    stubScanStream();
     renderApp();
     fireEvent.change(screen.getByRole("textbox", { name: "URL to analyze" }), {
       target: { value: "slow.example" },

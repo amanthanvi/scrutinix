@@ -1,5 +1,4 @@
 import { isPublicError } from "@/lib/domain/public-error";
-import { sanitizeApiErrorResponse } from "@/lib/domain/runtime-safety";
 import type { ApiError } from "@/lib/domain/types";
 
 /**
@@ -18,5 +17,9 @@ export function streamFailureApiError(
     };
   }
 
-  return sanitizeApiErrorResponse(null, fallbackMessage);
+  return {
+    code: "unexpected_error",
+    message: fallbackMessage,
+    retryable: false,
+  };
 }

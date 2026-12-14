@@ -1,15 +1,8 @@
 # PLAN.md
 
-Living execution plan for Scrutinix. This file reflects the implemented ship
-state plus the landed analysis-hardening and review-remediation work.
-
-> **Superseded — 2026-08 minimal redesign.** The frontend entries below
-> describe the pre-redesign UI and are kept as history. The shipped system is
-> now a single-column minimal shell (`max-w-[44rem]`): no two-column
-> workspace, no sticky history rail, an accessible Summary/Full signal switch
-> over per-row `<details>` disclosure, and no verdict-driven accent. `DESIGN.md`
-> is the current source of truth for the visual system; `CLAUDE.md` for the
-> component map.
+The current snapshot describes the scanner as implemented. Older work items
+record the decisions made at the time. See `DESIGN.md` for the visual system
+and `CLAUDE.md` for the component map.
 
 ## Status Legend
 
@@ -18,12 +11,11 @@ state plus the landed analysis-hardening and review-remediation work.
 - `[x]` completed
 - `[!]` blocked / needs revisit
 
-## Current Snapshot
+## Current snapshot
 
-- Date: 2026-10-26 (release 4.1.0)
-- Execution status: `P21-P29 complete (4.0.0); P30 known limits closed and released as 4.1.0: real screen-reader, Android share-sheet, iPhone Shortcut, live-provider, and Firefox/WebKit testing, and every finding fixed`
+- P36 passed local verification on 2026-12-14. The browser tests used offline fixtures. See [the scanner measurements](#p36-keep-the-scanner-responsive-as-history-grows-2026-12-14) for the cost of the history upgrade and the timings after it.
 - Platform:
-  - Next.js `16.4.2`
+  - Next.js `16.4.5`
   - React `19.3.x`
   - Node `24.20.0 LTS` (`.nvmrc`; deploy compatibility remains `24.x`)
   - ESLint `10.x` with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
@@ -31,21 +23,21 @@ state plus the landed analysis-hardening and review-remediation work.
 - Architecture:
   - `proxy.ts` enforces rate limits on `/api/analyze` request paths (scan tier: 10/min, 50/day) and on the per-result share image `/og/result` (its own image tier: 30/min, 600/day, so previews never spend scan quota).
   - Node.js route handlers orchestrate eight signals and stream normalized results.
-  - IndexedDB stores client-only history, export state, and re-scan sources.
+  - IndexedDB version 2 keeps scans on this device. The history list shows ten rows per page. Search and export cover every matching link.
   - The ML ensemble uses a bundled quantized ONNX URL classifier plus lexical heuristics (shown to people as "link pattern model" and "structure checks"); scans do not call hosted inference.
   - Threat-feed coverage combines URLhaus, cached OpenPhish, ThreatFox, and Spamhaus DBL (via DQS when `SPAMHAUS_DQS_KEY` is set) / SURBL DNSBL lookups. On path-tenanted shared platforms only exact-URL feed evidence scores.
   - Complete, non-partial results use a 15-minute process-local LRU plus optional shared Redis cache; error, partial-failure, and aborted results are never reused. Production uses the Vercel-connected Upstash store (`KV_REST_API_*`) for rate limiting and the shared cache. Cached results are namespaced per environment (and per preview commit).
-  - The home page renders as the canonical minimal product tool in a `46rem` column (P28): a display headline, the scan form, then the verdict band, link anatomy, the eight-cell strip, the evidence (Summary's five questions, P29.2b, or Full's eight rows), and local history in one flow. Method and caveat notes live on `/about`.
+  - The home page uses one centered column up to 71rem wide. The scanner, batch list and history share a 47.5rem measure. A verdict sits above the link breakdown and Evidence. Summary answers five questions. Full lists all eight checks.
   - The public site shares one column, header, and footer across `/`, `/about`, and `/privacy` (`public-page-shell.tsx`), so the method and privacy pages stay visually aligned with the scanner.
   - The UI is its own token system (P28), not a shadcn preset: `app/globals.css` holds the cool-white light and deep neutral-cool dark tokens, one blue accent, per-verdict graphic/`-fg`/`-surface`/`-edge` tokens, a non-verdict `--sx-danger-*` pair for UI errors, and the eight-cell ramp; `app/scrutinix.css` holds CSS-only motion and the cell shapes. `scripts/check-contrast.mjs` guards every pair in both themes.
-  - The system sans carries UI and display type on a custom scale (no page web fonts; bundled Geist draws only the server-rendered share cards); the system mono is reserved for links, the registered domain, scores, and other data.
+  - The page uses two local Newsreader fonts for display text, system sans for controls and system mono for links and data. Share cards pair Newsreader with Geist.
   - Favicons, app icons, and the manifest icons are checked-in assets under `public/`, regenerated from `lib/brand-mark.ts` by `npm run icons` (sharp, pinned devDependency).
   - Production headers include CSP, permissions policy, referrer policy, and anti-sniff/frame protections.
   - Pull requests and `main` pushes run fixture-backed Playwright plus blocking Lighthouse Performance `>= 0.90` and Accessibility `>= 0.95` gates against an explicitly provisioned Chromium executable.
 - Intentional baseline decision:
   - `package-lock.json` drift from the platform refresh bootstrap was kept intentionally because the project was fully re-scaffolded onto the new dependency graph.
 
-## Verification Summary
+## Earlier verification and deployment results
 
 Completed local verification:
 
@@ -385,6 +377,17 @@ score band. No score or verdict changes.
 - [x] Measured as main → now: [silent, answers at 10 ms] unset at 2,005 ms → answer at 413 ms; [silent ×3, answers at 10 ms] unset at 2,002 ms → answer at 1,216 ms; [silent, answers at 1,200 ms] unset at 2,003 ms → answer at 1,602 ms; [answers at 1,700 ms] 1,702 ms → 1,702 ms; [answers at 300 ms] 301 ms → 301 ms; [silent ×4] unset with one `ETIMEOUT` at 2,001 ms → the same at 2,003 ms.
 - [x] Two unit tests against loopback UDP nameservers (`tests/unit/team-cymru.test.ts`): the second of two nameservers answers when the first stays silent, and four silent nameservers each get one query and the lookup still ends at 2 s with one `ETIMEOUT` (fake `setTimeout`). Both fail with main's single resolver. The unit suite's wall time is unchanged (about 2.6 s).
 - [x] `DESIGN.md` and `SPEC.md` no longer describe the link anatomy's facts list removed in P33: the breakdown states no check's facts, and the Evidence states them.
+
+### P36 Keep the scanner responsive as history grows (2026-12-14)
+
+- [x] A fresh visit loads the result schemas on scanner focus or submission. Saved history loads them on arrival. Cancel and navigation stop a pending submission before it posts the link. The stream reader stops at the first terminal event. The production page now requests 198,731 gzip bytes of JavaScript, down from 231,917 at `f7640a8`. The limit is now 200,000 bytes.
+- [x] IndexedDB version 2 indexes normalized URLs and preserves the arrival order of results saved together. Clear snapshots the rows it removes. Undo keeps newer scans saved in other tabs. History shows ten rows per page and filters and exports across all pages. Editing a link leaves the displayed result and saved rows alone.
+- [x] Compared production builds in ten pairs of local Chromium runs with 300 saved fixture scans, alternating which build ran first. Median time to display history on reload fell from 107 ms to 64 ms. Typing `example.com` fell from 228 ms to 15 ms and filtering from 166 ms to 14.5 ms. A ten-link fixture batch went from 10 write transactions and 3,045 cursor steps to one transaction and no cursor steps. Median time from starting the batch to its last save fell from 461.5 ms to 53 ms. These runs exclude live providers.
+- [x] The first display of existing history includes the one-time upgrade. Its median went from 138 ms to 119 ms in the final runs. An earlier ten-pair comparison under heavier load went from 218.5 ms to 273.5 ms. In 12 separate pairs on the final build with the same 300 rows, the upgrade itself took 32.4 ms at the median. The theme toggle signaled React hydration after 53 ms with the upgrade and 52.2 ms with an already upgraded database.
+- [x] Chromium, Firefox, and WebKit passed the migration, paging, keyboard, export, and download retry tests. The local scanner walkthrough passed all 14 journeys. The DOM tests also interrupt a 260-row upgrade and verify that a retry preserves every row.
+- [x] The speech and verdict tests share a typed response stream. It queues events before the validator download finishes, so running the speech test by itself exercises the same two checks as the full suite.
+- [x] Retrying an interrupted legacy import keeps existing IDs. History falls back to the recorded completion time if a save date is missing or invalid. Undated scans appear last. The browser tests reject impossible calendar dates. All three engines read and updated upgraded data with the rollback build in `SPEC.md` section 8, then reopened it in the current build.
+- [x] For multiple scans of one link, the later server completion wins even when responses arrive out of order across tabs. Equal or unknown completion times fall back to save time, then batch order. A queued group joins the list at its original save time. The displayed rows and exports keep the same order after reload.
 
 ### P24 Resolve September dependency maintenance
 

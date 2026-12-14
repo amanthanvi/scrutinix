@@ -74,7 +74,7 @@ export const VERDICT_SAFE = /\bSafe\b(?! Browsing)|confidence|Looks safe/;
 export const LOOK_ALIKE_URL = "https://paypal.com.safe.scrutinix.test/";
 
 function OpenStored({ results }: { results: AnalysisResult[] }) {
-  const { openStoredResult } = useAnalyzerRuntime();
+  const { openStoredResult } = useAnalyzerRuntime().history;
   return (
     <>
       {results.map((result) => (

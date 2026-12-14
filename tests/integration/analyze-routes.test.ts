@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetEnvForTests } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
-import { decodeSharedSnapshot } from "@/lib/domain/signal-signature";
+import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { verifySharePayload } from "@/lib/server/share-signing";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";

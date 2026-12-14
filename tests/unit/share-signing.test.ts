@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetEnvForTests } from "@/lib/config/env";
 import {
   SHARED_PAYLOAD_MAX_LENGTH,
-  createAnalysisResultSchema,
+  parseAnalysisResult,
 } from "@/lib/domain/schemas";
+import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
   buildSharedSnapshot,
-  decodeSharedSnapshot,
   encodeSharedSnapshot,
 } from "@/lib/domain/signal-signature";
 import { createPendingSignalResults } from "@/lib/domain/types";
@@ -178,7 +178,7 @@ describe("share signing", () => {
 });
 
 describe("issued shares", () => {
-  const result = createAnalysisResultSchema("2026-10-06T09:00:00.000Z").parse({
+  const result = parseAnalysisResult({
     id: "scan-1",
     url: "https://example.com/login",
     verdict: "malicious",
@@ -188,7 +188,7 @@ describe("issued shares", () => {
       scanId: "scan-1",
       completedAt: "2026-10-06T09:00:00.000Z",
     },
-  });
+  })!;
 
   it("carries the canonical snapshot payload, signed when a secret is set", () => {
     useSecrets(SECRET);
@@ -220,17 +220,17 @@ describe("issued shares", () => {
   it("survives the result sanitizer, and old data without it still parses", () => {
     useSecrets(SECRET);
     const issued = withResultShare(result);
-    const schema = createAnalysisResultSchema("2026-10-06T09:00:00.000Z");
-    expect(schema.parse(JSON.parse(JSON.stringify(issued))).share).toEqual(
-      issued.share,
-    );
-    expect(schema.parse(result)).not.toHaveProperty("share");
+    expect(
+      parseAnalysisResult(JSON.parse(JSON.stringify(issued)))?.share,
+    ).toEqual(issued.share);
+    expect(parseAnalysisResult(result)).toEqual(result);
     // A malformed share is dropped, not fatal; a malformed sig alone is dropped.
+    expect(parseAnalysisResult({ ...result, share: { payload: 7 } })).toEqual(
+      result,
+    );
     expect(
-      schema.parse({ ...result, share: { payload: 7 } }),
-    ).not.toHaveProperty("share");
-    expect(
-      schema.parse({ ...result, share: { payload: "abc", sig: "nope" } }).share,
+      parseAnalysisResult({ ...result, share: { payload: "abc", sig: "nope" } })
+        ?.share,
     ).toEqual({ payload: "abc" });
   });
 });

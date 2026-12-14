@@ -12,7 +12,9 @@ describe("readNdjsonStream", () => {
     });
 
     const events: unknown[] = [];
-    await readNdjsonStream(response, (event) => events.push(event));
+    await readNdjsonStream(response, (event) => {
+      events.push(event);
+    });
 
     expect(events).toEqual([{ type: "a" }, { type: "b" }]);
   });
@@ -46,7 +48,9 @@ describe("readNdjsonStream", () => {
     });
 
     const events: unknown[] = [];
-    await readNdjsonStream(response, (event) => events.push(event));
+    await readNdjsonStream(response, (event) => {
+      events.push(event);
+    });
 
     expect(events).toEqual([{ type: "split", value: 42 }, { type: "next" }]);
   });
@@ -58,7 +62,9 @@ describe("readNdjsonStream", () => {
     });
 
     const events: unknown[] = [];
-    await readNdjsonStream(response, (event) => events.push(event));
+    await readNdjsonStream(response, (event) => {
+      events.push(event);
+    });
 
     expect(events).toEqual([{ type: "a" }, { type: "final" }]);
   });

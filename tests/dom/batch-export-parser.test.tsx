@@ -43,28 +43,30 @@ const download = vi.mocked(downloadTextFile);
 
 vi.mock("@/components/scrutinix/analyzer-runtime", () => ({
   useAnalyzerRuntime: () => ({
-    active: null,
-    activeTab: "batch",
-    batchInput: "",
-    formError: null,
-    inputEditedSinceResult: false,
-    shared: null,
-    singleUrl: "",
-    scan: { state: { isStreaming: false, error: null }, cancelScan: vi.fn() },
-    batch: {
-      state: {
-        results: [storedResult("safe", LOOK_ALIKE_URL)],
-        isStreaming: false,
-        error: null,
+    form: {
+      active: null,
+      activeTab: "batch",
+      batchInput: "",
+      formError: null,
+      inputEditedSinceResult: false,
+      shared: null,
+      singleUrl: "",
+      scan: { state: { isStreaming: false, error: null }, cancelScan: vi.fn() },
+      batch: {
+        state: {
+          results: [storedResult("safe", LOOK_ALIKE_URL)],
+          isStreaming: false,
+          error: null,
+        },
+        cancelBatch: vi.fn(),
       },
-      cancelBatch: vi.fn(),
+      setActiveTab: vi.fn(),
+      setBatchInput: vi.fn(),
+      setFormError: vi.fn(),
+      startBatchScan: vi.fn(),
+      startSingleScan: vi.fn(),
+      updateSingleUrl: vi.fn(),
     },
-    setActiveTab: vi.fn(),
-    setBatchInput: vi.fn(),
-    setFormError: vi.fn(),
-    startBatchScan: vi.fn(),
-    startSingleScan: vi.fn(),
-    updateSingleUrl: vi.fn(),
   }),
 }));
 function renderForm() {

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/announcer";
 import type { AnalysisResult, HistoryEntry } from "@/lib/domain/types";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
+import { scanStarted, stubScanStream } from "@/tests/dom/helpers/scan-stream";
 import { spokenTextNodes } from "@/tests/dom/helpers/speech";
 import { cleanSignals } from "@/tests/fixtures/lure-signals";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
@@ -73,7 +74,7 @@ function resultFrom(
 }
 
 function OpenStored({ result }: { result: AnalysisResult }) {
-  const { openStoredResult } = useAnalyzerRuntime();
+  const { openStoredResult } = useAnalyzerRuntime().history;
   return (
     <button type="button" onClick={() => openStoredResult(result)}>
       open stored
@@ -140,25 +141,7 @@ describe("the scan mode tabs", () => {
 
 describe("the result's live region", () => {
   it("says a scan started, not every check that finishes", async () => {
-    const stream: { controller?: ReadableStreamDefaultController<Uint8Array> } =
-      {};
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            new ReadableStream<Uint8Array>({
-              start(controller) {
-                stream.controller = controller;
-              },
-            }),
-            {
-              status: 200,
-              headers: { "content-type": "application/x-ndjson" },
-            },
-          ),
-      ),
-    );
+    const stream = stubScanStream();
     renderApp();
     fireEvent.change(screen.getByRole("textbox", { name: "URL to analyze" }), {
       target: { value: "example.com" },
@@ -166,19 +149,9 @@ describe("the result's live region", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
     });
-    const send = (event: unknown) =>
-      stream.controller?.enqueue(
-        new TextEncoder().encode(`${JSON.stringify(event)}\n`),
-      );
     const clean = cleanSignals();
     await act(async () => {
-      send({
-        type: "scan_started",
-        scanId: "live",
-        url: "https://example.com/",
-        cached: false,
-        startedAt: "2026-10-06T00:00:00.000Z",
-      });
+      stream.send(scanStarted("live", "https://example.com/"));
     });
     await waitFor(() => {
       expect(liveRegion().textContent).toBe(
@@ -186,8 +159,8 @@ describe("the result's live region", () => {
       );
     });
     await act(async () => {
-      send({ type: "signal_result", name: "ssl", result: clean.ssl });
-      send({ type: "signal_result", name: "dns", result: clean.dns });
+      stream.send({ type: "signal_result", name: "ssl", result: clean.ssl });
+      stream.send({ type: "signal_result", name: "dns", result: clean.dns });
     });
     // The band counts; the live region doesn't announce each one.
     await screen.findByText("2 of 8 checks finished");
@@ -195,7 +168,7 @@ describe("the result's live region", () => {
       "Checking the link: 8 checks running.",
     );
     await act(async () => {
-      stream.controller?.close();
+      stream.close();
     });
   });
 

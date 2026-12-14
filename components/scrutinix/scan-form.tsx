@@ -15,6 +15,7 @@ import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { warmResultValidators } from "@/lib/client/result-validators";
 import { displayUrlOf, normalizeUrlInput } from "@/lib/domain/url";
 import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 
@@ -81,7 +82,7 @@ export function ScanForm() {
     startBatchScan,
     startSingleScan,
     updateSingleUrl,
-  } = useAnalyzerRuntime();
+  } = useAnalyzerRuntime().form;
 
   // Arrived through `?url=`: the link is in the field and taken apart
   // below it, and Analyze holds focus for the tap (or Enter) that scans it.
@@ -145,7 +146,11 @@ export function ScanForm() {
       : null;
 
   return (
-    <section id="scan-console" aria-label="Scan console">
+    <section
+      id="scan-console"
+      aria-label="Scan console"
+      onFocusCapture={warmResultValidators}
+    >
       {/* The arrival in reading order too, from the first paint, while the
           link waits untouched: VoiceOver's own reading of a new page talked
           over the announcement in Safari. Before the tabs, not in the

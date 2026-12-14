@@ -1,5 +1,10 @@
 import * as z from "zod";
 
+import {
+  MISSING_SIGNAL_DATA,
+  signalNames,
+  type SignalName,
+} from "@/lib/domain/types";
 import { severities } from "@/lib/domain/signal-severity";
 
 /**
@@ -16,19 +21,6 @@ import { severities } from "@/lib/domain/signal-severity";
  * versioning strategy.
  */
 
-export const signalNames = [
-  "virusTotal",
-  "mlEnsemble",
-  "googleSafeBrowsing",
-  "threatFeeds",
-  "ssl",
-  "whois",
-  "dns",
-  "redirectChain",
-] as const;
-
-export type SignalName = (typeof signalNames)[number];
-
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
 const clampScore = (value: number) => Math.min(Math.max(value, 0), 100);
 const nonNegative = (value: number) => Math.max(0, value);
@@ -38,6 +30,8 @@ const nullableString = z.string().nullable().catch(null);
 const tolerantBoolean = (fallback = false) => z.boolean().catch(fallback);
 const finiteNumber = (fallback = 0) => z.number().finite().catch(fallback);
 const nullableNumber = z.number().finite().nullable().catch(null);
+const nonNegativeNumber = finiteNumber().transform(nonNegative);
+const optionalString = z.string().optional().catch(undefined);
 
 const stringArray = z
   .array(z.unknown())
@@ -311,9 +305,9 @@ export const pageContentFindingsSchema = z.object({
   title: nullableString,
   crossOriginFormHosts: stringArray,
   crossOriginPasswordFormHosts: stringArray.optional().catch(undefined),
-  passwordInputCount: finiteNumber(0).transform(nonNegative),
-  iframeCount: finiteNumber(0).transform(nonNegative),
-  hiddenIframeCount: finiteNumber(0).transform(nonNegative),
+  passwordInputCount: nonNegativeNumber,
+  iframeCount: nonNegativeNumber,
+  hiddenIframeCount: nonNegativeNumber,
   obfuscationHints: stringArray,
   metaRefreshTarget: nullableString,
 });
@@ -322,7 +316,7 @@ export type PageContentFindings = z.infer<typeof pageContentFindingsSchema>;
 
 export const redirectDataSchema = z.object({
   finalUrl: tolerantString(""),
-  totalHops: finiteNumber(0).transform(nonNegative),
+  totalHops: nonNegativeNumber,
   httpsUpgraded: tolerantBoolean(false),
   reachable: tolerantBoolean(false),
   terminalStatus: nullableNumber,
@@ -367,10 +361,6 @@ export type SignalResults = {
   [K in SignalName]: SignalResult<SignalPayloadMap[K]>;
 };
 
-/** What the sanitizer writes for a check a stored record never had. */
-export const MISSING_SIGNAL_DATA =
-  "Signal data was missing from the stored result.";
-
 function parseSignalResult<K extends SignalName>(
   name: K,
   value: unknown,
@@ -385,7 +375,7 @@ function parseSignalResult<K extends SignalName>(
   }
 
   const status = signalStatusSchema.parse(value.status);
-  const durationMs = nonNegative(finiteNumber(0).parse(value.durationMs));
+  const durationMs = nonNegativeNumber.parse(value.durationMs);
   const error = nullableString.parse(value.error);
 
   if (status !== "success") {
@@ -410,16 +400,14 @@ function parseSignalResult<K extends SignalName>(
   };
 }
 
-export const signalResultsSchema = z
-  .unknown()
-  .transform((value): SignalResults => {
-    const record = isRecord(value) ? value : {};
-    const results = {} as Record<SignalName, SignalResult<unknown>>;
-    for (const name of signalNames) {
-      results[name] = parseSignalResult(name, record[name]);
-    }
-    return results as SignalResults;
-  });
+const recordSchema = z.record(z.string(), z.unknown());
+const signalResultsSchema = recordSchema.transform((record): SignalResults => {
+  const results = {} as Record<SignalName, SignalResult<unknown>>;
+  for (const name of signalNames) {
+    results[name] = parseSignalResult(name, record[name]);
+  }
+  return results as SignalResults;
+});
 
 export const threatInfoSchema = z.object({
   verdict: verdictSchema.catch("error"),
@@ -461,29 +449,16 @@ export interface ScanMetadata {
   durationMs: number;
 }
 
-function parseScanMetadata(
-  value: unknown,
-  fallbackTimestamp: string,
-): ScanMetadata {
-  const record = isRecord(value) ? value : {};
-  const completedAt = tolerantString(fallbackTimestamp).parse(
-    record.completedAt,
-  );
-  const startedAt = tolerantString(completedAt).parse(record.startedAt);
-
-  return {
-    scanId: tolerantString("").parse(record.scanId),
-    startedAt,
-    completedAt,
-    checkedAt: tolerantString(completedAt).parse(record.checkedAt),
-    cacheHit: tolerantBoolean(false).parse(record.cacheHit),
-    partialFailure: tolerantBoolean(false).parse(record.partialFailure),
-    signalCount: nonNegative(
-      finiteNumber(signalNames.length).parse(record.signalCount),
-    ),
-    durationMs: nonNegative(finiteNumber(0).parse(record.durationMs)),
-  };
-}
+const scanMetadataSchema = z.object({
+  scanId: tolerantString(),
+  startedAt: optionalString,
+  completedAt: optionalString,
+  checkedAt: optionalString,
+  cacheHit: tolerantBoolean(),
+  partialFailure: tolerantBoolean(),
+  signalCount: finiteNumber(signalNames.length).transform(nonNegative),
+  durationMs: nonNegativeNumber,
+});
 
 /** Longest `?shared=` payload accepted anywhere (page, image, history). */
 export const SHARED_PAYLOAD_MAX_LENGTH = 12_000;
@@ -516,48 +491,46 @@ export interface AnalysisResult {
 
 export type HistoryEntry = AnalysisResult & { savedAt: string };
 
-export function createAnalysisResultSchema(fallbackTimestamp: string) {
-  return z
-    .object({
-      id: z.unknown().optional(),
-      url: z.string().trim().min(1),
-      verdict: z.unknown().optional(),
-      signals: z.record(z.string(), z.unknown()),
-      threatInfo: z.unknown().optional(),
-      metadata: z.record(z.string(), z.unknown()),
-    })
-    .passthrough()
-    .superRefine((record, ctx) => {
-      const id = tolerantString("").parse(record.id).trim();
-      const scanId = tolerantString("").parse(record.metadata.scanId).trim();
-      if (!id && !scanId) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Analysis result requires a scan identifier.",
-        });
-      }
-    })
-    .transform((record): AnalysisResult => {
-      const threatInfoParsed = threatInfoSchema.safeParse(record.threatInfo);
-      const threatInfo = threatInfoParsed.success
-        ? threatInfoParsed.data
-        : null;
-      const metadata = parseScanMetadata(record.metadata, fallbackTimestamp);
-      const id = tolerantString("").parse(record.id).trim() || metadata.scanId;
-      const share = resultShareSchema.safeParse(record.share);
+// Date.parse alone can silently roll June 31 into July on some engines.
+export const historyTimeSchema = z.iso.datetime({ offset: true }).catch("");
 
-      return {
-        id,
-        url: record.url,
-        verdict: verdictSchema
-          .catch(threatInfo?.verdict ?? "error")
-          .parse(record.verdict),
-        signals: signalResultsSchema.parse(record.signals),
-        threatInfo,
-        metadata,
-        ...(share.success ? { share: share.data } : {}),
-      };
-    });
+// Construct the schema once. Only the fallback time changes between rows.
+const analysisRecordSchema = z.object({
+  id: tolerantString(),
+  url: z.string().trim().min(1),
+  verdict: verdictSchema.optional().catch(undefined),
+  signals: signalResultsSchema,
+  threatInfo: threatInfoSchema.nullable().catch(null),
+  metadata: recordSchema.pipe(scanMetadataSchema),
+  share: resultShareSchema.optional().catch(undefined),
+});
+
+export function parseAnalysisResult(
+  value: unknown,
+  fallbackTimestamp = new Date().toISOString(),
+): AnalysisResult | null {
+  const parsed = analysisRecordSchema.safeParse(value);
+  if (!parsed.success) return null;
+
+  const { id, url, verdict, signals, metadata, threatInfo, share } =
+    parsed.data;
+  const scanId = id.trim() || metadata.scanId;
+  if (!scanId.trim()) return null;
+  const completedAt = metadata.completedAt ?? fallbackTimestamp;
+  return {
+    id: scanId,
+    url,
+    verdict: verdict ?? threatInfo?.verdict ?? "error",
+    signals,
+    threatInfo,
+    metadata: {
+      ...metadata,
+      startedAt: metadata.startedAt ?? completedAt,
+      completedAt,
+      checkedAt: metadata.checkedAt ?? completedAt,
+    },
+    ...(share ? { share } : {}),
+  };
 }
 
 /**
@@ -570,196 +543,101 @@ export interface ApiError {
   retryable: boolean;
 }
 
-export function createApiErrorSchema(fallbackMessage: string) {
-  return z.unknown().transform((value): ApiError => {
-    const record = isRecord(value) ? value : {};
+const apiErrorSchema = z.object({
+  code: tolerantString("unexpected_error"),
+  message: optionalString,
+  retryable: tolerantBoolean(),
+});
 
-    return {
-      code: tolerantString("unexpected_error").parse(record.code),
-      message: tolerantString(fallbackMessage).parse(record.message),
-      retryable: tolerantBoolean(false).parse(record.retryable),
-    };
+export function parseApiError(
+  value: unknown,
+  fallbackMessage: string,
+): ApiError {
+  const error = apiErrorSchema.parse(isRecord(value) ? value : {});
+  return { ...error, message: error.message ?? fallbackMessage };
+}
+
+// Shaped events and their TypeScript types come from the same definitions.
+// Reject malformed completions, but keep the valid rows of a batch.
+const completedResult = z.unknown().transform((value, ctx) => {
+  const result = parseAnalysisResult(value);
+  if (result) return result;
+  ctx.addIssue({
+    code: "custom",
+    message: "Scan completion result is invalid.",
   });
-}
-
-export type AnalyzeEvent =
-  | {
-      type: "scan_started";
-      scanId: string;
-      url: string;
-      cached: boolean;
-      startedAt: string;
-    }
-  | {
-      type: "signal_result";
-      name: SignalName;
-      result: SignalResult<unknown>;
-    }
-  | {
-      type: "scan_complete";
-      result: AnalysisResult;
-    }
-  | {
-      type: "scan_error";
-      error: ApiError;
-    };
-
-export type BatchEvent =
-  | {
-      type: "batch_started";
-      total: number;
-      startedAt: string;
-    }
-  | {
-      type: "url_started";
-      index: number;
-      url: string;
-    }
-  | {
-      type: "url_complete";
-      index: number;
-      url: string;
-      result: AnalysisResult;
-    }
-  | {
-      type: "batch_complete";
-      results: AnalysisResult[];
-    }
-  | {
-      type: "batch_error";
-      error: ApiError;
-    };
-
-function parseAnalysisResult(value: unknown): AnalysisResult | null {
-  const parsed = createAnalysisResultSchema(new Date().toISOString()).safeParse(
-    value,
-  );
-  return parsed.success ? parsed.data : null;
-}
-
-function invalid(ctx: z.RefinementCtx, message: string): typeof z.NEVER {
-  ctx.addIssue({ code: "custom", message });
   return z.NEVER;
-}
+});
+
+const eventError = (fallback: string) =>
+  z
+    .unknown()
+    .optional()
+    .transform((value) => parseApiError(value, fallback));
 
 export const analyzeEventSchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("scan_started"),
-      scanId: z.string().min(1),
-      url: z.string().min(1),
-      cached: z.unknown().optional(),
-      startedAt: z.string().min(1),
-    })
-    .transform((record): AnalyzeEvent => ({
-      type: "scan_started",
-      scanId: record.scanId,
-      url: record.url,
-      cached: tolerantBoolean(false).parse(record.cached),
-      startedAt: record.startedAt,
-    })),
+  z.object({
+    type: z.literal("scan_started"),
+    scanId: z.string().min(1),
+    url: z.string().min(1),
+    cached: tolerantBoolean(),
+    startedAt: z.string().min(1),
+  }),
   z
     .object({
       type: z.literal("signal_result"),
       name: z.enum(signalNames),
       result: z.unknown().optional(),
     })
-    .transform((record): AnalyzeEvent => ({
-      type: "signal_result",
-      name: record.name,
-      result: parseSignalResult(record.name, record.result),
+    .transform((event) => ({
+      ...event,
+      result: parseSignalResult(event.name, event.result),
     })),
-  z
-    .object({
-      type: z.literal("scan_complete"),
-      result: z.unknown(),
-    })
-    .transform((record, ctx): AnalyzeEvent => {
-      const result = parseAnalysisResult(record.result);
-      if (!result) {
-        return invalid(ctx, "Scan completion result is invalid.");
-      }
-
-      return { type: "scan_complete", result };
-    }),
-  z
-    .object({
-      type: z.literal("scan_error"),
-      error: z.unknown().optional(),
-    })
-    .transform((record): AnalyzeEvent => ({
-      type: "scan_error",
-      error: createApiErrorSchema("The scan failed.").parse(record.error),
-    })),
+  z.object({
+    type: z.literal("scan_complete"),
+    result: completedResult,
+  }),
+  z.object({
+    type: z.literal("scan_error"),
+    error: eventError("The scan failed."),
+  }),
 ]);
 
+export type AnalyzeEvent = z.infer<typeof analyzeEventSchema>;
+
 export const batchEventSchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("batch_started"),
-      total: z.unknown().optional(),
-      startedAt: z.string().min(1),
-    })
-    .transform((record): BatchEvent => ({
-      type: "batch_started",
-      total: nonNegative(finiteNumber(0).parse(record.total)),
-      startedAt: record.startedAt,
-    })),
-  z
-    .object({
-      type: z.literal("url_started"),
-      index: z.unknown().optional(),
-      url: z.string().min(1),
-    })
-    .transform((record): BatchEvent => ({
-      type: "url_started",
-      index: nonNegative(finiteNumber(0).parse(record.index)),
-      url: record.url,
-    })),
+  z.object({
+    type: z.literal("batch_started"),
+    total: nonNegativeNumber,
+    startedAt: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("url_started"),
+    index: nonNegativeNumber,
+    url: z.string().min(1),
+  }),
   z
     .object({
       type: z.literal("url_complete"),
-      index: z.unknown().optional(),
-      url: z.unknown().optional(),
-      result: z.unknown(),
+      index: nonNegativeNumber,
+      url: optionalString,
+      result: completedResult,
     })
-    .transform((record, ctx): BatchEvent => {
-      const result = parseAnalysisResult(record.result);
-      if (!result) {
-        return invalid(ctx, "Batch URL result is invalid.");
-      }
-
-      return {
-        type: "url_complete",
-        index: nonNegative(finiteNumber(0).parse(record.index)),
-        url: tolerantString(result.url).parse(record.url),
-        result,
-      };
-    }),
-  z
-    .object({
-      type: z.literal("batch_complete"),
-      results: z.unknown().optional(),
-    })
-    .transform((record): BatchEvent => ({
-      type: "batch_complete",
-      results: Array.isArray(record.results)
-        ? record.results.flatMap((item) => {
-            const result = parseAnalysisResult(item);
-            return result ? [result] : [];
-          })
-        : [],
+    .transform((event) => ({
+      ...event,
+      url: event.url ?? event.result.url,
     })),
-  z
-    .object({
-      type: z.literal("batch_error"),
-      error: z.unknown().optional(),
-    })
-    .transform((record): BatchEvent => ({
-      type: "batch_error",
-      error: createApiErrorSchema("The batch scan failed.").parse(record.error),
-    })),
+  z.object({
+    type: z.literal("batch_complete"),
+    results: lenientArray(completedResult),
+  }),
+  z.object({
+    type: z.literal("batch_error"),
+    error: eventError("The batch scan failed."),
+  }),
 ]);
+
+export type BatchEvent = z.infer<typeof batchEventSchema>;
 
 /**
  * Shared snapshots ride in a URL query parameter, so unlike stored results
