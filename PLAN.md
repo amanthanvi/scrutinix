@@ -390,6 +390,11 @@ score band. No score or verdict changes.
 - [x] For multiple scans of one link, the later server completion wins even when responses arrive out of order across tabs. Equal or unknown completion times fall back to save time, then batch order. A queued group joins the list at its original save time. The displayed rows and exports keep the same order after reload.
 - [x] Undo compares completion times when a second tab saves the same link after Clear. A delayed response cannot displace a more recent verdict. Rows switch from time to date at local midnight. History warnings identify known storage and validator failures without printing links or exception messages.
 
+### P37 Clear the Vite and semver audit findings (2026-12-17)
+
+- [x] Reproduced the failed audit on `main` for Vite 8.3.5 (`GHSA-p4f5-76q4-ffq7`) and Babel's two copies of semver 6.3.1 (`GHSA-rfgr-cjwv-66j6`). Updated the lockfile to Vite 8.3.7 and semver 6.3.2. Vite requires Rolldown 1.2.18, which also updates its platform binaries and type definitions.
+- [x] All 20 changed lockfile entries are development dependencies. A clean install passed, `npm run audit:ci` passed and `npm audit` reported zero vulnerabilities. The production dependencies, audit threshold and exception list are unchanged.
+
 ### P24 Resolve September dependency maintenance
 
 - [x] Merge the green minor-and-patch dependency group, including the Next.js `16.3.3` security update.
