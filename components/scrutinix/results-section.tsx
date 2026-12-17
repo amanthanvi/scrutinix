@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { getToast } from "@/components/ui/lazy-toaster";
 
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
@@ -118,24 +118,29 @@ function bringVerdictIntoView(heading: HTMLElement) {
 }
 
 export function ResultsSection() {
-  const {
-    active,
-    activeTab,
-    batch,
-    done,
-    openStoredResult,
-    rescanUrl,
-    scan,
-    scored,
-    setSingleUrl,
-    setViewMode,
-    shareResult,
-    shared,
-    sharedSnapshot,
-    signals,
-    verdictFocusRequest,
-    viewMode,
-  } = useAnalyzerRuntime();
+  const { results } = useAnalyzerRuntime();
+  return <Results {...results} />;
+}
+
+const Results = memo(function Results({
+  active,
+  activeTab,
+  batch,
+  openStoredResult,
+  rescanUrl,
+  scan,
+  shareResult,
+  shared,
+  verdictFocusRequest,
+}: ReturnType<typeof useAnalyzerRuntime>["results"]) {
+  const [viewMode, setViewMode] = useState<"summary" | "full">("summary");
+  const sharedSnapshot = shared?.snapshot ?? null;
+  const signals = active?.signals ?? scan.state.signals;
+  const done = signalNames.filter((name) =>
+    ["success", "error", "skipped"].includes(signals[name].status),
+  ).length;
+  // Both the strip and Full rows must mark every check that affected the score.
+  const scored = new Set(active?.threatInfo?.scoredSignals);
 
   const linkUrl =
     active?.url ??
@@ -362,12 +367,7 @@ export function ResultsSection() {
             }}
             onRetry={active ? () => rescanFromBand(active.url) : undefined}
             onRunSharedScan={
-              shared
-                ? () => {
-                    setSingleUrl(shared.url);
-                    rescanFromBand(shared.url);
-                  }
-                : undefined
+              shared ? () => rescanFromBand(shared.url) : undefined
             }
           />
 
@@ -546,7 +546,7 @@ export function ResultsSection() {
       )}
     </section>
   );
-}
+});
 
 /** Legend order: the states that say most first. */
 const LEGEND_ORDER: readonly Severity[] = [

@@ -2,12 +2,9 @@
 
 import {
   createContext,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
-  useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -23,12 +20,7 @@ import {
   sharedSnapshotAge,
   type SharedView,
 } from "@/lib/domain/signal-signature";
-import {
-  signalNames,
-  type AnalysisResult,
-  type HistoryEntry,
-  type SignalName,
-} from "@/lib/domain/types";
+import type { AnalysisResult } from "@/lib/domain/types";
 import { normalizeUrlInput } from "@/lib/domain/url";
 import { NO_LINK_PARAM, PREFILL_PARAM } from "@/lib/domain/share-launch";
 
@@ -61,7 +53,6 @@ function ShareLinkField({ link }: { link: string }) {
     />
   );
 }
-export type ViewMode = "summary" | "full";
 
 /** The toast for a share link without a Scrutinix signature. */
 export const UNVERIFIED_SHARE_TITLE = "Link copied, but it isn't verified";
@@ -80,10 +71,11 @@ function useCreateAnalyzerRuntime(
   prefill: string | null,
 ) {
   const [activeTab, setActiveTab] = useState<Tab>("single");
-  const [viewMode, setViewMode] = useState<ViewMode>("summary");
   const [singleUrl, setSingleUrl] = useState(prefill ?? "");
   const [batchInput, setBatchInput] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  // A stored result takes precedence until the next valid submission.
+  // Finishing a background scan updates history without changing this choice.
   const [selectedResult, setSelectedResult] = useState<AnalysisResult | null>(
     null,
   );
@@ -93,10 +85,6 @@ function useCreateAnalyzerRuntime(
   // Bumped when a stored result (history, batch "Open") replaces the view,
   // so the results section can move focus to the verdict heading.
   const [verdictFocusRequest, setVerdictFocusRequest] = useState(0);
-  // The page's `?shared=` link, verified and parsed on the server, so the
-  // server render and hydration agree. The snapshot is present only when
-  // Scrutinix signed it; the browser never decodes the payload itself.
-  const sharedSnapshot = shared?.snapshot ?? null;
   // React can batch several url_complete events into one render. Keep every
   // result so a fast batch cannot silently drop history entries.
   const [historyQueue, setHistoryQueue] = useState<AnalysisResult[]>([]);
@@ -105,46 +93,15 @@ function useCreateAnalyzerRuntime(
     setHistoryQueue((previous) => [...previous, result]);
   }, []);
 
-  const drainHistoryQueue = useCallback(() => {
-    setHistoryQueue([]);
+  const drainHistoryQueue = useCallback((count: number) => {
+    setHistoryQueue((queue) => queue.slice(count));
   }, []);
 
-  // Set when the person opens a saved result while a scan runs: that scan
-  // still lands in history, but it must not replace what they chose to read.
-  const keepOpenedResultRef = useRef(false);
-
-  const scan = useScanStream((result) => {
-    if (keepOpenedResultRef.current) {
-      keepOpenedResultRef.current = false;
-    } else {
-      startTransition(() => setSelectedResult(result));
-    }
-    pushHistoryEvent(result);
-  });
-
-  const batch = useBatchStream((result) => {
-    pushHistoryEvent(result);
-  });
+  const scan = useScanStream(pushHistoryEvent);
+  const batch = useBatchStream(pushHistoryEvent);
 
   const active = selectedResult ?? scan.state.result;
-  const signals = active?.signals ?? scan.state.signals;
   const live = scan.state.isStreaming || batch.state.isStreaming;
-
-  const done = useMemo(
-    () =>
-      signalNames.filter((signalName) =>
-        ["success", "error", "skipped"].includes(signals[signalName].status),
-      ).length,
-    [signals],
-  );
-
-  // The checks the verdict engine scored against the link: the strip and
-  // the Full rows never draw them as "found nothing".
-  const scoredSignals = active?.threatInfo?.scoredSignals;
-  const scored = useMemo<ReadonlySet<SignalName>>(
-    () => new Set(scoredSignals ?? []),
-    [scoredSignals],
-  );
 
   const updateSingleUrl = useCallback((value: string) => {
     setSingleUrl(value);
@@ -153,14 +110,13 @@ function useCreateAnalyzerRuntime(
 
   const startSingleScan = useCallback(async () => {
     setFormError(null);
-    keepOpenedResultRef.current = false;
-    setSelectedResult(null);
-    setInputEditedSinceResult(false);
     const value = normalizeUrlInput(singleUrl);
     if (!value.ok) {
       setFormError(value.error);
       return;
     }
+    setSelectedResult(null);
+    setInputEditedSinceResult(false);
     warmLinkParser();
     await scan.startScan(value.value.normalizedUrl);
   }, [scan, singleUrl]);
@@ -197,7 +153,6 @@ function useCreateAnalyzerRuntime(
   const rescanUrl = useCallback(
     async (url: string) => {
       setFormError(null);
-      keepOpenedResultRef.current = false;
       setSelectedResult(null);
       setSingleUrl(url);
       setInputEditedSinceResult(false);
@@ -324,7 +279,6 @@ function useCreateAnalyzerRuntime(
 
   /** Show a stored result (history entry or batch row) as the active one. */
   const openStoredResult = useCallback((result: AnalysisResult) => {
-    keepOpenedResultRef.current = true;
     setSelectedResult(result);
     setSingleUrl(result.url);
     setInputEditedSinceResult(false);
@@ -332,46 +286,40 @@ function useCreateAnalyzerRuntime(
     setVerdictFocusRequest((previous) => previous + 1);
   }, []);
 
-  const selectHistoryEntry = useCallback(
-    (entry: HistoryEntry) => openStoredResult(entry),
-    [openStoredResult],
-  );
-
+  // Group the props each section consumes. Editing a draft changes no
+  // result or history prop, so both can keep their rendered content.
   return {
-    active,
-    activeTab,
-    batch,
-    batchInput,
-    done,
-    drainHistoryQueue,
-    formError,
-    historyQueue,
-    inputEditedSinceResult,
-    live,
-    openStoredResult,
-    // Arrived with a link to check (`?url=`) that waits for a tap.
-    prefill,
-    rescanUrl,
-    scan,
-    scored,
-    selectedResult,
-    selectHistoryEntry,
-    setActiveTab,
-    setBatchInput,
-    setFormError,
-    setSelectedResult,
-    setSingleUrl,
-    setViewMode,
-    updateSingleUrl,
-    shareResult,
-    shared,
-    sharedSnapshot,
-    signals,
-    singleUrl,
-    startBatchScan,
-    startSingleScan,
-    verdictFocusRequest,
-    viewMode,
+    form: {
+      active,
+      activeTab,
+      batch,
+      batchInput,
+      formError,
+      inputEditedSinceResult,
+      live,
+      prefill,
+      scan,
+      setActiveTab,
+      setBatchInput,
+      setFormError,
+      shared,
+      singleUrl,
+      startBatchScan,
+      startSingleScan,
+      updateSingleUrl,
+    },
+    results: {
+      active,
+      activeTab,
+      batch,
+      openStoredResult,
+      rescanUrl,
+      scan,
+      shareResult,
+      shared,
+      verdictFocusRequest,
+    },
+    history: { drainHistoryQueue, historyQueue, openStoredResult },
   };
 }
 

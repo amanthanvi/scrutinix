@@ -1,15 +1,13 @@
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
   MISSING_SIGNAL_DATA,
-  SHARED_PAYLOAD_MAX_LENGTH,
-  sharedSnapshotSchema,
   signalNames,
   type AnalysisResult,
   type SharedSnapshot,
   type SignalName,
   type SignalResults,
   type SignalSignature,
-} from "@/lib/domain/schemas";
+} from "@/lib/domain/types";
 import { getSignalSeverity, type Severity } from "@/lib/domain/signal-severity";
 import { getVerdictBasis } from "@/lib/domain/verdict-basis";
 
@@ -106,35 +104,6 @@ export function buildSharedSnapshot(
 /** The `?shared=` value: base64 of the URI-encoded JSON snapshot. */
 export function encodeSharedSnapshot(snapshot: SharedSnapshot): string {
   return btoa(encodeURIComponent(JSON.stringify(snapshot)));
-}
-
-/**
- * Parse a `?shared=` value. Accepts both encodings that have shipped
- * (URI-encoded and raw JSON inside base64) and validates the result, so a
- * tampered or truncated link yields null rather than a broken view.
- */
-export function decodeSharedSnapshot(
-  payload: string | null | undefined,
-): SharedSnapshot | null {
-  if (!payload || payload.length > SHARED_PAYLOAD_MAX_LENGTH) {
-    return null;
-  }
-
-  const parse = (text: string): SharedSnapshot | null => {
-    const parsed = sharedSnapshotSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
-  };
-
-  try {
-    const decoded = atob(payload);
-    try {
-      return parse(decodeURIComponent(decoded));
-    } catch {
-      return parse(decoded);
-    }
-  } catch {
-    return null;
-  }
 }
 
 /**

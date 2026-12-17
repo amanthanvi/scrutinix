@@ -24,7 +24,7 @@ const ANNOUNCE_AFTER_MS = 500;
  */
 export function NoLinkNote({ note }: { note: string }) {
   const { singleUrl, batchInput, formError, active, live } =
-    useAnalyzerRuntime();
+    useAnalyzerRuntime().form;
   const [settled, setSettled] = useState(false);
   // Once the person moves on, the note has said its piece for good.
   if (!settled && (singleUrl || batchInput || formError || active || live)) {

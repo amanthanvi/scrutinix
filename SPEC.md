@@ -2,9 +2,9 @@
 
 ## Current Implementation Notes
 
-- Status update: the current implementation is live, verified locally, and deployed to Vercel preview and production.
+- The scanner uses offline fixtures for local verification. Section 8 covers deployment and the storage requirements for rollback.
 - Rationale: the audit confirmed meaningful drift between docs and code, including missing batch API support, no test harness, vulnerable production dependencies, missing metadata assets, and misleading error-to-threat behavior.
-- Toolchain decision: the current implementation targets `next@16.4.2`, `react@19.3.1`, and Node `24.x` for local development, CI, and Vercel deployment; `@types/node` stays on the same major and a unit guard enforces the contract.
+- Toolchain decision: the current implementation targets `next@16.4.5`, `react@19.3.1`, and Node `24.x` for local development, CI, and Vercel deployment; `@types/node` stays on the same major and a unit guard enforces the contract.
 - Native-runtime decision: `onnxruntime-node` is the only explicitly approved install script because the bundled local classifier requires its platform binary.
 - Linting decision: use ESLint 10 directly with peer-compatible Next.js, React, hooks, TypeScript, and JSX accessibility plugins; do not use `next lint` or the ESLint 9-only `eslint-config-next` dependency graph.
 - Streaming decision: API responses stream `application/x-ndjson` over `fetch`, not SSE.
@@ -132,10 +132,10 @@ Both personas use the same tool. A **view mode toggle** (Summary / Full Report) 
 
 **Flow 3: History & Export**
 
-1. Previous scans stored in IndexedDB (client-side)
-2. History panel shows recent scans with status badges
-3. Click to view cached result, re-scan button for fresh analysis
-4. Export the visible history results as CSV or JSON, or undo a local clear immediately from the in-flow history list
+1. IndexedDB keeps the latest result for each normalized URL on this device.
+2. History shows ten scans per page, newest first. If a saved time is missing or invalid, use the scan's completion time. If neither time is usable, show "Undated" and place the scan after dated entries. Newer and Older appear when there is more than one page. Changing the filter returns to the first page of matches.
+3. Open a saved result or choose Re-scan to check the link again.
+4. Export all matching scans as CSV or JSON, including matches on other pages. Clear all asks for confirmation and clears the whole history, even with a filter. Undo lasts until a new result is saved in this tab or the page reloads.
 
 ### 2.3 UX states checklist
 
@@ -202,7 +202,7 @@ Both personas use the same tool. A **view mode toggle** (Summary / Full Report) 
 
 - **FR-16** SHOULD persist scan history in IndexedDB with search/filter across every verdict, including unreachable-host `unknown` results, keeping one entry (the latest scan) per normalized URL
 - **FR-17** SHOULD support CSV/JSON export for individual and batch results
-- **FR-18** SHOULD support history export and a short undo window after clearing local history
+- **FR-18** SHOULD export every matching scan across pages and let people undo a confirmed clear without overwriting newer results from another tab
 
 ### Polish
 
@@ -365,7 +365,8 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 
 ### 4.5 Performance targets
 
-- **Initial page budget:** `npm run check:bundle` audits a fresh browser against the production `/` build through network idle (including hydration imports). `package.json#bundleBudget` gates the sum of per-script gzip bytes at 234,000 bytes and requested font bytes at 48,000 (P29.6: the two Newsreader cuts measure 46,864). The <200 KB gzip goal remains; P29.4 measured 223,410 bytes after trimming (234,674 before). Raw JS and each requested script are reported separately. Run after build with Playwright Chromium installed; CI also accepts `CHROME_PATH`.
+- After a production build, `npm run check:bundle` measures the scripts and fonts a fresh Chromium browser requests on `/` through network idle, including hydration imports. `package.json#bundleBudget` caps the sum of per-script gzip sizes at 200,000 bytes and the requested fonts at 48,000 bytes. It also reports raw script sizes. CI can supply Chromium through `CHROME_PATH`.
+- The form checks URLs immediately. Focusing the scanner starts loading the result schemas. Submitting waits for them before posting a link or spending quota. Cancel and navigation stop a pending submission. The reader stops at the first valid terminal event. History opens IndexedDB on arrival and loads the same validators only if there are saved rows.
 - **Typography:** Newsreader (SIL OFL 1.1) is the one page web font: two static latin cuts (400 at opsz 16, 600 at opsz 60; 46,864 bytes) built from `@fontsource-variable/newsreader` 5.3.0 by `scripts/build-display-fonts.sh`, vendored in `fonts/newsreader/` with `OFL.txt`, loaded by `next/font/local` (preloaded CSS, no runtime script) as `--font-display`. System sans for the interface, system monospace for the link and data. Share cards read the same cuts as TTF, with bundled Geist for interface text.
 
 - **First signal:** < 3 seconds (SSL, DNS, redirect chain are fast self-computed signals)
@@ -444,7 +445,8 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 ### 6.3 Data integrity + rollback
 
 - No persistent server data — nothing to corrupt or roll back
-- Client-side IndexedDB: if corrupt, clear and rebuild (history is not critical data)
+- A failed IndexedDB upgrade leaves the previous version intact. Retry history reopens the database. While the original rows are unavailable, the panel withholds Clear and Export.
+- Clear captures the rows it removes in the same transaction. Undo skips existing IDs. For the same normalized URL it compares completion times, then save times, just as a regular save does. If both times tie, it keeps the result already in the database.
 
 ## 7) Observability & Ops
 
@@ -458,12 +460,44 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 - **Strategy:** Continuous delivery from `main` with protected previews and a
   production deployment on Vercel
 - **Feature flags:** None currently required
-- **Rollback plan:** Git revert plus Vercel rollback to the previous deployment
-- **Migration:** Server-side state remains stateless; client-side scan history
-  migrates from `malicious-url-detector-v2` to `scrutinix-v2`
+- The browser imports `malicious-url-detector-v2` into
+  `scrutinix-v2`. Version 2 of that database retains scan IDs and original URLs,
+  adds a normalized URL index and orders scans by save time and batch position.
+  For the same link, the later server completion wins even if its response
+  arrives first. If either completion time is missing or both are equal, use
+  the save time, then batch order. A discarded scan never changes the surviving
+  scan's position. Times must be real calendar dates with an explicit zone.
+  The upgrade processes 128 records at a time in one transaction. An open tab
+  running version 1 can delay the upgrade until it closes. If an import stops
+  after copying rows, a retry skips existing IDs. Clear and Export stay hidden
+  until the import finishes and the old database is gone.
+- A version 1 client gets `VersionError` when opening an upgraded store. Only
+  roll back to a deployment that reads and writes version 2. To recover the
+  scanner from `f7640a8`, build a new release as described below.
 - **Backwards compatibility:** Current public endpoints remain stable; no
   versioned third-party API guarantee is advertised
 - **Domain/DNS:** `https://www.scrutinix.net` is the canonical production host
+
+### Rolling back the scanner after the history upgrade
+
+1. Start a clean build from `f7640a8`. Keep the version 2 copies of
+   `lib/client/scan-history.ts`, `lib/client/result-validators.ts`,
+   `hooks/use-scan-history.ts`, `components/scrutinix/history-section.tsx`
+   and `components/scrutinix/history-panel.tsx`. Keep `historyTimeSchema`
+   from `lib/domain/schemas.ts` and the matching `sanitizeHistoryEntry` and
+   schema import in `lib/domain/runtime-safety.ts`. This keeps the same date
+   validation and prevents undated results from acquiring a new timestamp.
+   Keep the matching DOM tests for `use-scan-history`, `history-legacy-drivers`,
+   `history-export-parser`, `history-search-parser` and `link-parser-failed`.
+2. In `history-section.tsx`, use the older runtime's `useAnalyzerRuntime()`
+   directly in place of `useAnalyzerRuntime().history`, and call
+   `drainHistoryQueue()` without an argument.
+3. Run `npm run typecheck`, `npm run test:dom -- --run`, `npm run build` and
+   `npm run check:trace`. Serve both builds in turn on the same local origin
+   with fixtures enabled. Save a scan on version 2, reopen it on the rollback
+   build, add a second link and re-scan the first. Reload and verify two rows.
+   Switch back to the current build, confirm both rows and save a third link.
+   Keep the same browser profile and storage throughout.
 
 ## 9) Testing & Acceptance Criteria
 
@@ -498,6 +532,10 @@ Then it receives a 429 response with retry-after header
 Given a user has completed 3 scans
 When they refresh the page
 Then all 3 scans appear in the history panel (sourced from IndexedDB)
+
+Given 23 different links with 12 matching the filter
+When the user filters history and moves to the second page
+Then the two remaining rows appear and both CSV and JSON include all 12 matches
 
 **AC-7: Export**
 Given completed batch results

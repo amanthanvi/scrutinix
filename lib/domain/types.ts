@@ -1,4 +1,3 @@
-export { signalNames } from "@/lib/domain/schemas";
 export type {
   AnalysisResult,
   AnalyzeEvent,
@@ -14,10 +13,10 @@ export type {
   RedirectData,
   ScanMetadata,
   SharedSnapshot,
-  SignalName,
   SignalPayloadMap,
   SignalResult,
   SignalResults,
+  SignalSignature,
   SSLData,
   ThreatFeedsData,
   ThreatInfo,
@@ -27,12 +26,25 @@ export type {
   WhoisData,
 } from "@/lib/domain/schemas";
 
-import {
-  signalNames as names,
-  type SignalName,
-  type SignalResult,
-  type SignalResults,
-} from "@/lib/domain/schemas";
+import type { SignalResult, SignalResults } from "@/lib/domain/schemas";
+
+// The page draws the strip before it needs to load the result validators.
+export const signalNames = [
+  "virusTotal",
+  "mlEnsemble",
+  "googleSafeBrowsing",
+  "threatFeeds",
+  "ssl",
+  "whois",
+  "dns",
+  "redirectChain",
+] as const;
+
+export type SignalName = (typeof signalNames)[number];
+
+/** What the sanitizer writes for a check a stored record never had. */
+export const MISSING_SIGNAL_DATA =
+  "Signal data was missing from the stored result.";
 
 export const signalLabels: Record<SignalName, string> = {
   virusTotal: "VirusTotal",
@@ -47,7 +59,7 @@ export const signalLabels: Record<SignalName, string> = {
 
 export function createPendingSignalResults(): SignalResults {
   const results = {} as Record<SignalName, SignalResult<unknown>>;
-  for (const name of names) {
+  for (const name of signalNames) {
     results[name] = createPendingSignalResult();
   }
   return results as SignalResults;

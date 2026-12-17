@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { downloadTextFile } from "@/lib/client/export";
 import { resultsToCsv, resultsToJson } from "@/lib/client/export-formats";
@@ -20,41 +20,69 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
-interface HistoryPanelProps {
+interface HistoryListProps {
   entries: HistoryEntry[];
   totalCount: number;
   historyQuery: string;
   onHistoryQueryChange: (value: string) => void;
   onSelect: (entry: HistoryEntry) => void;
+}
+
+interface HistoryPanelProps extends HistoryListProps {
   onClear: () => void;
   canUndoClear: boolean;
   onUndoClear: () => void;
 }
 
+// One page fits a full batch. Filtering and exports use the whole list.
+const PAGE_SIZE = 10;
 const CLEARED = "History was cleared. Undo restores the previous list.";
 
-function formatTimestamp(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  const time = d.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+function localDay() {
+  return new Date().toDateString();
+}
 
-  if (d.toDateString() === now.toDateString()) {
-    return time;
+// One clock for the whole list. Recheck when a suspended tab becomes visible.
+function watchLocalDay(onChange: () => void) {
+  function schedule() {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    return setTimeout(refresh, midnight.getTime() - Date.now());
+  }
+  function refresh() {
+    clearTimeout(timer);
+    timer = schedule();
+    onChange();
+  }
+  let timer = schedule();
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+function formatTimestamp(iso: string, today: string): string {
+  const d = new Date(iso);
+  if (d.toDateString() === today) {
+    return d.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
   }
 
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function HistoryRow({
+const HistoryRow = memo(function HistoryRow({
   entry,
   onSelect,
+  today,
 }: {
   entry: HistoryEntry;
   onSelect: (entry: HistoryEntry) => void;
+  today: string;
 }) {
   const { anatomy, status: anatomyStatus } = useRowAnatomy(entry.url);
   return (
@@ -80,28 +108,189 @@ function HistoryRow({
             "text-caption font-mono text-[var(--sx-text-soft)]",
           )}
         >
-          {/* Heard as "…, scanned 15:44": when you scanned it, the time
-              shown (a cached result's evidence can be older). Never run on
-              from the link: the space stays outside the hidden words, which
-              drop their own. */}
-          <span className="sr-only">, scanned</span>{" "}
-          {formatTimestamp(entry.savedAt)}
+          {entry.savedAt ? (
+            <>
+              {/* The space outside the hidden words keeps the time separate
+                  in the button name, as in ", scanned 15:44". */}
+              <span className="sr-only">, scanned</span>{" "}
+              {formatTimestamp(entry.savedAt, today)}
+            </>
+          ) : (
+            "Undated"
+          )}
         </span>
       </button>
     </li>
   );
-}
+});
 
-export function HistoryPanel({
+function HistoryList({
   entries,
+  onSelect,
   totalCount,
   historyQuery,
   onHistoryQueryChange,
-  onSelect,
+}: HistoryListProps) {
+  const [page, setPage] = useState(0);
+  const today = useSyncExternalStore(watchLocalDay, localDay, () => "");
+  const lastPage = Math.max(0, Math.ceil(entries.length / PAGE_SIZE) - 1);
+  const current = Math.min(page, lastPage);
+  const start = current * PAGE_SIZE;
+  const range = (offset: number) => {
+    const first = offset + 1;
+    const last = Math.min(offset + PAGE_SIZE, entries.length);
+    return first === last
+      ? `${first} of ${entries.length}`
+      : `${first} to ${last} of ${entries.length}`;
+  };
+  const changePage = (next: number) => {
+    if (next < 0 || next > lastPage) return;
+    setPage(next);
+    const offset = next * PAGE_SIZE;
+    const noun = entries.length - offset === 1 ? "scan" : "scans";
+    announce(`Showing ${noun} ${range(offset)}.`);
+  };
+
+  return (
+    <>
+      {totalCount > 3 ? (
+        <Input
+          id="sx-history-filter"
+          name="history-filter"
+          type="search"
+          value={historyQuery}
+          onChange={(event) => {
+            setPage(0);
+            onHistoryQueryChange(event.target.value);
+          }}
+          placeholder="Link or verdict"
+          aria-label="Filter scan history"
+          className="mt-4 h-11"
+        />
+      ) : null}
+
+      {lastPage > 0 ? (
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+          <span className="text-meta text-[var(--sx-text-muted)] tabular-nums">
+            {range(start)}
+          </span>
+          <div className="-mr-[10px] ml-auto flex flex-wrap gap-1">
+            <Button
+              type="button"
+              size="sm"
+              aria-label="Newer scans"
+              aria-disabled={current === 0}
+              onClick={() => changePage(current - 1)}
+            >
+              Newer
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label="Older scans"
+              aria-disabled={current === lastPage}
+              onClick={() => changePage(current + 1)}
+            >
+              Older
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {entries.length === 0 ? (
+        <p className="text-body mt-3 text-[var(--sx-text-soft)]">
+          No scans match this filter.
+        </p>
+      ) : (
+        <>
+          <ul
+            role="list"
+            className={cn(
+              "divide-y divide-[var(--sx-border)] border-b border-[var(--sx-border)]",
+              totalCount > 3 && "border-t",
+              totalCount > 3 && !lastPage && "mt-3",
+            )}
+          >
+            {entries.slice(start, start + PAGE_SIZE).map((entry) => (
+              <HistoryRow
+                key={entry.id}
+                entry={entry}
+                onSelect={onSelect}
+                today={today}
+              />
+            ))}
+          </ul>
+          <HistoryExport
+            entries={entries}
+            filtered={Boolean(historyQuery.trim())}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function HistoryExport({
+  entries,
+  filtered,
+}: {
+  entries: HistoryEntry[];
+  filtered: boolean;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-1">
+      <span className="text-meta mr-2 text-[var(--sx-text-muted)]">
+        {filtered
+          ? `Export ${countOf(entries.length, "match", "matches")}`
+          : entries.length > PAGE_SIZE
+            ? `Export all ${countOf(entries.length, "scan")}`
+            : "Export history"}
+      </span>
+      <Button
+        type="button"
+        onClick={async () => {
+          // Waits for the address parser, so a cold visit's export
+          // still names every look-alike.
+          const parser = await loadLinkParser();
+          downloadTextFile("scan-history.csv", resultsToCsv(entries, parser));
+        }}
+        variant="ghost"
+        size="sm"
+        aria-label={
+          filtered ? "Export filtered history CSV" : "Export history CSV"
+        }
+      >
+        CSV
+      </Button>
+      <Button
+        type="button"
+        onClick={() =>
+          downloadTextFile(
+            "scan-history.json",
+            resultsToJson(entries),
+            "application/json",
+          )
+        }
+        variant="ghost"
+        size="sm"
+        aria-label={
+          filtered ? "Export filtered history JSON" : "Export history JSON"
+        }
+      >
+        JSON
+      </Button>
+    </div>
+  );
+}
+
+// Typing in the scanner and streaming signal updates change the runtime
+// context, but neither changes a saved row.
+export const HistoryPanel = memo(function HistoryPanel({
   onClear,
   canUndoClear,
   onUndoClear,
+  ...list
 }: HistoryPanelProps) {
+  const { totalCount } = list;
   const [confirmClear, setConfirmClear] = useState(false);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -175,7 +364,7 @@ export function HistoryPanel({
           ) : null}
         </h2>
 
-        <div className="-mr-[10px] flex items-center gap-1">
+        <div className="-mr-[10px] ml-auto flex items-center gap-1">
           {canUndoClear ? (
             <Button
               ref={undoRef}
@@ -207,7 +396,7 @@ export function HistoryPanel({
                 confirmClear ? "Confirm clear all history" : "Clear all history"
               }
             >
-              {confirmClear ? "Confirm clear" : "Clear"}
+              {confirmClear ? "Confirm clear all" : "Clear all"}
             </Button>
           ) : null}
         </div>
@@ -217,79 +406,7 @@ export function HistoryPanel({
         <p className="text-meta mt-3 text-[var(--sx-text-muted)]">{CLEARED}</p>
       ) : null}
 
-      {totalCount > 3 ? (
-        <Input
-          id="sx-history-filter"
-          name="history-filter"
-          type="search"
-          value={historyQuery}
-          onChange={(event) => onHistoryQueryChange(event.target.value)}
-          placeholder="Filter by link or verdict"
-          aria-label="Filter scan history"
-          className="mt-4 h-11"
-        />
-      ) : null}
-
-      {entries.length === 0 ? (
-        historyQuery ? (
-          <p className="text-body mt-3 text-[var(--sx-text-soft)]">
-            No scans match this filter.
-          </p>
-        ) : null
-      ) : (
-        <>
-          <ul
-            role="list"
-            className={cn(
-              "divide-y divide-[var(--sx-border)] border-b border-[var(--sx-border)]",
-              totalCount > 3 && "mt-3 border-t",
-            )}
-          >
-            {entries.map((entry) => (
-              <HistoryRow key={entry.id} entry={entry} onSelect={onSelect} />
-            ))}
-          </ul>
-
-          <div className="mt-2 -ml-[10px] flex flex-wrap items-center gap-1">
-            <Button
-              type="button"
-              onClick={async () => {
-                // Waits for the address parser, so a cold visit's export
-                // still names every look-alike.
-                const parser = await loadLinkParser();
-                downloadTextFile(
-                  "scan-history.csv",
-                  resultsToCsv(entries, parser),
-                );
-              }}
-              variant="ghost"
-              size="sm"
-              className="h-auto max-w-full py-1.5 whitespace-normal"
-            >
-              {historyQuery
-                ? "Export filtered history CSV"
-                : "Export history CSV"}
-            </Button>
-            <Button
-              type="button"
-              onClick={() =>
-                downloadTextFile(
-                  "scan-history.json",
-                  resultsToJson(entries),
-                  "application/json",
-                )
-              }
-              variant="ghost"
-              size="sm"
-              className="h-auto max-w-full py-1.5 whitespace-normal"
-            >
-              {historyQuery
-                ? "Export filtered history JSON"
-                : "Export history JSON"}
-            </Button>
-          </div>
-        </>
-      )}
+      {totalCount > 0 ? <HistoryList {...list} /> : null}
     </section>
   );
-}
+});

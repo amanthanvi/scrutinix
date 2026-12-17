@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetEnvForTests } from "@/lib/config/env";
+import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
   SHARE_MAX_AGE,
   SHARE_MAX_AGE_WORDS,
-  decodeSharedSnapshot,
   encodeSharedSnapshot,
 } from "@/lib/domain/signal-signature";
 import {

@@ -5,8 +5,8 @@ const MAX_SKIPPED_LINES = 5;
 
 export async function readNdjsonStream(
   response: Response,
-  onEvent: (event: unknown) => void,
-) {
+  onEvent: (event: unknown) => "continue" | "terminal" | void,
+): Promise<"terminal" | "eof"> {
   const reader = response.body?.getReader();
   if (!reader) {
     throw new PublicError(
@@ -21,7 +21,7 @@ export async function readNdjsonStream(
 
   // A single malformed line is skipped rather than killing the stream; only
   // repeated corruption aborts.
-  const handleLine = (line: string) => {
+  const handleLine = (line: string, final = false) => {
     if (!line.trim()) {
       return;
     }
@@ -30,6 +30,12 @@ export async function readNdjsonStream(
     try {
       event = JSON.parse(line);
     } catch {
+      if (final) {
+        throw new PublicError(
+          "stream_truncated",
+          "The result stream ended before completing.",
+        );
+      }
       skipped += 1;
       if (skipped > MAX_SKIPPED_LINES) {
         throw new PublicError(
@@ -40,7 +46,7 @@ export async function readNdjsonStream(
       return;
     }
 
-    onEvent(event);
+    return onEvent(event);
   };
 
   try {
@@ -55,26 +61,18 @@ export async function readNdjsonStream(
       buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        handleLine(line);
+        // A terminal event settles the request even if the sender keeps the
+        // connection open or writes another error after the result.
+        if (handleLine(line) === "terminal") return "terminal";
       }
     }
 
-    // A non-empty buffer after done means the stream ended mid-line
-    // (truncated). Parse it if possible; a truncated final line is an error
-    // because it usually holds the scan_complete payload.
-    if (buffer.trim()) {
-      try {
-        onEvent(JSON.parse(buffer));
-      } catch {
-        throw new PublicError(
-          "stream_truncated",
-          "The result stream ended before completing.",
-        );
-      }
-    }
+    // A final line without a newline is valid only if it is complete.
+    return handleLine(buffer + decoder.decode(), true) === "terminal"
+      ? "terminal"
+      : "eof";
   } finally {
-    // Stop the underlying stream on early exit (consumer threw); harmless
-    // when the stream already finished.
+    // Release the server and the reader on success, truncation, or cancellation.
     void reader.cancel().catch(() => {});
   }
 }

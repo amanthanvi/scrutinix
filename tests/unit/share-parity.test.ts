@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetEnvForTests } from "@/lib/config/env";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
+import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
   buildSharedSnapshot,
-  decodeSharedSnapshot,
   encodeSharedSnapshot,
 } from "@/lib/domain/signal-signature";
 import {

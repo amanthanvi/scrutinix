@@ -117,3 +117,30 @@ test("a failed Batch chunk stays in its place, keeps the scanner, and loads on r
   await results.getByRole("button", { name: "Try again" }).click();
   await expect(results.getByRole("alert")).toHaveCount(0);
 });
+
+test("a failed validator download spends no scan quota and Analyze retries", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await page.waitForLoadState("networkidle");
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/analyze")
+      requests.push(request.method());
+  });
+  const chunks = "**/_next/static/chunks/*.js";
+  await page.route(chunks, (route) => route.abort());
+  await submitSingleScan(page, "https://malicious.scrutinix.test/");
+  const scanner = page.getByRole("region", { name: "Scan console" });
+  await expect(scanner.getByRole("alert")).toHaveText(
+    "Couldn't prepare the scanner. Check your connection and try again.",
+  );
+  expect(requests).toEqual([]);
+
+  await page.unroute(chunks);
+  await page.getByRole("button", { name: "Analyze URL" }).click();
+  await expect(
+    page.getByRole("region", { name: "Scan result: Malicious" }),
+  ).toBeVisible();
+  expect(requests).toEqual(["POST"]);
+});

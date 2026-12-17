@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { readNdjsonStream } from "@/lib/client/ndjson";
 import { streamFailureApiError } from "@/lib/client/stream-error";
 import { PublicError } from "@/lib/domain/public-error";
-import { sanitizeApiErrorResponse } from "@/lib/domain/runtime-safety";
+import { loadResultValidators } from "@/lib/client/result-validators";
 import type { ApiError } from "@/lib/domain/types";
 
 interface NdjsonRequestOptions {
@@ -17,7 +17,10 @@ interface NdjsonRequestOptions {
 }
 
 interface NdjsonRequestHandlers {
-  onEvent: (rawEvent: unknown) => "continue" | "terminal";
+  onEvent: (
+    rawEvent: unknown,
+    validators: typeof import("@/lib/domain/runtime-safety"),
+  ) => "continue" | "terminal";
   onError: (error: ApiError) => void;
   onAborted: () => void;
 }
@@ -31,15 +34,25 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
   const { endpoint, requestLabel, streamFailureMessage } = options;
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, []);
+
   const start = useCallback(
     async (body: unknown, handlers: NdjsonRequestHandlers) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
       const isActive = () => abortRef.current === controller;
-      let sawTerminalEvent = false;
 
       try {
+        // Focus normally starts this download. If it fails, stop before
+        // sending the link or spending scan quota on an unreadable result.
+        const validators = await loadResultValidators();
+        controller.signal.throwIfAborted();
         const response = await fetch(endpoint, {
           method: "POST",
           headers: {
@@ -51,9 +64,10 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
 
         if (!response.ok) {
           const payload = await response.json().catch(() => null);
+          controller.signal.throwIfAborted();
           if (isActive()) {
             handlers.onError(
-              sanitizeApiErrorResponse(
+              validators.sanitizeApiErrorResponse(
                 payload,
                 `${requestLabel} failed with status ${response.status}.`,
               ),
@@ -62,30 +76,18 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
           return;
         }
 
-        await readNdjsonStream(response, (event) => {
-          // The first terminal event is the outcome. A later one (the stream
-          // backstop appends an error after a handler that already sent its
-          // own) must not overwrite it.
-          if (!isActive() || sawTerminalEvent) return;
-          if (handlers.onEvent(event) === "terminal") {
-            sawTerminalEvent = true;
-          }
+        const outcome = await readNdjsonStream(response, (event) => {
+          controller.signal.throwIfAborted();
+          return handlers.onEvent(event, validators);
         });
-        if (isActive() && !sawTerminalEvent) {
-          handlers.onError(
-            streamFailureApiError(
-              new PublicError(
-                "stream_truncated",
-                "The result stream ended before a terminal event.",
-              ),
-              streamFailureMessage,
-            ),
+        if (outcome === "eof") {
+          throw new PublicError(
+            "stream_truncated",
+            "The result stream ended before a terminal event.",
           );
         }
       } catch (error) {
-        // A later read failure, including a truncated line after the terminal
-        // event, must not replace that event or its reference id.
-        if (!isActive() || sawTerminalEvent) return;
+        if (!isActive()) return;
 
         if (
           controller.signal.aborted ||

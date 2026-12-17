@@ -47,7 +47,7 @@ const payload = encodeSharedSnapshot({
 const SIG = "A".repeat(43);
 
 function Share({ result }: { result: AnalysisResult }) {
-  const { shareResult } = useAnalyzerRuntime();
+  const { shareResult } = useAnalyzerRuntime().results;
   return (
     <button type="button" onClick={() => void shareResult(result)}>
       share

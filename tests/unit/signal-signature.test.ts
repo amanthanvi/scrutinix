@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { sharedSnapshotSchema } from "@/lib/domain/schemas";
 import {
   buildSharedSnapshot,
-  decodeSharedSnapshot,
   encodeSharedSnapshot,
   getResultSignature,
   getSignalSignature,
@@ -11,7 +10,10 @@ import {
   severityWords,
 } from "@/lib/domain/signal-signature";
 import { severities } from "@/lib/domain/signal-severity";
-import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
+import {
+  decodeSharedSnapshot,
+  sanitizeHistoryEntry,
+} from "@/lib/domain/runtime-safety";
 import {
   createPendingSignalResults,
   signalNames,

@@ -544,7 +544,7 @@ The eight rows on the same rail and hairlines: the row marker (a 24 × 14 cell),
 
 ### History and batch
 
-At the form's measure, under a serif Title on an ink rule. One row grammar (`result-row.tsx`): the glyph, the verdict word in its `-fg` colour at body 600 (a look-alike Safe reads "Look-alike" in Unknown slate; a Safe row holds "—" until the link parser loads, and reads "Unconfirmed" in Unknown slate if it failed), the compact anatomy, and a timestamp (history) or Open (batch). Rows are 48px minimum; history rows are whole-row buttons with a Plate on hover. A filter appears past three entries; clearing confirms in UI Danger and offers Undo. Batch shows a mono "3/10" count and an index column from 40rem.
+At the form's measure, under a serif Title on an ink rule. One row grammar (`result-row.tsx`): the glyph, the verdict word in its `-fg` colour at body 600 (a look-alike Safe reads "Look-alike" in Unknown slate; a Safe row holds "—" until the link parser loads, and reads "Unconfirmed" in Unknown slate if it failed), the compact anatomy, and a timestamp (history) or Open (batch). Rows are 48px minimum; history rows are whole-row buttons with a Plate on hover. History shows ten rows at a time. A filter appears after three saved links. When matches span pages, the range sits below the filter with Newer and Older aligned right. The buttons keep focus at either end and announce the new range. The export line names the number of scans or matches across all pages. Clear all confirms in UI Danger and offers Undo. Batch shows a mono "3/10" count and an index column from 40rem.
 
 ### Share images
 
