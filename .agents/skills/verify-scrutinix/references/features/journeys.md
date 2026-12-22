@@ -8,7 +8,7 @@ Cross-page paths. Use this after the single-feature files when a change touches 
 - arrive-then-scan: a link that arrives through `/?url=` or the share target waits, filled in, for that tap
 - scan-then-history: a finished scan is still in IndexedDB after reload, and opening it moves focus to its verdict
 - scan-then-share: Share copies a signed link that opens recipient-first and verified; the same payload unsigned opens the neutral band
-- public-pages: About, Privacy, and the wordmark back to the scanner leave history in place, and the band's `How scoring works` opens `/about#scoring`
+- public-pages: About, Privacy, and the wordmark back to the scanner leave history in place, and `Scoring` under `How we reached this verdict` opens `/about#scoring`
 - budget: each drive test uses its own rate-limit client address
 
 ## How to get to it (user POV)
@@ -26,7 +26,7 @@ Paste a link: it is taken apart under the field. Analyze it. Reload: the row is 
 5. `single scan share and rescan` proves scan, the five questions, Full, export, a re-scan that reaches the server and is cached, one history row per link, the signed link opening recipient-first, and the unsigned link opening neutral.
 6. `verdicts and history` proves Malicious, Unknown, and a feed listing, the strip leading to questions and rows, four saved URLs surviving reload, filter, export, reopening with focus and announcement, clear and undo, and the four rows surviving About, Privacy, and the wordmark.
 7. `link taken apart on paste, then a look-alike` proves the breakdown and `Expecting a particular site?` before any request, then `Look-alike`.
-8. `error and critical verdicts` proves Error with its reference, Critical, and the band's link to `/about#scoring`.
+8. `error and critical verdicts` proves Error with its reference, Critical, and the verdict details link to `/about#scoring`.
 9. `an address check that fails to load reads Unconfirmed` proves a Safe result is never shown as Safe without its address check.
 10. `sharing to Scrutinix fills in the link and waits for Analyze` proves `/?url=` and `POST /share` scan nothing until the tap.
 11. `batch scan` proves two more URLs land in IndexedDB and Open returns to Single.

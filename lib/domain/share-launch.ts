@@ -93,6 +93,33 @@ function linkInField(
 }
 
 /**
+ * A paste may be an entire message. Only replace prose if there is
+ * exactly one explicit link. Lists, ambiguous messages and literal URLs
+ * stay with the editor. Keep fragments for the local preview.
+ */
+export function linkFromMessage(text: string): string | null {
+  if (text.length > 16_384 || STANDALONE_LINK.test(text.trim())) return null;
+  // A list of addresses, including bare hosts, still belongs in Batch.
+  // Only treat multiple lines as prose when a line contains a sentence.
+  if (
+    /[\r\n]/.test(text) &&
+    !text.split(/[\r\n]/).some((line) => /\S[ \t]+\S/.test(line))
+  )
+    return null;
+  const link = linkInField(text, false);
+  if (
+    !link ||
+    link === text.trim() ||
+    text.match(/https?:\/\//gi)?.length !== 1
+  )
+    return null;
+  const rest = text.replace(link, "");
+  if (/(?:^|[\s<(])(?:[\w-]+\.)+[a-z]{2,}(?=[\s/:),.!?]|$)/i.test(rest))
+    return null;
+  return normalizeUrlInput(link).ok ? link : null;
+}
+
+/**
  * The first http(s) link in what another app shared, normalized centrally
  * (`normalizeUrlInput`), or null. Android usually leaves `url` empty and
  * puts the link inside `text` ("Look at this https://…"), occasionally in

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%">
+  <title>Sky above the harbor</title>
+  <style>
+    .stars { display: none }
+    @media (prefers-color-scheme: dark) {
+      .clouds { display: none }
+      .stars { display: inline }
+    }
+  </style>
+  <defs>
+    <path id="star" d="M0-5Q.7-.65 3.7 0 .7.6 0 5-.6.6-3.7 0-1-.65 0-5Z"/>
+    <path id="cloud" d="M0 3C22 4 29-8 52-6 72-15 98-12 112-9 136-8 136-4 156-5 189-3 190 2 239 5L175 7 119 5 77 9 23 6Z"/>
+  </defs>
+  <!-- The two headlands anchor separate banks of high cloud. Keep the open
+       sky between them free even on a narrow screen. -->
+  <svg width="100%" height="100%" viewBox="0 0 1440 420" preserveAspectRatio="xMinYMid meet">
+    <g class="clouds" fill="#fff">
+      <path opacity=".65" d="M0 221Q26 199 66 206C87 196 115 202 129 211Q148 205 178 224L281 232 205 235 149 232 63 239 0 236Z"/>
+      <path opacity=".53" d="M0 234 162 239 116 243 55 241 0 246Z"/>
+      <path opacity=".7" d="M130 259 250 255 361 258 276 262Z"/>
+      <use xlink:href="#cloud" transform="translate(188 163) scale(.63 .36)" opacity=".46"/>
+      <path opacity=".52" d="M257 173 368 171 319 174Z"/>
+    </g>
+    <g class="stars" fill="#d8edff">
+      <g opacity=".75">
+        <circle cx="49" cy="198" r="1.2"/><circle cx="296" cy="122" r="1.8"/>
+        <circle cx="372" cy="268" r="1.1"/><circle cx="234" cy="313" r="1.3"/>
+        <circle cx="465" cy="128" r=".9"/><circle cx="155" cy="358" r="1.4"/>
+        <circle cx="252" cy="182" r=".8"/><circle cx="103" cy="316" r=".8"/>
+        <circle cx="587" cy="79" r="1.4"/><circle cx="337" cy="61" r="1"/>
+        <circle cx="76" cy="265" r=".7"/><circle cx="262" cy="285" r=".8"/>
+        <circle cx="27" cy="346" r=".9"/><circle cx="471" cy="320" r="1.35"/>
+      </g>
+      <!-- The seven stars of the Plough. -->
+      <g opacity=".92">
+        <use xlink:href="#star" transform="translate(101 245) scale(.85)"/>
+        <circle cx="133" cy="212" r="1.8"/><circle cx="161" cy="207" r="1.55"/>
+        <circle cx="191" cy="201" r="1.45"/><circle cx="220" cy="218" r="1.35"/>
+        <circle cx="254" cy="185" r="1.7"/><use xlink:href="#star" transform="translate(226 159)"/>
+      </g>
+    </g>
+  </svg>
+  <svg width="100%" height="100%" viewBox="0 0 1440 420" preserveAspectRatio="xMaxYMid meet">
+    <g class="clouds" fill="#fff">
+      <path opacity=".68" d="M1440 144C1406 145 1408 146 1381 138 1351 131 1347 108 1300 125Q1270 119 1246 140 1224 136 1203 147L1126 154 1232 156 1325 152 1440 159Z"/>
+      <path opacity=".46" d="M1181 167 1377 163 1438 168 1338 166 1243 170Z"/>
+      <use xlink:href="#cloud" transform="translate(1220 277) scale(.87 .52)" opacity=".58"/>
+      <path opacity=".58" d="M1146 291 1266 288 1293 290 1212 293Z"/>
+    </g>
+    <g class="stars" fill="#d8edff">
+      <g opacity=".67">
+        <circle cx="841" cy="108" r="1.2"/><circle cx="899" cy="64" r=".8"/>
+        <circle cx="1081" cy="121" r="1.2"/><circle cx="974" cy="296" r="1.35"/>
+        <circle cx="1136" cy="156" r=".9"/><circle cx="1108" cy="322" r=".75"/>
+        <circle cx="1246" cy="131" r="1.5"/><circle cx="1151" cy="267" r="1.55"/>
+        <circle cx="1208" cy="224" r=".85"/><circle cx="1286" cy="204" r="1.4"/>
+        <circle cx="1291" cy="313" r="1.2"/><circle cx="1336" cy="226" r="1"/>
+        <circle cx="1409" cy="260" r="1.7"/><circle cx="1383" cy="117" r="1.15"/>
+        <circle cx="1191" cy="371" r="1.3"/><circle cx="1393" cy="345" r=".8"/>
+      </g>
+      <use xlink:href="#star" transform="translate(1225 284) scale(.7)"/>
+      <use xlink:href="#star" transform="translate(1316 168) scale(1.15)" fill="#ffe6a8"/>
+    </g>
+  </svg>
+</svg>

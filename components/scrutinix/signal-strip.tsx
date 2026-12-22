@@ -2,7 +2,11 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 
-import { SignalCell, cellNames } from "@/components/scrutinix/signal-cell";
+import {
+  SignalCell,
+  cellNames,
+  checkReadings,
+} from "@/components/scrutinix/signal-cell";
 import { getSignalFinding } from "@/components/shared/signal-utils";
 import {
   signalLabels,
@@ -12,38 +16,10 @@ import {
 } from "@/lib/domain/types";
 import type { Severity } from "@/lib/domain/signal-severity";
 import type { SignalSignature } from "@/lib/domain/schemas";
-import {
-  getResultSignature,
-  getSignalSignature,
-  severityWords,
-} from "@/lib/domain/signal-signature";
-import type { AnalysisResult } from "@/lib/domain/types";
-import { cn } from "@/lib/utils";
-
-/**
- * The eight-cell strip: one cell per signal, fixed order, fixed ramp. The
- * same grammar appears at every scale — the live strip (streaming progress
- * and evidence index), the row marker, the history and batch glyph, the
- * brand mark, the icons, and the share images.
- */
-
-/** Severities that name a finding worth reading: their labels go to ink. */
-const NOTABLE: ReadonlySet<Severity> = new Set([
-  "malicious",
-  "suspicious",
-  "error",
-]);
-
-/*
- * Layout lives in app/scrutinix.css (`.sx-strip` and its parts) so the
- * first-load script doesn't carry it: on phones two columns of four rows,
- * numbered down each column, every cell a 44px row with its full name
- * beside it; from 40rem a 4 x 2 grid; a single row of eight from 64rem.
- */
+import { severityWords } from "@/lib/domain/signal-signature";
 
 /** How many cells sit side by side at this width (matches `.sx-strip`). */
-function stripColumns(): 2 | 4 | 8 {
-  if (window.matchMedia?.("(min-width: 64rem)").matches) return 8;
+function stripColumns(): 2 | 4 {
   if (window.matchMedia?.("(min-width: 40rem)").matches) return 4;
   return 2;
 }
@@ -57,32 +33,39 @@ export function cellNumber(name: SignalName): number {
   return signalNames.indexOf(name) + 1;
 }
 
-/**
- * The visible number and short name. The name wraps (hyphenating a long
- * word) rather than truncating, so a zoomed or narrow strip stays
- * identifiable; the text is static, so wrapping never moves a cell while
- * checks stream.
- */
-function CellLabel({
+/** The cell has one accessible name. Its two printed lines are visual. */
+function CheckLabel({
   name,
   severity,
+  streaming,
 }: {
   name: SignalName;
   severity: Severity;
+  streaming?: boolean;
 }) {
   return (
-    <span aria-hidden="true" className="sx-cell-label">
-      <span aria-hidden="true" className="sx-tag" data-n={cellNumber(name)} />
-      <span className="sx-cell-name" data-notable={NOTABLE.has(severity)}>
-        {cellNames[name]}
-      </span>
+    <span
+      aria-hidden="true"
+      data-reserve={checkReadings.suspicious}
+      title={`${signalLabels[name]}: ${severityWords[severity]}`}
+      className="sx-check-label"
+    >
+      <span className="sx-tag" aria-hidden="true" data-n={cellNumber(name)} />
+      <span className="sx-cell-name">{cellNames[name]}</span>{" "}
+      <SignalCell
+        severity={severity}
+        live={streaming}
+        settled={streaming === undefined}
+        className="sx-cell-bar"
+      />
+      <span className="sx-check-state">{checkReadings[severity]}</span>
     </span>
   );
 }
 
 interface SignalStripProps {
   signals: SignalResults;
-  scored: ReadonlySet<SignalName>;
+  signature: SignalSignature;
   streaming: boolean;
   /**
    * What a cell leads to: the Summary question that cites the check, or
@@ -104,12 +87,11 @@ interface SignalStripProps {
  */
 export function SignalStrip({
   signals,
-  scored,
+  signature,
   streaming,
   leadsTo = "row",
   onActivate,
 }: SignalStripProps) {
-  const signature = getSignalSignature(signals, scored);
   const [focusIndex, setFocusIndex] = useState(0);
   const cellRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -135,15 +117,13 @@ export function SignalStrip({
     else if (event.key === "End") target = signalNames.length - 1;
     else if (event.key === "ArrowRight" || event.key === "ArrowLeft")
       target = index + step;
-    else if (event.key === "ArrowDown" || event.key === "ArrowUp")
-      target =
-        columns === 2
-          ? index + step
-          : Math.min(
-              Math.max(index + step * columns, 0),
-              signalNames.length - 1,
-            );
-    else return;
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      target = index + step * (columns === 2 ? 1 : columns);
+      if (columns !== 2 && (target < 0 || target >= signalNames.length)) {
+        event.preventDefault();
+        return;
+      }
+    } else return;
     event.preventDefault();
     moveFocus(target);
   };
@@ -166,6 +146,7 @@ export function SignalStrip({
         {signalNames.map((name, index) => {
           const severity = signature[index] ?? "pending";
           const finding = getSignalFinding(name, signals[name]);
+          const detailId = `sx-check-${name}-${severity}`;
           return (
             <button
               key={name}
@@ -175,9 +156,10 @@ export function SignalStrip({
               type="button"
               data-signal={name}
               tabIndex={index === focusIndex ? 0 : -1}
-              // The name starts with the visible label (WCAG 2.5.3), so
-              // "click Redirects" works.
-              aria-label={`${cellNames[name]}: ${finding}`}
+              // Voice control needs both visible lines in the name.
+              // Keep the full finding available as the description.
+              aria-label={`${cellNames[name]}: ${checkReadings[severity]}`}
+              aria-describedby={detailId}
               onClick={() => {
                 setFocusIndex(index);
                 onActivate(name);
@@ -186,20 +168,13 @@ export function SignalStrip({
               onKeyDown={(event) => onKeyDown(event, index)}
               className="sx-strip-cell"
             >
-              {/* The full name and state on hover, hidden from assistive
-                  technology: a title on the cell was read as a second
-                  name. */}
-              <span
-                aria-hidden="true"
-                title={`${signalLabels[name]} — ${severityWords[severity]}`}
-                className="contents"
-              >
-                <SignalCell
-                  severity={severity}
-                  live={streaming}
-                  className="sx-cell-bar"
-                />
-                <CellLabel name={name} severity={severity} />
+              <CheckLabel
+                name={name}
+                severity={severity}
+                streaming={streaming}
+              />
+              <span id={detailId} hidden>
+                {finding}
               </span>
             </button>
           );
@@ -225,8 +200,7 @@ export function SignatureStrip({ signature }: { signature: SignalSignature }) {
         return (
           // Real text, not aria-label on the item: browse modes read it.
           <li key={name} className="sx-strip-item">
-            <SignalCell severity={severity} settled className="sx-cell-bar" />
-            <CellLabel name={name} severity={severity} />
+            <CheckLabel name={name} severity={severity} />
             <span className="sr-only">
               {`${signalLabels[name]}: ${severityWords[severity]}`}
             </span>
@@ -234,34 +208,5 @@ export function SignatureStrip({ signature }: { signature: SignalSignature }) {
         );
       })}
     </ul>
-  );
-}
-
-/**
- * The mini glyph for history and batch rows, drawn from the stored
- * signals. Entries saved before signals were kept draw empty slots.
- */
-export function SignalGlyph({
-  result,
-  className,
-}: {
-  result: Pick<AnalysisResult, "signals" | "threatInfo"> | null;
-  className?: string;
-}) {
-  const signature = result ? getResultSignature(result) : null;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("inline-flex shrink-0 gap-[2px]", className)}
-    >
-      {signalNames.map((name, index) => (
-        <SignalCell
-          key={name}
-          severity={signature?.[index] ?? "pending"}
-          settled
-          className="size-[7px] rounded-[1.5px]"
-        />
-      ))}
-    </span>
   );
 }

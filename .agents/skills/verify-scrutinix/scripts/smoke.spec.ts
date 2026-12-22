@@ -1,3 +1,4 @@
+import { openChecks, openHistory } from "../../../../tests/e2e/helpers";
 import { expect, test } from "@playwright/test";
 
 import { capture } from "./evidence";
@@ -29,9 +30,9 @@ test("smoke home and safe scan", async ({ page }) => {
     verdict.getByRole("heading", { level: 2, name: "Safe" }),
   ).toBeVisible();
   await expect(verdict.getByText("Looks safe to open.")).toBeVisible();
-  await expect(
-    verdict.getByRole("meter", { name: "Threat score" }),
-  ).toBeVisible();
+  await expect(page.getByRole("meter")).toBeHidden();
+  await openChecks(page);
+  await expect(page.getByRole("meter", { name: "Threat score" })).toBeVisible();
   // Summary answers five questions; the numbered strip indexes all eight.
   const questions = page.getByRole("list", { name: "Questions" });
   await expect(questions.getByRole("heading", { level: 4 })).toHaveCount(5);
@@ -42,6 +43,7 @@ test("smoke home and safe scan", async ({ page }) => {
     page.getByRole("toolbar", { name: "Checks" }).getByRole("button"),
   ).toHaveCount(8);
 
+  await openHistory(page);
   const history = page.getByRole("region", { name: "Scan history" });
   await expect(history.getByText(/example\.com/i).first()).toBeVisible();
   await expect

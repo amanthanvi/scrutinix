@@ -310,7 +310,7 @@ export function getSignalDetailEntries(
       const d = data as GoogleSafeBrowsingData;
       return (d.matches ?? []).map((m) => ({
         label: capitalize(describeSafeBrowsingThreat(m.threatType)),
-        value: `${humanizeToken(m.platformType)} / ${humanizeToken(m.threatEntryType)}`,
+        value: `${m.threatEntryType === "URL" ? "Link" : capitalize(humanizeToken(m.threatEntryType))} on ${m.platformType === "ANY_PLATFORM" ? "any platform" : humanizeToken(m.platformType)}`,
       }));
     }
     case "threatFeeds": {

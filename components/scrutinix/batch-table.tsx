@@ -2,31 +2,27 @@
 
 import {
   ROW_LAYOUT,
-  ROW_TRAILING,
   RowLink,
   RowVerdict,
   useRowAnatomy,
 } from "@/components/scrutinix/result-row";
 import { spokenLink } from "@/components/scrutinix/link-anatomy";
-import { SignalGlyph } from "@/components/scrutinix/signal-strip";
-import { Button } from "@/components/ui/button";
+import { Chevron } from "@/components/ui/icons";
+import type { BatchItem } from "@/hooks/use-batch-stream";
+import { ResultExports } from "@/components/scrutinix/result-exports";
+import { countOf } from "@/lib/domain/copy";
 import { formatDisplayUrl } from "@/lib/domain/url";
 import type { AnalysisResult } from "@/lib/domain/types";
 import { isLookAlikeSafe } from "@/lib/domain/verdict-guidance";
 import { cn } from "@/lib/utils";
 
-interface BatchItem {
-  index: number;
-  url: string;
-  status: "pending" | "complete";
-  result: AnalysisResult | null;
-}
-
 interface BatchTableProps {
   items: BatchItem[];
   isStreaming: boolean;
   results: AnalysisResult[];
-  onSelectResult: (result: AnalysisResult) => void;
+  draftEdited: boolean;
+  onSelectResult: (result: AnalysisResult, index: number) => void;
+  onReturn?: (node: HTMLButtonElement | null, index: number) => void;
 }
 
 /**
@@ -39,7 +35,9 @@ export function BatchTable({
   items,
   isStreaming,
   results,
+  draftEdited,
   onSelectResult,
+  onReturn,
 }: BatchTableProps) {
   if (items.length === 0) {
     return null;
@@ -50,9 +48,9 @@ export function BatchTable({
   return (
     <section
       aria-label="Batch scan results"
-      className="sx-enter max-w-[47.5rem]"
+      className="sx-enter sx-measure sx-batch-results"
     >
-      <div className="flex items-baseline justify-between gap-3 border-b border-[var(--sx-text)] pb-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-3">
         <h2 className="sx-section-title">
           {isStreaming
             ? "Checking links"
@@ -60,14 +58,20 @@ export function BatchTable({
               ? "Batch stopped"
               : "Batch results"}
         </h2>
-        <p className="text-meta font-mono text-[var(--sx-text-muted)]">
+        <p className="text-meta font-medium text-[var(--sx-text-muted)] tabular-nums">
           {results.length}/{items.length}
         </p>
       </div>
+      {draftEdited ? (
+        <p className="text-meta mb-3 font-medium text-[var(--sx-text-muted)]">
+          These results are for the submitted list. Your edits haven’t been
+          checked.
+        </p>
+      ) : null}
 
       <ul
         role="list"
-        className="divide-y divide-[var(--sx-border)] border-b border-[var(--sx-border)]"
+        className="divide-y divide-[var(--sx-border)] border-y border-[var(--sx-border)]"
       >
         {items.map((item) => (
           <BatchRow
@@ -75,9 +79,17 @@ export function BatchTable({
             item={item}
             isStreaming={isStreaming}
             onSelectResult={onSelectResult}
+            onReturn={onReturn}
           />
         ))}
       </ul>
+      {results.length > 0 ? (
+        <ResultExports
+          results={results}
+          source="batch"
+          label={`Export ${countOf(results.length, "result")}`}
+        />
+      ) : null}
     </section>
   );
 }
@@ -86,27 +98,29 @@ function BatchRow({
   item,
   isStreaming,
   onSelectResult,
+  onReturn,
 }: {
   item: BatchItem;
   isStreaming: boolean;
-  onSelectResult: (result: AnalysisResult) => void;
+  onSelectResult: BatchTableProps["onSelectResult"];
+  onReturn: BatchTableProps["onReturn"];
 }) {
   const { anatomy, status: anatomyStatus } = useRowAnatomy(item.url);
   const impersonates = anatomy?.impersonates ?? null;
-  const live = !item.result && isStreaming;
   const lookAlike = item.result
     ? isLookAlikeSafe({ verdict: item.result.verdict, impersonates })
     : false;
 
   return (
-    <li className={cn(ROW_LAYOUT, "py-1.5")}>
+    <li
+      className={cn(
+        ROW_LAYOUT,
+        "relative py-3.5 pr-9 has-[button:hover]:bg-[var(--sx-subtle)]",
+      )}
+    >
       <span className="text-caption hidden w-6 shrink-0 font-mono text-[var(--sx-text-soft)] sm:inline">
         {item.index + 1}
       </span>
-      <SignalGlyph
-        result={item.result}
-        className={live ? "sx-live" : undefined}
-      />
       <RowVerdict
         verdict={item.result?.verdict ?? null}
         impersonates={impersonates}
@@ -114,22 +128,20 @@ function BatchRow({
         label={isStreaming ? "Checking" : "Not checked"}
       />
       <RowLink url={item.url} anatomy={anatomy} />
+
       {item.result ? (
-        <Button
+        <button
+          ref={(button) => onReturn?.(button, item.index)}
           type="button"
           onClick={() => {
-            if (item.result) onSelectResult(item.result);
+            if (item.result) onSelectResult(item.result, item.index);
           }}
-          variant="ghost"
-          size="sm"
-          className={cn(ROW_TRAILING, "-mr-[10px]")}
-          aria-label={`Open result for ${spokenLink(formatDisplayUrl(item.url))}${lookAlike ? " (look-alike link)" : ""}`}
+          className="absolute inset-0 flex items-center justify-end rounded-md text-[var(--sx-accent)]"
+          aria-label={`View report for ${spokenLink(formatDisplayUrl(item.url))}${lookAlike ? " (look-alike link)" : ""}`}
         >
-          Open
-        </Button>
-      ) : (
-        <span aria-hidden="true" className={cn(ROW_TRAILING, "w-12")} />
-      )}
+          <Chevron className="size-5 -rotate-90" />
+        </button>
+      ) : null}
     </li>
   );
 }

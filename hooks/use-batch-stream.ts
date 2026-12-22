@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
 import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 
-interface BatchItem {
+export interface BatchItem {
   index: number;
   url: string;
   status: "pending" | "complete";
@@ -28,9 +28,10 @@ function completedResults(items: BatchItem[]): AnalysisResult[] {
 
 export function useBatchStream(
   onUrlComplete?: (result: AnalysisResult) => void,
+  initialItems: BatchItem[] = [],
 ) {
   const [state, setState] = useState<BatchState>({
-    items: [],
+    items: initialItems,
     isStreaming: false,
     error: null,
     total: null,

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 
 import { CARD_SIZE, ResultCard } from "@/lib/og/cards";
@@ -39,8 +41,14 @@ export async function GET(request: Request) {
     Math.floor(sharedSnapshotRemainingMs(card.snapshot.capturedAt, now) / 1000),
   );
 
+  const [fonts, waterline] = await Promise.all([
+    loadOgFonts(),
+    readFile(path.join(process.cwd(), "public/waterline.svg"), "utf8"),
+  ]);
+
   return new ImageResponse(
     <ResultCard
+      waterline={waterline}
       verdict={card.snapshot.verdict}
       tone={card.guidance.tone}
       imperative={card.imperative}
@@ -51,7 +59,7 @@ export async function GET(request: Request) {
     />,
     {
       ...CARD_SIZE,
-      fonts: await loadOgFonts(),
+      fonts,
       headers: {
         // Short and revalidating, never immutable: after a leaked key is
         // revoked, images already drawn for forged links must age out

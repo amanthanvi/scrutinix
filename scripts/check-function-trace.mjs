@@ -23,6 +23,19 @@ const MAX_BYTES = 220 * 1024 * 1024;
 
 const problems = [];
 
+// The two share images use different local drawings. A development
+// server can see public/ even if a deployed image function can't.
+for (const [route, artwork] of [
+  ["opengraph-image", "harbor.svg"],
+  ["og/result", "waterline.svg"],
+]) {
+  const manifest = path.join(".next/server/app", route, "route.js.nft.json");
+  const { files } = JSON.parse(readFileSync(manifest, "utf8"));
+  if (!files.some((file) => file.endsWith(`/public/${artwork}`))) {
+    problems.push(`${route}: missing public/${artwork}`);
+  }
+}
+
 for (const route of ROUTES) {
   const manifest = path.join(".next/server/app", `${route}/route.js.nft.json`);
   const base = path.dirname(manifest);

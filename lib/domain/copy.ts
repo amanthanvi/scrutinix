@@ -3,6 +3,17 @@
  * UI goes through `countOf` so "1 sources" can never ship again.
  */
 
+/** Description for the scanner’s default link preview. */
+export const SCANNER_LEAD =
+  "See where a link leads and check for threats before you open it.";
+
+/** A shared result can be someone's first visit to the scanner. */
+export const SCAN_NOTICE =
+  "Scans visit links and may send them to outside services.";
+
+/** The generic per-check failure adds no detail to an all-failed report. */
+export const CHECK_FAILURE = "This check could not be completed.";
+
 /** "1 engine", "7 engines", "2 matches" (pass the irregular plural). */
 export function countOf(count: number, singular: string, plural?: string) {
   return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;

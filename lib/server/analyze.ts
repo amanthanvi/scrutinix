@@ -1,4 +1,5 @@
 import { getEnv } from "@/lib/config/env";
+import { CHECK_FAILURE } from "@/lib/domain/copy";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { createCacheKey, type NormalizedUrl } from "@/lib/domain/url";
@@ -289,7 +290,7 @@ function createSignalTask<Name extends SignalName>(
         ? ABORTED_SIGNAL_MESSAGE
         : checkFailureMessage(error, {
             correlationId: context.scanId,
-            summary: "This check could not be completed.",
+            summary: CHECK_FAILURE,
             logEvent: "signal.failed",
             redact: [context.normalizedUrl, context.hostname],
             logFields: { signal: name },

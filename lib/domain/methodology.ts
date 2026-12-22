@@ -4,7 +4,7 @@ import {
   VT_CONVICTION_ENGINES,
   VT_STALE_ANALYSIS_DAYS,
 } from "@/lib/domain/reputation";
-import type { Verdict } from "@/lib/domain/types";
+import type { SignalName, Verdict } from "@/lib/domain/types";
 import { CONFIDENCE_POLICY } from "@/lib/domain/verdict";
 import { LOOK_ALIKE_WORD } from "@/lib/domain/verdict-guidance";
 
@@ -24,6 +24,8 @@ import { LOOK_ALIKE_WORD } from "@/lib/domain/verdict-guidance";
 export interface ScoringRow {
   /** Stable key; the test keys its engine scenarios by it. */
   id: string;
+  /** The report check this finding contributes to. Discounts have none. */
+  check?: SignalName;
   finding: string;
   /** Points as shown. Negative points start with a real minus sign. */
   points: string;
@@ -98,78 +100,92 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
     rows: [
       {
         id: "gsb",
+        check: "googleSafeBrowsing",
         finding: "Google Safe Browsing lists the link",
         points: "62, plus 6 for each further kind of threat, up to 74",
         convicts: true,
       },
       {
         id: "feed-url",
+        check: "threatFeeds",
         finding: "URLhaus or OpenPhish lists this exact link",
         points: "55",
         convicts: true,
       },
       {
         id: "feed-host",
+        check: "threatFeeds",
         finding: "URLhaus or OpenPhish lists the site, not this exact link",
         points: "25",
       },
       {
         id: "threatfox-high",
+        check: "threatFeeds",
         finding: `ThreatFox lists the link or its site, at ${THREATFOX_HIGH_CONFIDENCE}% confidence or more`,
         points: "55",
         convicts: true,
       },
       {
         id: "threatfox-medium",
+        check: "threatFeeds",
         finding: "ThreatFox lists the link or its site, at lower confidence",
         points: "40",
       },
       {
         id: "threatfox-elsewhere",
+        check: "threatFeeds",
         finding: "ThreatFox lists a different link on the same site",
         points: "25",
       },
       {
         id: "dbl-high",
+        check: "threatFeeds",
         finding:
           "Spamhaus DBL lists the domain for phishing, malware, or botnet control",
         points: "45",
       },
       {
         id: "dbl-spam",
+        check: "threatFeeds",
         finding: "Spamhaus DBL lists the domain only as low-reputation",
         points: "25",
       },
       {
         id: "dbl-abused",
+        check: "threatFeeds",
         finding:
           "Spamhaus DBL lists the domain as a legitimate site that has been abused",
         points: "15",
       },
       {
         id: "surbl-high",
+        check: "threatFeeds",
         finding:
           "SURBL lists the domain for phishing, malware, or cracked software",
         points: "35",
       },
       {
         id: "surbl-abused",
+        check: "threatFeeds",
         finding: "SURBL lists the domain as abused",
         points: "20",
       },
       {
         id: "vt-malicious-few",
+        check: "virusTotal",
         finding: `1 to ${VT_CONVICTION_ENGINES - 1} VirusTotal engines call it malicious`,
         points: "12, 22, 32, or 42",
       },
       {
         id: "vt-malicious-many",
+        check: "virusTotal",
         finding: `${VT_CONVICTION_ENGINES} or more VirusTotal engines call it malicious`,
         points: "55, plus 5 for each further engine, up to 85",
         convicts: true,
       },
       {
         id: "vt-suspicious",
+        check: "virusTotal",
         finding: "VirusTotal engines call it suspicious",
         points: "4 for each engine, up to 16",
       },
@@ -186,53 +202,62 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
     rows: [
       {
         id: "ml-malicious",
+        check: "mlEnsemble",
         finding: "The link pattern model calls it malicious",
         points:
           "45 × the score the model and the structure checks give together (0 to 1), rounded, but at least 25",
       },
       {
         id: "ml-risky",
+        check: "mlEnsemble",
         finding: "The link pattern model calls it risky",
         points:
           "16 × the score the model and the structure checks give together, rounded",
       },
       {
         id: "cert-invalid",
+        check: "ssl",
         finding: "The site's certificate is invalid",
         points: "28",
         weak: "an invalid certificate",
       },
       {
         id: "cert-untrusted",
+        check: "ssl",
         finding: "The site's certificate is untrusted or self-signed",
         points: "26",
         weak: "an untrusted certificate",
       },
       {
         id: "cert-fresh",
+        check: "ssl",
         finding:
           "The link's own certificate is under 7 days old and its domain under 30 days old",
         points: "12",
       },
       {
         id: "age-month",
+        check: "whois",
         finding: "The domain was registered less than 30 days ago",
         points: "15",
       },
       {
         id: "age-young",
+        check: "whois",
         finding: "The domain was registered 30 to 179 days ago",
         points: "8",
         weak: "a domain 30 to 179 days old",
       },
       {
         id: "dns-punycode",
+        check: "dns",
         finding: "The name is punycode, which can hide look-alike letters",
         points: "8",
         weak: "unusual DNS records",
       },
       {
         id: "dns-addresses",
+        check: "dns",
         finding:
           "The name points to 6 or more addresses of one kind (IPv4 or IPv6)",
         points: "4",
@@ -240,40 +265,47 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
       },
       {
         id: "redirect-hops",
+        check: "redirectChain",
         finding: "The link redirects 3 or more times",
         points: "8",
         weak: "a long redirect chain",
       },
       {
         id: "redirect-http",
+        check: "redirectChain",
         finding: "A redirect goes over plain, unencrypted HTTP",
         points: "10",
       },
       {
         id: "redirect-cross",
+        check: "redirectChain",
         finding: "The redirects end on a different site",
         points: "14",
       },
       {
         id: "page-password",
+        check: "redirectChain",
         finding:
           "The final page asks for a password and sends it to another site",
         points: "20",
       },
       {
         id: "page-obfuscation",
+        check: "redirectChain",
         finding: "The final page hides its code (2 or more signs)",
         points: "10",
         weak: "hidden page code",
       },
       {
         id: "page-iframes",
+        check: "redirectChain",
         finding: "The final page embeds a hidden frame, or 3 or more frames",
         points: "8",
         weak: "embedded frames",
       },
       {
         id: "page-refresh",
+        check: "redirectChain",
         finding:
           "The final page's HTML sends you to another site automatically (a meta refresh)",
         points: "8",

@@ -7,6 +7,8 @@ import {
   statusRegion,
   submitSingleScan,
   test,
+  openHistory,
+  openChecks,
 } from "./helpers";
 
 /**
@@ -24,7 +26,12 @@ test("a VirusTotal conviction renders a malicious verdict", async ({
   const verdict = page.getByLabel(/^scan result: malicious$/i);
   await expect(verdict).toBeVisible();
   await expect(verdict.getByText("Don't open this link.")).toBeVisible();
-  // The reported question states the conviction; the band does not.
+  await expect(
+    verdict.getByText("7 VirusTotal engines flagged this link."),
+  ).toBeVisible();
+  await expect(verdict).not.toContainText("scrutinix.test");
+  await openChecks(page);
+  // Once the reported question states the conviction, the band yields to it.
   await expect(
     page.getByText("7 VirusTotal engines flagged this link."),
   ).toHaveCount(0);
@@ -104,6 +111,8 @@ test("a threat-feed listing renders a malicious verdict", async ({ page }) => {
   await submitSingleScan(page, "https://feed-hit.scrutinix.test/payload.exe");
 
   await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
+  await expect(page.getByText("URLhaus flagged this link.")).toBeVisible();
+  await openChecks(page);
   // The reported question carries the listing and its age, and says why
   // VirusTotal hasn't caught up; the reason itself sits in Details.
   const reported = page.locator('[data-question="reported"]');
@@ -142,6 +151,7 @@ test("a look-alike subdomain is named plainly and shown as Look-alike", async ({
   // No check flagged it: the band shows no reassuring score, and the
   // details state the checks' own verdict.
   await expect(verdict.getByRole("meter")).toHaveCount(0);
+  await openChecks(page);
   await page.getByText("How we reached this verdict").click();
   await expect(
     page.getByText(
@@ -200,7 +210,7 @@ test("a pasted link is taken apart before any scan, then hands over to the resul
   await expect(line).not.toHaveAttribute("title", /.*/);
   expect(await spokenTextNodes(line)).toEqual([
     "https://",
-    ",\u00a0A label anyone can add: paypal.com.",
+    ",\u00a0Subdomain: paypal.com.",
     ",\u00a0Registered domain: secure-login.xyz",
     ",\u00a0A page on that domain: /verify",
   ]);
@@ -212,10 +222,59 @@ test("a pasted link is taken apart before any scan, then hands over to the resul
   await expect(pasted).toHaveCount(0);
 });
 
+test("a short prefix or registered domain keeps the address continuous and its labels readable", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  const input = page.getByRole("textbox", { name: "URL to analyze" });
+  const line = page.locator("#sx-input-anatomy");
+  for (const address of ["www.example.com", "bbc.com", "www.bbc.co.uk"]) {
+    await input.fill(`https://${address}/news`);
+    await expect(line.locator(".sx-anat-caption")).toHaveCount(
+      address.startsWith("www.") ? 3 : 2,
+    );
+    const toggle = page.getByRole("button", { name: "Link parts" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(line.locator(".sx-anat-caption").first()).toBeHidden();
+    await expect(line.locator(".sx-anat-owner .sx-anat-text")).toBeVisible();
+    await toggle.press("Enter");
+    await expect(line.locator(".sx-anat-caption").first()).toBeVisible();
+    const dimensions = await line.evaluate((node) => {
+      const segments = [...node.querySelectorAll(".sx-anat-text")].map((e) =>
+        e.getBoundingClientRect(),
+      );
+      const labels = [...node.querySelectorAll(".sx-anat-caption")].map(
+        (element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const bounds = range.getBoundingClientRect();
+          return {
+            lines: Math.round(
+              bounds.height / parseFloat(getComputedStyle(element).lineHeight),
+            ),
+            outside: bounds.left < node.getBoundingClientRect().left - 1,
+          };
+        },
+      );
+      return {
+        labels,
+        edges: segments
+          .slice(1)
+          .map((rect, i) => rect.left - segments[i]!.right),
+      };
+    });
+    for (const label of dimensions.labels) {
+      expect(label.outside).toBe(false);
+      expect(label.lines).toBeLessThanOrEqual(2);
+    }
+    for (const gap of dimensions.edges) expect(Math.abs(gap)).toBeLessThan(1);
+  }
+});
+
 test("neighbouring captions keep a gap when a short part's caption wraps", async ({
   page,
 }) => {
-  // "malicious." is narrower than "A label anyone can add", so that caption
+  // "malicious." can leave little room for the next caption, so that caption
   // wraps inside its part; the next caption must not read on from it.
   await page.setViewportSize({ width: 1280, height: 800 });
   await gotoApp(page);
@@ -224,6 +283,7 @@ test("neighbouring captions keep a gap when a short part's caption wraps", async
     .fill("https://malicious.scrutinix.test/login");
   const pasted = page.getByRole("region", { name: "The link, taken apart" });
   await expect(pasted).toContainText("Registered domain");
+  await pasted.getByRole("button", { name: "Link parts" }).click();
   const gaps = await pasted.evaluate((region) => {
     const textRects = [...region.querySelectorAll(".sx-anat-caption")].map(
       (caption) => {
@@ -288,6 +348,7 @@ test("a phone-width history row keeps a look-alike's real owner visible", async 
   await submitSingleScan(page, "https://paypal.com.secure-login.xyz/verify");
   await expect(page.getByLabel(/^scan result: look-alike$/i)).toBeVisible();
 
+  await openHistory(page);
   const history = page.getByRole("region", { name: "Scan history" });
   const row = history.getByRole("listitem").first();
   await expect(row).toContainText("secure-login.xyz");
@@ -315,6 +376,7 @@ test("an unreachable https link says the certificate couldn't be checked", async
   await gotoApp(page);
   await submitSingleScan(page, "https://unreachable.scrutinix.test");
   await expect(page.getByLabel(/^scan result: unknown$/i)).toBeVisible();
+  await openChecks(page);
   // Said once, by the HTTPS question; the anatomy's fact steps aside.
   await expect(page.locator('[data-question="https"]')).toContainText(
     "No. We couldn't check the certificate.",
@@ -335,16 +397,17 @@ test("strip cells open their evidence: the question in Summary, the row in Full"
   await submitSingleScan(page, "https://malicious.scrutinix.test/login");
   await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
 
+  await openChecks(page);
   const strip = page.getByRole("toolbar", { name: "Checks" });
   await expect(strip.getByRole("button")).toHaveCount(8);
   // Names start with the visible cell label (WCAG 2.5.3 label in name).
   await strip.getByRole("button", { name: /^DNS:/ }).click();
   await expect(
-    page.getByRole("heading", { name: "What did the other checks find?" }),
+    page.getByRole("heading", { name: "What does DNS show?" }),
   ).toBeFocused();
   await strip.getByRole("button", { name: /^Registration:/ }).click();
   await expect(
-    page.getByRole("heading", { name: "What else raises concern?" }),
+    page.getByRole("heading", { name: "Any other warnings?" }),
   ).toBeFocused();
 
   await page.getByRole("switch", { name: /^summary full/i }).click();
@@ -356,9 +419,7 @@ test("strip cells open their evidence: the question in Summary, the row in Full"
 function evidenceHeadHeight(page: Page) {
   return page
     .locator("#sx-evidence-heading")
-    .evaluate(
-      (heading) => heading.parentElement!.getBoundingClientRect().height,
-    );
+    .evaluate((heading) => heading.getBoundingClientRect().height);
 }
 
 test("an Error result shows its eight rows with no Summary/Full switch, and keeps the choice", async ({
@@ -368,7 +429,10 @@ test("an Error result shows its eight rows with no Summary/Full switch, and keep
   await submitSingleScan(page, "https://error.scrutinix.test/");
   const band = page.getByRole("region", { name: /^scan result: error$/i });
   await expect(band.getByText("The scan failed — try again.")).toBeVisible();
+  await expect(band.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Re-scan" })).toHaveCount(0);
 
+  await openChecks(page);
   // One view, so no control claiming another: the eight rows, no switch.
   const viewSwitch = page.getByRole("switch", {
     name: "Summary Full signal list",
@@ -378,6 +442,10 @@ test("an Error result shows its eight rows with no Summary/Full switch, and keep
   await expect(page.getByRole("list", { name: "Questions" })).toHaveCount(0);
   const rows = page.getByRole("list", { name: "Signals" });
   await expect(rows.getByRole("listitem")).toHaveCount(8);
+  await expect(page.getByText("All failed", { exact: true })).toBeVisible();
+  await expect(
+    rows.getByText("This check could not be completed.", { exact: true }),
+  ).toHaveCount(0);
   const errorHead = await evidenceHeadHeight(page);
 
   // The strip leads to the rows it shows: a cell focuses its row (which
@@ -409,6 +477,7 @@ test("an Error result shows its eight rows with no Summary/Full switch, and keep
 
   // Reopened from history: still no switch, focus on the verdict, and the
   // announcement says nothing of a view.
+  await openHistory(page);
   const history = page.getByRole("region", { name: /scan history/i });
   await history
     .getByRole("button", { name: /error\.scrutinix\.test/i })
@@ -515,6 +584,7 @@ test("a slow link parser holds a Safe look-alike, never showing Safe", async ({
   );
   await expect(waiting.getByRole("meter")).toHaveCount(0);
   await expect(waiting).not.toContainText(/Safe|confidence/);
+  await openHistory(page);
   const history = page.getByRole("region", { name: "Scan history" });
   const row = history.getByRole("listitem").first();
   await expect(row).toContainText("—");
@@ -563,6 +633,7 @@ test("a link parser that fails to load leaves a Safe result Unconfirmed, never S
     "Result for paypal.com.safe.scrutinix.test: Unconfirmed. Check the link's address before you open it. We couldn't check whether this address imitates another site.",
   );
 
+  await openHistory(page);
   // The row says the same word, and it fits the verdict column.
   const row = page
     .getByRole("region", { name: "Scan history" })
@@ -625,7 +696,9 @@ async function scoredVerdictAtWidths(page: Page, standard: number) {
   await gotoApp(page);
   await submitSingleScan(page, "https://critical.scrutinix.test/login");
   const verdict = page.getByLabel(/^scan result: critical$/i);
-  await expect(verdict.getByRole("meter")).toBeVisible({ timeout: 15_000 });
+  await expect(verdict).toBeVisible({ timeout: 15_000 });
+  await openChecks(page);
+  await expect(page.getByRole("meter")).toBeVisible({ timeout: 15_000 });
 
   const sizes = new Map<number, number>();
   for (const width of [320, 414, 640, 768, 1024, 1280]) {

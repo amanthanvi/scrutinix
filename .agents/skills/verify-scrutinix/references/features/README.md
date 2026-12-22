@@ -2,7 +2,7 @@
 
 Behavior-level inventory of the public Scrutinix scanner. Agents use this map to decide what to drive and what evidence counts. The list below is the regression sweep order.
 
-The home page is one centered column: the headline `Is this link what it says it is?`, the scan form (with the link in the field taken apart below it), then, once a scan runs, the verdict band, the link taken apart, Evidence (the numbered eight-cell strip over Summary's five questions or Full's eight rows), `How we reached this verdict`, the result actions, and history. A shared result link puts the result first and the form under `Check another link`. The method, with every weight and rule, lives on `/about`. Privacy notes live on `/privacy`.
+The opening question and scanner share a centered column. Scanning folds the field. Check another link reopens it. Report actions come above the verdict, highlighted address, 8 checks and History. Open 8 checks for the score when available, the numbered index, five Summary questions or eight Full rows and verdict details. Shared links show the report before a separate editor. The method lives on `/about` and privacy notes on `/privacy`.
 
 ## Baseline preconditions
 
@@ -41,7 +41,7 @@ Walk this map top to bottom. `npm run verify:drive` covers every file. Finish wi
 
 - [input-validation](input-validation.md): Empty, hostile, private, and over-long URLs. Batch cap.
 - [link-anatomy](link-anatomy.md): The link taken apart as you paste it, `Expecting a particular site?`, and the hand-over to the result.
-- [single-scan](single-scan.md): One URL, Analyze, the band, download JSON.
+- [single-scan](single-scan.md): Paste, example, public-link warning, Analyze, report actions and JSON download.
 - [verdict-and-signals](verdict-and-signals.md): Every verdict word (including `Look-alike` and `Unconfirmed`), the five questions, the numbered strip, Full rows, error references.
 - [share-and-rescan](share-and-rescan.md): Signed share link, verified, unverified, and expired views, re-scan cache hit.
 - [sharing-to-scrutinix](sharing-to-scrutinix.md): `/?url=` and the Android share target (`POST /share`) fill in the link and wait for Analyze.

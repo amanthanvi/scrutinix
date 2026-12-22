@@ -47,10 +47,9 @@ describe("while the link parser is still loading", () => {
     fireEvent.click(screen.getByRole("button", { name: /^open / }));
 
     const shown = band();
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(shown.getAttribute("aria-label")).toBe("Scan result: Malicious");
-    expect(within(shown).getByRole("meter").getAttribute("aria-valuenow")).toBe(
-      "73",
-    );
+    expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("73");
     expect(within(shown).getByText("Don't open this link.")).toBeTruthy();
     // Spoken at once too: only a Safe verdict waits for the address check.
     await waitFor(() => {
@@ -71,7 +70,7 @@ describe("while the link parser is still loading", () => {
     // Held: no word, tone, score, or confidence until the address is known.
     const held = band();
     expect(held.getAttribute("aria-label")).toBe("Checking the link's address");
-    expect(held.getAttribute("style")).toContain("var(--sx-pending-surface)");
+    expect(held.getAttribute("style")).toContain("var(--sx-pending-fg)");
     expect(within(held).getByRole("heading").textContent).toBe("Checking");
     expect(within(held).queryByRole("meter")).toBeNull();
     expect(held.textContent).not.toMatch(VERDICT_SAFE);
@@ -86,7 +85,7 @@ describe("while the link parser is still loading", () => {
     await waitFor(() => {
       expect(band().getAttribute("aria-label")).toBe("Scan result: Look-alike");
     });
-    expect(band().getAttribute("style")).toContain("var(--sx-unknown-surface)");
+    expect(band().getAttribute("style")).toContain("var(--sx-suspicious-fg)");
     expect(within(band()).queryByRole("meter")).toBeNull();
     await waitFor(() => {
       expect(liveRegion()).toBe(
@@ -105,12 +104,13 @@ describe("while the link parser is still loading", () => {
 
     const shown = band();
     expect(shown.getAttribute("aria-label")).toBe("Scan result: Safe");
-    expect(shown.getAttribute("style")).toContain("var(--sx-safe-surface)");
+    expect(shown.getAttribute("style")).toContain("var(--sx-safe-fg)");
     expect(within(shown).getByText("Looks safe to open.")).toBeTruthy();
-    expect(within(shown).getByText("High confidence")).toBeTruthy();
-    expect(within(shown).getByRole("meter").getAttribute("aria-valuenow")).toBe(
-      "4",
-    );
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+    expect(
+      screen.getByText("High confidence", { selector: "span" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("4");
     await waitFor(() => {
       expect(liveRegion()).toBe(
         "Result for example.com: Safe, 4 out of 100. Looks safe to open.",

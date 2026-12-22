@@ -1,4 +1,5 @@
-import { MARK, MARK_HEIGHT, MARK_WIDTH, markCells } from "@/lib/brand-mark";
+import { SCANNER_LEAD } from "@/lib/domain/copy";
+import { LIGHTHOUSE_PATH, MARK_SIZE } from "@/lib/brand-mark";
 import {
   signalNames,
   type SignalSignature,
@@ -17,7 +18,7 @@ import {
 
 /**
  * Share cards (1200 x 630) in the light theme: the cool near-white ground,
- * ink, the squared verdict band under its heavy rule, and the eight-cell
+ * ink, the tinted verdict band and the eight-cell
  * strip. Colours are the hex equivalents of the `app/globals.css` light
  * tokens (Satori does not read OKLCH or CSS variables). Display text is
  * Newsreader, interface text Geist, both read from disk
@@ -26,12 +27,11 @@ import {
 export const CARD_SIZE = { width: 1200, height: 630 } as const;
 
 const C = {
-  bg: "#fafcfe",
-  ink: "#13161c",
-  muted: "#4f535a",
-  soft: "#656970",
-  border: "#dcdee1",
-  track: "#ebedef",
+  bg: "#f6fbff",
+  ink: "#0f2948",
+  muted: "#335070",
+  soft: "#4e647c",
+  track: "#dee9f3",
 } as const;
 
 /** The display face: the page's `--font-display`. */
@@ -49,21 +49,20 @@ type CellShape =
 const CELL: Record<Severity, { color: string; shape: CellShape }> = {
   malicious: { color: "#d02c2a", shape: "solid" },
   suspicious: { color: "#c76b00", shape: "hatch" },
-  clear: { color: "#7e8085", shape: "dash" },
+  clear: { color: "#6a788d", shape: "dash" },
   neutral: { color: "#6b7c8f", shape: "partial" },
   error: { color: "#6e7279", shape: "outline" },
-  skipped: { color: "#83868b", shape: "dashed" },
+  skipped: { color: "#6e8198", shape: "dashed" },
   pending: { color: C.track, shape: "empty" },
 };
 
-/** Each tone's band: its surface and heavy top rule. */
-const BAND: Record<Verdict, { surface: string; rule: string }> = {
-  safe: { surface: "#eafbf0", rule: "#02985f" },
-  suspicious: { surface: "#fff5e4", rule: "#ce710c" },
-  malicious: { surface: "#ffedeb", rule: "#d02c2a" },
-  critical: { surface: "#ffeef5", rule: "#b10b69" },
-  unknown: { surface: "#f0f5fa", rule: "#6b7c8f" },
-  error: { surface: "#fbf2f0", rule: "#a1655b" },
+const BAND: Record<Verdict, { surface: string; ink: string }> = {
+  safe: { surface: "#d8fae9", ink: "#006442" },
+  suspicious: { surface: "#fff1d1", ink: "#924a03" },
+  malicious: { surface: "#ffe8e4", ink: "#a71024" },
+  critical: { surface: "#ffeef5", ink: "#a0005d" },
+  unknown: { surface: "#ddedfc", ink: "#475768" },
+  error: { surface: "#faebe7", ink: "#82493f" },
 };
 
 const CELL_NAMES = [
@@ -77,41 +76,13 @@ const CELL_NAMES = [
   "Redirects",
 ] as const;
 
-function Mark({ scale }: { scale: number }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        position: "relative",
-        width: MARK_WIDTH * scale,
-        height: MARK_HEIGHT * scale,
-      }}
-    >
-      {markCells(scale).map((cell, index) => (
-        <div
-          key={index}
-          style={{
-            position: "absolute",
-            left: cell.x,
-            top: cell.y,
-            width: cell.size,
-            height: cell.size,
-            borderRadius: MARK.radius * scale,
-            background: C.ink,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
 function Brand() {
   return (
     <div
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 16,
+        gap: 9,
         fontFamily: SERIF,
         fontSize: 36,
         fontWeight: 600,
@@ -119,28 +90,19 @@ function Brand() {
         color: C.ink,
       }}
     >
-      <Mark scale={1.25} />
+      <svg width={49} height={49} viewBox={`0 0 ${MARK_SIZE} ${MARK_SIZE}`}>
+        <path d={LIGHTHOUSE_PATH} fill="#1254c4" />
+      </svg>
       Scrutinix
     </div>
   );
 }
 
-function Strip({
-  signature,
-  labels,
-  ink = false,
-}: {
-  signature: readonly Severity[];
-  labels: boolean;
-  /** The idealized brand strip: every cell filled in ink, like the mark. */
-  ink?: boolean;
-}) {
+function Strip({ signature }: { signature: readonly Severity[] }) {
   return (
     <div style={{ display: "flex", gap: 12, width: "100%" }}>
       {signalNames.map((name, index) => {
-        const cell = CELL[signature[index] ?? "pending"];
-        const shape: CellShape = ink ? "solid" : cell.shape;
-        const color = ink ? C.ink : cell.color;
+        const { shape, color } = CELL[signature[index] ?? "pending"];
         const outlined = shape === "outline" || shape === "dashed";
         return (
           <div
@@ -215,18 +177,16 @@ function Strip({
                 </div>
               ) : null}
             </div>
-            {labels ? (
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: 18,
-                  color: C.soft,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {CELL_NAMES[index]}
-              </div>
-            ) : null}
+            <div
+              style={{
+                display: "flex",
+                fontSize: 18,
+                color: C.soft,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {CELL_NAMES[index]}
+            </div>
           </div>
         );
       })}
@@ -326,59 +286,69 @@ export const DEFAULT_CARD_HEADLINE = [
 ] as const;
 
 /** The default card: what Scrutinix does, in the product's own voice. */
-export function DefaultCard() {
+export const HARBOR_HEIGHT = 284;
+
+export function DefaultCard({ harbor }: { harbor: string }) {
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
+        alignItems: "center",
         width: "100%",
         height: "100%",
-        padding: "72px 80px",
-        background: C.bg,
+        backgroundImage: "linear-gradient(180deg, #ddf2ff, #f7fdff)",
         color: C.ink,
         fontFamily: "Geist",
       }}
     >
-      <Brand />
-      <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            fontFamily: SERIF,
-            fontSize: 92,
-            fontWeight: 600,
-            lineHeight: 1,
-            letterSpacing: "-0.026em",
-          }}
-        >
-          {DEFAULT_CARD_HEADLINE.map((line) => (
-            <div key={line} style={{ display: "flex" }}>
-              {line}
-            </div>
-          ))}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            fontFamily: SERIF,
-            fontSize: 34,
-            lineHeight: 1.35,
-            color: C.muted,
-            maxWidth: 900,
-          }}
-        >
-          Eight separate checks tell you whether it&apos;s safe to open, and
-          which site it really belongs to.
-        </div>
+      {/* ImageResponse takes the local bytes directly. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={harbor}
+        width={CARD_SIZE.width}
+        height={HARBOR_HEIGHT}
+        alt=""
+        style={{ position: "absolute", bottom: 0, left: 0 }}
+      />
+      <div style={{ display: "flex", position: "absolute", top: 44, left: 60 }}>
+        <Brand />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-        <Strip signature={Array(8).fill("clear")} labels={false} ink />
-        <div style={{ display: "flex", fontSize: 24, color: C.soft }}>
-          scrutinix.net
-        </div>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          marginTop: 134,
+          fontFamily: SERIF,
+          fontSize: 86,
+          fontWeight: 600,
+          lineHeight: 0.98,
+          letterSpacing: "-0.026em",
+        }}
+      >
+        {DEFAULT_CARD_HEADLINE.map((line) => (
+          <div key={line} style={{ display: "flex" }}>
+            {line}
+          </div>
+        ))}
+      </div>
+      <div
+        style={{ display: "flex", marginTop: 24, fontSize: 27, color: C.muted }}
+      >
+        {SCANNER_LEAD}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          position: "absolute",
+          top: 54,
+          right: 60,
+          fontSize: 25,
+          color: C.muted,
+        }}
+      >
+        scrutinix.net
       </div>
     </div>
   );
@@ -386,6 +356,7 @@ export function DefaultCard() {
 
 /** A shared result: verdict band, the instruction, the owner, the strip. */
 export function ResultCard({
+  waterline,
   verdict,
   tone,
   imperative,
@@ -394,8 +365,10 @@ export function ResultCard({
   signature,
   capturedAt,
 }: {
+  /** The local one-ink SVG also used as a mask in the report. */
+  waterline?: string;
   verdict: Verdict;
-  /** `getVerdictGuidance().tone`: a look-alike Safe takes the neutral band. */
+  /** `getVerdictGuidance().tone`: a look-alike Safe takes the caution band. */
   tone: Verdict;
   imperative: string;
   domain: string;
@@ -408,6 +381,7 @@ export function ResultCard({
   const when = Number.isNaN(date.getTime())
     ? ""
     : date.toLocaleDateString("en-US", {
+        timeZone: "UTC",
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -440,7 +414,6 @@ export function ResultCard({
         </div>
       </div>
 
-      {/* The band: squared, the one tinted block, under its heavy rule. */}
       <div
         style={{
           display: "flex",
@@ -448,14 +421,35 @@ export function ResultCard({
           gap: 16,
           padding: "36px 44px",
           background: band.surface,
-          borderTop: `8px solid ${band.rule}`,
+          borderRadius: 26,
+          position: "relative",
         }}
       >
+        {waterline ? (
+          // Satori needs the color baked into the SVG. The rightmost 270px
+          // leave room for the full instruction, including Unknown.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`data:image/svg+xml;base64,${Buffer.from(
+              waterline.replaceAll("currentColor", band.ink),
+            ).toString("base64")}`}
+            width={270}
+            height={84}
+            alt=""
+            style={{
+              position: "absolute",
+              right: 32,
+              bottom: 26,
+              opacity: 0.4,
+            }}
+          />
+        ) : null}
         <div
           style={{
             display: "flex",
             fontFamily: SERIF,
-            fontSize: 104,
+            color: band.ink,
+            fontSize: 100,
             fontWeight: 600,
             lineHeight: 0.95,
             letterSpacing: "-0.03em",
@@ -463,7 +457,7 @@ export function ResultCard({
         >
           {shareHeadline({ verdict, impersonates }, { short: true })}
         </div>
-        <div style={{ display: "flex", fontFamily: SERIF, fontSize: 38 }}>
+        <div style={{ display: "flex", fontSize: 31, fontWeight: 500 }}>
           {imperative}
         </div>
       </div>
@@ -481,7 +475,7 @@ export function ResultCard({
 
       {signature ? (
         <div style={{ display: "flex", marginTop: "auto" }}>
-          <Strip signature={signature} labels />
+          <Strip signature={signature} />
         </div>
       ) : null}
     </div>

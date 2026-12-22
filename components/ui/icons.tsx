@@ -1,7 +1,7 @@
 import type { ReactNode, SVGProps } from "react";
 
 /*
- * The page's four icons, drawn as lucide-react 1.58 draws them: the same
+ * The original icons, drawn as lucide-react 1.58 draws them: the same
  * attributes, classes, and paths, without the icon library's runtime in
  * the first load. Path data from Lucide (https://lucide.dev):
  *
@@ -89,4 +89,39 @@ export const CornerDownLeft = icon(
     <path d="M20 4v7a4 4 0 0 1-4 4H4" />
     <path d="m9 10-5 5 5 5" />
   </>,
+);
+
+// Scrutinix controls share the same 24-unit grid as the icons above.
+export const Chain = icon(
+  "chain",
+  <path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2" />,
+);
+export const Chevron = icon("chevron", <path d="m6 9 6 6 6-6" />);
+export const Close = icon("close", <path d="m6 6 12 12M6 18 18 6" />);
+export const ArrowLeft = icon("arrow-left", <path d="M20 12H4m7-7-7 7 7 7" />);
+export const Info = icon(
+  "info",
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 16v-5m0-3.5v.1" />
+  </>,
+);
+export const Search = icon(
+  "search",
+  <>
+    <circle cx="10.5" cy="10.5" r="7.25" />
+    <path d="m16 16 5 5" />
+  </>,
+);
+export const FileDown = icon(
+  "file-down",
+  <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />,
+);
+export const Share = icon(
+  "share",
+  <path d="M12 15V3m-5 5 5-5 5 5M6 11H4v10h16V11h-2" />,
+);
+export const Repeat = icon(
+  "repeat",
+  <path d="M4 5v5h5m-5 0a8.25 8.25 0 1 1 1.5 7" />,
 );

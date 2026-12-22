@@ -10,6 +10,10 @@ import {
 } from "react";
 import { getToast } from "@/components/ui/lazy-toaster";
 import {
+  useHistoryUndo,
+  useHistoryPosition,
+} from "@/components/scrutinix/scanner-visit";
+import {
   getLoadedLinkParser,
   useLinkParserStatus,
   type LinkParserStatus,
@@ -22,7 +26,6 @@ import {
   restoreStoredHistory,
   savedTime,
   saveHistory,
-  type HistorySnapshot,
 } from "@/lib/client/scan-history";
 import { isPublicError } from "@/lib/domain/public-error";
 import type { AnalysisResult, HistoryEntry } from "@/lib/domain/types";
@@ -113,8 +116,8 @@ function searchText(entry: HistoryEntry, status: LinkParserStatus) {
 
 export function useScanHistory() {
   const [saved, setSaved] = useState<EntriesByUrl>(() => new Map());
-  const [cleared, setCleared] = useState<HistorySnapshot | null>(null);
-  const [historyQuery, setHistoryQuery] = useState("");
+  const [cleared, setCleared] = useHistoryUndo();
+  const [historyQuery, setHistoryQuery] = useHistoryPosition("query");
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const failureNotified = useRef(false);
   const parserStatus = useLinkParserStatus();
@@ -180,7 +183,7 @@ export function useScanHistory() {
         });
       });
     },
-    [run, refresh],
+    [run, refresh, setCleared],
   );
 
   const clearHistory = useCallback(
@@ -193,7 +196,7 @@ export function useScanHistory() {
           setHistoryQuery("");
         });
       }),
-    [run],
+    [run, setCleared, setHistoryQuery],
   );
 
   const undoClearHistory = useCallback(async () => {
@@ -203,7 +206,7 @@ export function useScanHistory() {
       await refresh();
       setCleared(null);
     });
-  }, [cleared, refresh, run]);
+  }, [cleared, refresh, run, setCleared]);
 
   const entries = useMemo(() => [...saved.values()], [saved]);
   const query = historyQuery.trim().toLowerCase();

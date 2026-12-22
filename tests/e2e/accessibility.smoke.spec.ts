@@ -16,6 +16,9 @@ import {
   spokenTextNodes,
   submitSingleScan,
   test,
+  openEditor,
+  openChecks,
+  openHistory,
 } from "./helpers";
 
 test("home page accessibility @smoke", async ({ page }) => {
@@ -34,10 +37,50 @@ test("home page accessibility @smoke", async ({ page }) => {
   expect(accessibilityReport.violations).toEqual([]);
 });
 
+test("forced colors keep the selected mode and view legible without loading the harbor", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const drawings: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (["/sky.svg", "/harbor.svg", "/waterline.svg"].includes(path))
+      drawings.push(path);
+  });
+  await gotoApp(page);
+  await page.waitForLoadState("load");
+  await expect(page.locator(".sx-coast")).toBeHidden();
+  const single = page.getByRole("tab", { name: "Single" });
+  const batch = page.getByRole("tab", { name: "Batch" });
+  await expect(single).toHaveCSS("text-decoration-line", "underline");
+  await batch.click();
+  await expect(batch).toHaveCSS("text-decoration-line", "underline");
+  await expect(single).toHaveCSS("text-decoration-line", "none");
+  await single.click();
+  await submitSingleScan(page, "https://malicious.scrutinix.test/contrast");
+  await openChecks(page);
+  const view = page.getByRole("switch", { name: "Summary Full signal list" });
+  await expect(view.getByText("Summary")).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+  await view.press("Space");
+  await expect(view.getByText("Full")).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+  await expect(view.getByText("Summary")).toHaveCSS(
+    "text-decoration-line",
+    "none",
+  );
+  expect(drawings).toEqual([]);
+});
+
 test("result view accessibility @smoke", async ({ page }) => {
   await gotoApp(page);
   await submitSingleScan(page, "https://malicious.scrutinix.test/login");
   await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
+  await openChecks(page);
   await page.getByRole("switch", { name: /^summary full/i }).click();
   await expect(page.getByLabel(/DNS Profile:/i)).toBeVisible();
   // Let the 200ms row entrance finish so axe measures settled colors.
@@ -121,6 +164,15 @@ async function expectReflow(
     await submitSingleScan(page, "https://critical.scrutinix.test/login");
     await expect(page.getByLabel(/^scan result: critical$/i)).toBeVisible();
     expect(await scrollsSideways(), `result, ${at}`).toBe(false);
+    await openChecks(page);
+    const parts = page.getByRole("button", { name: "Link parts" });
+    await parts.click();
+    await expect(parts).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Has it been reported?" }).click();
+    expect(
+      await scrollsSideways(),
+      `expanded address and explanation, ${at}`,
+    ).toBe(false);
 
     await page.getByRole("switch", { name: /^summary full/i }).click();
     await page.locator("li[data-signal] details").first().waitFor();
@@ -129,6 +181,7 @@ async function expectReflow(
     });
     expect(await scrollsSideways(), `full details, ${at}`).toBe(false);
 
+    await openHistory(page);
     // A filter lengthens the export labels ("Export filtered history …").
     await page
       .getByRole("searchbox", { name: "Filter scan history" })
@@ -276,6 +329,19 @@ test("home page keyboard navigation @smoke", async ({ page }) => {
   await expect(batch).toBeFocused();
   await expect(batch).toHaveAccessibleDescription("up to 10 links");
   await expect(single).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Home");
+  await expect(single).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(batch).toBeFocused();
+  await pressTab(page);
+  await expect(page.getByRole("tabpanel", { name: "Single" })).toBeFocused();
+  await pressShiftTab(page);
+  await expect(single).toBeFocused();
+  await pressShiftTab(page);
+  await expect(themeToggle).toBeFocused();
+  await pressTab(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(batch).toBeFocused();
   await expect(
     page.getByRole("textbox", { name: "URL to analyze" }),
   ).toBeVisible();
@@ -293,6 +359,7 @@ test("a result keeps its place when a reader's focus passes the Batch tab @smoke
   await submitSingleScan(page, "https://malicious.scrutinix.test/login");
   const band = page.getByLabel(/^scan result: malicious$/i);
   await expect(band).toBeVisible();
+  await openEditor(page);
   await page.getByRole("tab", { name: "Batch", exact: true }).focus();
   await expect(
     page.getByRole("tab", { name: "Single", exact: true }),
@@ -313,6 +380,7 @@ test("what a screen reader hears of a result @smoke", async ({ page }) => {
   await expect(live).toHaveText("", { timeout: 15_000 });
 
   // Every unstyled list says it is a list, so Safari counts its items.
+  await openChecks(page);
   const questions = page.getByRole("list", { name: "Questions" });
   await expect(questions).toHaveAttribute("role", "list");
 
@@ -324,6 +392,11 @@ test("what a screen reader hears of a result @smoke", async ({ page }) => {
   );
   await expect(strip.locator(":scope > *")).toHaveCount(8);
   await expect(strip.locator(":scope > button[title]")).toHaveCount(0);
+  await expect(
+    strip.getByRole("button", { name: "VirusTotal: Flagged", exact: true }),
+  ).toHaveAccessibleDescription(
+    "7 engines flagged this link as malicious, 2 as suspicious.",
+  );
   await page.getByRole("switch", { name: /^summary full/i }).click();
   await expect(strip).toHaveAccessibleDescription(
     "Each check opens its evidence below.",
@@ -337,6 +410,46 @@ test("what a screen reader hears of a result @smoke", async ({ page }) => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
+  test(`${colorScheme} batch submission, results and expanded history are accessible`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await gotoApp(page);
+    await page.getByRole("tab", { name: "Batch" }).click();
+    const input = page.getByRole("textbox", {
+      name: "URLs to analyze, one per line",
+    });
+    await input.fill("example.org\nmalicious.scrutinix.test");
+    const start = page.getByRole("button", { name: "Start batch" });
+    const color = await start.evaluate((node) => getComputedStyle(node).color);
+    await start.hover();
+    await settleAnimations(page);
+    expect(await start.evaluate((node) => getComputedStyle(node).color)).toBe(
+      color,
+    );
+    await start.click();
+    await expect(
+      page.getByRole("heading", { name: "Batch results" }),
+    ).toBeVisible();
+    const history = page.getByRole("button", { name: "History 2 scans" });
+    await expect(history).toHaveAttribute("aria-expanded", "false");
+    await settleAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations,
+      "Batch results",
+    ).toEqual([]);
+    await history.click();
+    await page.getByRole("button", { name: "Edit 2 links" }).click();
+    await input.fill("first.example.org\nlocalhost");
+    await input.press("Control+Enter");
+    await expect(input).toHaveAccessibleDescription(/^Line 2:/);
+    await settleAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations,
+      "Batch editor and history",
+    ).toEqual([]);
+  });
+
   test(`${colorScheme} theme has zero axe violations on a result @smoke`, async ({
     page,
   }) => {
@@ -350,7 +463,10 @@ for (const colorScheme of ["light", "dark"] as const) {
         elements.forEach((element) => element.remove()),
       );
 
-    // Summary (the five questions) first, then Full (the eight rows).
+    await settleAnimations(page);
+    const compact = await new AxeBuilder({ page }).analyze();
+    expect(compact.violations, "Compact").toEqual([]);
+    await openChecks(page);
     await expect(page.getByRole("list", { name: "Questions" })).toBeVisible();
     await settleAnimations(page);
     const summary = await new AxeBuilder({ page }).analyze();

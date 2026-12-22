@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { parse } from "tldts";
 import { describe, expect, it, vi } from "vitest";
 
@@ -167,6 +167,7 @@ describe("compact link anatomy in result rows", () => {
     const result = await resultFor(LOOKALIKE, "example.com");
     render(
       <BatchTable
+        draftEdited={false}
         items={[{ index: 0, url: LOOKALIKE, status: "complete", result }]}
         isStreaming={false}
         results={[result]}
@@ -178,10 +179,16 @@ describe("compact link anatomy in result rows", () => {
 });
 
 describe("LinkAnatomyView captions", () => {
-  const captioned = (url: string) =>
-    render(
+  const captioned = (url: string) => {
+    const { container } = render(
       <LinkAnatomyView url={url} anatomy={splitLinkAnatomy(parse, url)} />,
-    ).container.querySelector("#sx-link-anatomy");
+    );
+    const button = container.querySelector("button[aria-label='Link parts']")!;
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    return container.querySelector("#sx-link-anatomy");
+  };
 
   it("brackets each part inline when every part can carry its caption", () => {
     const line = captioned("https://paypal.com.secure-login.xyz/verify");
@@ -190,7 +197,7 @@ describe("LinkAnatomyView captions", () => {
   });
 
   it("stacks the parts when a middle one is too short for its caption", () => {
-    // "a." would carry "A label anyone can add" a word per line.
+    // "a." would carry "Subdomain" a word per line.
     expect(
       captioned("https://a.example.com/x")?.classList.contains(
         "sx-anat-stacked",

@@ -10,9 +10,9 @@ import {
 import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
   ANY_BAND,
-  SCORE_BAND_TOPS,
   bandSays,
   clampScore,
+  destinationHost,
   getConfidenceReasons,
   getCoverageCaveat,
   getScoreBandText,
@@ -33,6 +33,26 @@ import {
   fixtureSignals,
   heuristicCriticalSignals,
 } from "@/tests/fixtures/scenario-signals";
+
+describe("destinationHost", () => {
+  it("only names a confirmed change of host", async () => {
+    const signals = await fixtureSignals("long-hop.scrutinix.test");
+    const url = "https://long-hop.scrutinix.test/";
+    const data = signals.redirectChain.data!;
+    const destination = new URL(data.finalUrl).hostname;
+    expect(destinationHost({ url, signals })).toBe(destination);
+    expect(destinationHost({ url: data.finalUrl, signals })).toBeNull();
+    expect(destinationHost({ url })).toBeNull();
+    expect(
+      getVerdictAnnouncement({ ...buildResult("safe"), url, signals }),
+    ).toContain("Ends at " + destination);
+    data.reachable = false;
+    expect(destinationHost({ url, signals })).toBeNull();
+    data.reachable = true;
+    data.hops.pop();
+    expect(destinationHost({ url, signals })).toBeNull();
+  });
+});
 
 function completeSignals(): SignalResults {
   const signals = createPendingSignalResults();
@@ -248,16 +268,12 @@ describe("what a band can say", () => {
     const bands = new Set(
       Array.from({ length: 101 }, (_, score) => getScoreBandText(score)),
     );
-    expect([...bands].sort()).toEqual(
-      SCORE_BAND_TOPS.map(getScoreBandText).sort(),
-    );
-    // Each band's room holds its widest score: as many digits as any in it.
-    for (let score = 0; score <= 100; score += 1) {
-      const top = SCORE_BAND_TOPS.find(
-        (candidate) => getScoreBandText(candidate) === getScoreBandText(score),
-      );
-      expect(String(top).length).toBeGreaterThanOrEqual(String(score).length);
-    }
+    expect([...bands]).toEqual([
+      "Safe band 0–24",
+      "Suspicious band 25–54",
+      "Malicious band 55–79",
+      "Critical band 80–100",
+    ]);
     expect(bandSays().confidenceLabels).toEqual([
       "High confidence",
       "Moderate confidence",
@@ -641,7 +657,7 @@ describe("look-alike hedging (presentation only)", () => {
         imperative: "Don't sign in or enter details here.",
         // A low score beside "Look-alike" would reassure; the details state it.
         showScore: false,
-        tone: "unknown",
+        tone: "suspicious",
         confidenceNote: "No check flagged it, but the name is misleading.",
       },
     );

@@ -56,10 +56,8 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
-    "@radix-ui/react-tabs": "^1.2.1",
     "@upstash/ratelimit": "^2.2.0",
     "@upstash/redis": "^1.41.0",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "geist": "^1.9.2",
     "idb": "^8.0.4",

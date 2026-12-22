@@ -45,8 +45,37 @@ export async function settleAnimations(page: Page) {
   );
 }
 
+/** A result folds its editor and history until requested. */
+export async function openEditor(page: Page) {
+  const edit = page.getByRole("button", {
+    name: "Check another link",
+    expanded: false,
+  });
+  if (await edit.isVisible()) await edit.click();
+}
+
+export async function openHistory(page: Page) {
+  await page
+    .getByRole("button", { name: /^History \d+ scans?$/, expanded: false })
+    .click();
+}
+
+export async function openChecks(page: Page) {
+  const toggle = page.getByRole("button", { name: "8 checks", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+export async function openScoring(page: Page) {
+  await openChecks(page);
+  await page.getByText("How we reached this verdict", { exact: true }).click();
+  await page.getByRole("link", { name: "Scoring", exact: true }).press("Enter");
+}
+
 /** Fill the single-scan input and submit it. */
 export async function submitSingleScan(page: Page, url: string) {
+  await openEditor(page);
   const input = page.getByRole("textbox", { name: /url to analyze/i });
   await expect(async () => {
     await input.fill(url);

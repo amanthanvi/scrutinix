@@ -219,7 +219,7 @@ describe("shared snapshot first paint", () => {
     expect(
       within(band).getByText("Don't sign in or enter details here."),
     ).toBeTruthy();
-    expect(band.getAttribute("style")).toContain("var(--sx-unknown-surface)");
+    expect(band.getAttribute("style")).toContain("var(--sx-suspicious-fg)");
     expect(
       screen.getByText(
         (_, node) =>
@@ -287,6 +287,14 @@ describe("ResultsSection", () => {
       );
     });
 
+    expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
+    const checks = screen.getByRole("button", { name: "8 checks" });
+    expect(checks.getAttribute("aria-expanded")).toBe("false");
+    expect(checks.querySelectorAll("[data-severity]")).toHaveLength(8);
+    fireEvent.click(checks);
+    expect(screen.getByRole("meter", { name: "Threat score" })).toBeTruthy();
     // Summary: five questions, each a heading under "Evidence", no rows.
     const questions = screen.getByRole("list", { name: "Questions" });
     expect(
@@ -295,28 +303,40 @@ describe("ResultsSection", () => {
         .map((heading) => heading.textContent),
     ).toEqual([
       "Has it been reported?",
-      "Where would it take me?",
-      "What else raises concern?",
+      "Where does it lead?",
+      "Any other warnings?",
       "Does HTTPS make it safe?",
-      "What did the other checks find?",
+      "What does DNS show?",
     ]);
     const reported = questions.querySelector('[data-question="reported"]');
     expect(reported?.textContent).toContain(
       "7 of 67 VirusTotal engines flag it as malicious.",
     );
-    // Spoken as names; seen as the strip's cell numbers, each named.
+    // The question opens named, numbered references.
+    const toggle = screen.getByRole("button", {
+      name: "Has it been reported?",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(reported?.textContent).toContain(
       "Sources: VirusTotal, Safe Browsing, Threat feeds",
-    );
-    expect(reported?.textContent).toContain(
-      "From 1VirusTotal·3Safe Browsing·4Threat feeds",
     );
     // A copy gives the plain list once: the numbered line is for the eye,
     // hidden from assistive technology and not selectable.
     const numbered = reported?.querySelector(
       ".sx-sources > [aria-hidden='true']",
     );
-    expect(numbered?.textContent).toContain("·");
+    expect(
+      Array.from(numbered!.children, (tag) => [
+        tag.firstElementChild?.textContent,
+        tag.lastChild?.textContent,
+      ]),
+    ).toEqual([
+      ["1", "VirusTotal"],
+      ["3", "Safe Browsing"],
+      ["4", "Threat feeds"],
+    ]);
     expect(numbered?.classList.contains("select-none")).toBe(true);
     expect(screen.queryByRole("list", { name: "Signals" })).toBeNull();
     // No severity colour in the questions: the strip carries it once.
@@ -342,14 +362,18 @@ describe("ResultsSection", () => {
         .getAttribute("aria-label"),
     ).toBe("VirusTotal: 7 engines flagged this link as malicious.");
 
-    // Result actions follow the evidence and say what they export.
+    // Result actions precede the evidence and say what they export.
     const download = screen.getByRole("button", {
       name: "Download result (JSON)",
     });
     expect(
-      list.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING,
+      download.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    expect(
+      screen.queryByRole("textbox", { name: "URL to analyze" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check another link" }));
     // With a result on screen, Analyze steps back until the input changes.
     const analyze = screen.getByRole("button", { name: "Analyze URL" });
     expect(analyze.getAttribute("data-variant")).toBe("outline");
@@ -374,6 +398,7 @@ describe("ResultsSection", () => {
       stream.send({ type: "signal_result", name: "ssl", result: clean.ssl });
     });
 
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     const questions = await screen.findByRole("list", { name: "Questions" });
     await waitFor(() => {
       const https = questions.querySelector('[data-question="https"]');
@@ -399,12 +424,17 @@ describe("ResultsSection", () => {
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
+    expect(screen.getByText(result.threatInfo!.summary)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     await screen.findByRole("list", { name: "Questions" });
     expect(screen.queryByText(result.threatInfo!.summary)).toBeNull();
     // The imperative and the confidence line stay.
     const band = screen.getByLabelText(/^scan result: malicious$/i);
     expect(within(band).getByText("Don't open this link.")).toBeTruthy();
-    expect(within(band).getByText(/confidence$/)).toBeTruthy();
+    expect(screen.getByText(/confidence$/, { selector: "span" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+    expect(within(band).getByText(result.threatInfo!.summary)).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 
   it("moves focus to the verdict when a stored result opens", async () => {
@@ -426,6 +456,7 @@ describe("ResultsSection", () => {
   it("keeps the selected history result when the next input is invalid", async () => {
     renderApp(<OpenStored result={buildResult("stored", 9)} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check another link" }));
     const field = screen.getByRole("textbox", { name: "URL to analyze" });
     fireEvent.change(field, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
@@ -523,6 +554,9 @@ describe("ResultsSection", () => {
 
       // The person opens a saved result while the next scan runs: when that
       // scan finishes in the background, the page stays where they are.
+      fireEvent.click(
+        screen.getByRole("button", { name: "Check another link" }),
+      );
       scrollIntoView.mockClear();
       const finishSecond = streamScan(
         buildResult("live-2", 9, "https://other.example/"),
@@ -641,6 +675,7 @@ describe("ResultsSection", () => {
     try {
       renderApp(<OpenStored result={result} />);
       fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+      fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
       const questions = await screen.findByRole("list", { name: "Questions" });
       const text = (id: string) =>
         questions.querySelector(`[data-question="${id}"]`)?.textContent ?? "";
@@ -670,7 +705,7 @@ describe("ResultsSection", () => {
     }
   });
 
-  it("states each driving fact once on the default Summary view", async () => {
+  it("states each driving fact once in the compact and expanded report", async () => {
     for (const [host, fact, pattern] of [
       [
         "malicious.scrutinix.test",
@@ -688,13 +723,15 @@ describe("ResultsSection", () => {
       fireEvent.click(screen.getByRole("button", { name: "open stored" }));
       await screen.findByRole("heading", { level: 2, name: "Malicious" });
 
+      expect(seenText(container)).toContain(result.threatInfo!.summary);
+      fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
       const visible = seenText(container);
       expect(visible.match(pattern)?.length, `${host}: ${fact}`).toBe(1);
       unmount();
     }
   });
 
-  it("names each strip cell by its finding and leads to its question or row", async () => {
+  it("names each check by its state, describes the finding and opens its question or row", async () => {
     const signals = buildSignals(7);
     signals.dns = cleanSignals().dns;
     renderApp(
@@ -704,11 +741,14 @@ describe("ResultsSection", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     const strip = await screen.findByRole("toolbar", { name: "Checks" });
     const cells = within(strip).getAllByRole("button");
     expect(cells).toHaveLength(8);
-    expect(cells[0]?.getAttribute("aria-label")).toBe(
-      "VirusTotal: 7 engines flagged this link as malicious.",
+    expect(cells[0]?.getAttribute("aria-label")).toBe("VirusTotal: Flagged");
+    const finding = cells[0]?.getAttribute("aria-describedby");
+    expect(document.getElementById(finding ?? "")?.textContent).toBe(
+      "7 engines flagged this link as malicious.",
     );
     // One cell in the tab order; arrows move between them.
     expect(cells.filter((cell) => cell.tabIndex === 0)).toHaveLength(1);
@@ -743,7 +783,7 @@ describe("ResultsSection", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(
         screen.getByRole("heading", {
-          name: "What did the other checks find?",
+          name: "What does DNS show?",
         }),
       );
     });
@@ -822,7 +862,7 @@ describe("shared links and their signature", () => {
     renderApp(undefined, { payload: maliciousShare });
     const band = screen.getByLabelText(/^scan result: malicious$/i);
     expect(within(band).getByRole("heading").textContent).toBe("Malicious");
-    expect(band.getAttribute("style")).toContain("var(--sx-malicious-surface)");
+    expect(band.getAttribute("style")).toContain("var(--sx-malicious-fg)");
     expect(
       within(band).getByText(
         "Google Safe Browsing lists this link as phishing.",
@@ -831,6 +871,8 @@ describe("shared links and their signature", () => {
     expect(band.textContent).toMatch(
       /Verified Scrutinix result · checked Oct 6, 2026, 09:00 AM UTC\. It may be out of date\./,
     );
+    expect(screen.queryByRole("list", { name: "Checks" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(
       within(screen.getByRole("list", { name: "Checks" })).getAllByRole(
         "listitem",
@@ -864,7 +906,7 @@ describe("shared links and their signature", () => {
       within(band).queryByRole("button", { name: "Run a fresh scan" }),
     ).toBeNull();
     // Neutral surface, no verdict word, score, summary, or strip.
-    expect(band.getAttribute("style")).toContain("var(--sx-pending-surface)");
+    expect(band.getAttribute("style")).toContain("var(--sx-pending-fg)");
     expect(band.textContent).not.toMatch(/safe|malicious|verified scrutinix/i);
     expect(screen.queryByLabelText(/^scan result/i)).toBeNull();
     expect(screen.queryByRole("meter")).toBeNull();
@@ -927,7 +969,7 @@ describe("shared links and their signature", () => {
     expect(
       within(band).getByRole("button", { name: "Scan this link" }),
     ).toBeTruthy();
-    expect(band.getAttribute("style")).toContain("var(--sx-pending-surface)");
+    expect(band.getAttribute("style")).toContain("var(--sx-pending-fg)");
     expect(band.textContent).not.toMatch(/safe|malicious|verified scrutinix/i);
     expect(screen.queryByLabelText(/^scan result/i)).toBeNull();
     expect(screen.queryByText(/checked this link and it is safe/)).toBeNull();
@@ -1002,6 +1044,69 @@ describe("shared links and their signature", () => {
 });
 
 describe("ResultsSection focus and states", () => {
+  it.each([
+    { shared: true, stop: "cancel" },
+    { shared: true, stop: "fail" },
+    { shared: false, stop: "cancel" },
+    { shared: false, stop: "fail" },
+  ])(
+    "removes interrupted checks on $stop (shared: $shared)",
+    async ({ shared, stop }) => {
+      const stream = stubScanStream();
+      renderApp(undefined, shared ? { payload: lookalikeShare } : undefined);
+      const input = screen.getByRole("textbox", { name: "URL to analyze" });
+      const other = "https://another.example/";
+      fireEvent.change(input, { target: { value: other } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
+        stream.send(scanStarted("interrupted", other), {
+          type: "signal_result",
+          name: "virusTotal",
+          result: buildSignals(9).virusTotal,
+        });
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
+      const checks = await screen.findByRole("toolbar", { name: "Checks" });
+      expect(
+        checks.querySelectorAll('[data-severity="malicious"]'),
+      ).toHaveLength(1);
+      expect(checks.querySelectorAll('[data-severity="pending"]')).toHaveLength(
+        7,
+      );
+
+      await act(async () => {
+        if (stop === "cancel") {
+          fireEvent.click(screen.getByRole("button", { name: "Cancel scan" }));
+        } else {
+          stream.send({
+            type: "scan_error",
+            error: {
+              code: "failed",
+              retryable: true,
+              message: "The scan stopped.",
+            },
+          });
+        }
+        stream.close();
+      });
+      if (stop === "fail")
+        expect(await screen.findByText("The scan stopped.")).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Evidence" })).toBeNull();
+      expect(screen.queryByRole("toolbar", { name: "Checks" })).toBeNull();
+      expect((input as HTMLInputElement).value).toBe(other);
+      if (shared) {
+        const original = screen.getByRole("list", { name: "Checks" });
+        expect(
+          original.querySelectorAll('[data-severity="clear"]'),
+        ).toHaveLength(8);
+        expect(screen.getByLabelText("Scan result: Look-alike")).toBeTruthy();
+      } else {
+        expect(screen.queryByRole("list", { name: "Checks" })).toBeNull();
+        expect(screen.queryByLabelText(/^scan result:/i)).toBeNull();
+      }
+    },
+  );
+
   it("keeps focus on the band when a shared snapshot's fresh scan starts", async () => {
     const stream = stubScanStream();
     const fresh = buildResult(
@@ -1095,6 +1200,12 @@ describe("ResultsSection focus and states", () => {
     renderApp(<OpenStored result={failed} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
+    const evidence = await screen.findByRole("region", { name: "Evidence" });
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+    expect(visibleText(evidence)).toContain("All failed");
+    expect(
+      visibleText(evidence).match(/The provider timed out\./g),
+    ).toHaveLength(1);
     const strip = await screen.findByRole("toolbar", { name: "Checks" });
     expect(strip.querySelectorAll('[data-severity="error"]').length).toBe(8);
     expect(screen.queryByText(/saved before per-check results/)).toBeNull();
@@ -1103,6 +1214,34 @@ describe("ResultsSection focus and states", () => {
     expect(
       screen.getByRole("list", { name: "Signals" }).querySelectorAll("li"),
     ).toHaveLength(8);
+  });
+
+  it("keeps each reason with its check when failures differ", async () => {
+    const signals = createPendingSignalResults();
+    for (const name of signalNames) {
+      signals[name] = {
+        status: "error",
+        data: null,
+        error:
+          name === "dns" ? "DNS did not respond." : "The provider timed out.",
+        durationMs: 0,
+      };
+    }
+    const failed = resultFrom(
+      "mixed-failures",
+      signals,
+      "https://down.example/",
+    );
+    renderApp(<OpenStored result={failed} />);
+    fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
+    const rows = await screen.findByRole("list", { name: "Signals" });
+    expect(visibleText(rows.querySelector('[data-signal="dns"]')!)).toContain(
+      "DNS did not respond.",
+    );
+    expect(visibleText(rows.querySelector('[data-signal="ssl"]')!)).toContain(
+      "The provider timed out.",
+    );
   });
 
   it("draws no Summary/Full switch for an Error result and keeps the choice for the next", async () => {
@@ -1131,6 +1270,7 @@ describe("ResultsSection focus and states", () => {
     // One view, so no control: nothing claims Summary while rows show.
     fireEvent.click(screen.getByRole("button", { name: "open error" }));
     await screen.findByRole("heading", { level: 2, name: "Error" });
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     expect(viewSwitch()).toBeNull();
     expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
     expect(
@@ -1202,7 +1342,8 @@ function seenText(root: Element): string {
       return;
     }
     if (!(node instanceof Element)) return;
-    if (node.classList.contains("sr-only")) return;
+    if (node.classList.contains("sr-only") || node.hasAttribute("hidden"))
+      return;
     if (node.tagName === "DETAILS" && !(node as HTMLDetailsElement).open) {
       const summary = node.querySelector(":scope > summary");
       if (summary) walk(summary);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -9,9 +10,15 @@ import {
   type ReactNode,
 } from "react";
 import { getToast } from "@/components/ui/lazy-toaster";
+import {
+  createHistoryPosition,
+  HistoryPositionContext,
+  ScannerVisitContext,
+  type ScannerVisit,
+} from "@/components/scrutinix/scanner-visit";
 
 import { useBatchStream } from "@/hooks/use-batch-stream";
-import { warmLinkParser } from "@/hooks/use-link-anatomy";
+import { getLoadedLinkParser, warmLinkParser } from "@/hooks/use-link-anatomy";
 import { useScanStream } from "@/hooks/use-scan-stream";
 import {
   SHARE_MAX_AGE_WORDS,
@@ -69,22 +76,70 @@ export const VERIFIED_SHARE_NOTE = `It shows this result for ${SHARE_MAX_AGE_WOR
 function useCreateAnalyzerRuntime(
   shared: SharedView | null,
   prefill: string | null,
+  visitKey?: string,
 ) {
-  const [activeTab, setActiveTab] = useState<Tab>("single");
-  const [singleUrl, setSingleUrl] = useState(prefill ?? "");
-  const [batchInput, setBatchInput] = useState("");
+  const slot = useContext(ScannerVisitContext);
+  const [previous] = useState(() =>
+    visitKey ? slot?.read(visitKey) : undefined,
+  );
+  const [historyPosition] = useState(
+    () => previous?.history ?? createHistoryPosition(),
+  );
+  const [activeTab, setActiveTab] = useState<Tab>(
+    previous?.activeTab ?? "single",
+  );
+  const [single, setSingle] = useState(
+    previous?.single ?? { value: prefill ?? "", draft: Boolean(prefill) },
+  );
+  const { value: singleUrl, draft: inputEditedSinceResult } = single;
+  const [comparison, setComparison] = useState(
+    previous?.comparison ?? { open: false, value: "" },
+  );
+  // Keep the comparison separate from the result. History, exports and
+  // signed shares carry only what the scan found.
+  const [submittedSite, setSubmittedSite] = useState<
+    ScannerVisit["submittedSite"]
+  >(previous?.submittedSite ?? null);
+  const [showPrevious, setShowPrevious] = useState(
+    previous?.showPrevious ?? false,
+  );
+  const [batchInput, setBatchInput] = useState(previous?.batchInput ?? "");
+  const [checksOpen, setChecksOpen] = useState(previous?.checksOpen ?? false);
+  const [viewMode, setViewMode] = useState<ScannerVisit["viewMode"]>(
+    previous?.viewMode ?? "summary",
+  );
+  // A completed row may carry a normalized address different from the one
+  // that was pasted. Compare the draft with the actual submitted text.
+  const [submittedBatch, setSubmittedBatch] = useState(
+    previous?.submittedBatch ?? "",
+  );
+  const batchEdited = batchInput !== submittedBatch;
+  const [editingReport, setEditingReport] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   // A stored result takes precedence until the next valid submission.
   // Finishing a background scan updates history without changing this choice.
-  const [selectedResult, setSelectedResult] = useState<AnalysisResult | null>(
-    null,
+  const [selection, setSelection] = useState<ScannerVisit["selection"]>(
+    previous?.selection ?? null,
   );
-  // True once the person edits the URL after a result is shown; Analyze then
-  // returns to the primary style. Until then the verdict owns the color.
-  const [inputEditedSinceResult, setInputEditedSinceResult] = useState(false);
-  // Bumped when a stored result (history, batch "Open") replaces the view,
-  // so the results section can move focus to the verdict heading.
-  const [verdictFocusRequest, setVerdictFocusRequest] = useState(0);
+  const typed = normalizeUrlInput(singleUrl);
+  // A shared report leads the page, above a separately titled editor.
+  // An ordinary report sits directly under the field. Don't let its
+  // verdict look like an answer about a new address, even on the same site.
+  const differentDraft = (url: string | undefined) =>
+    !shared &&
+    !!url &&
+    inputEditedSinceResult &&
+    (!typed.ok || typed.value.normalizedUrl !== url);
+  // A reopened result, including browser Back from the scoring guide,
+  // puts the reader at the verdict instead of the top of the document.
+  const [verdictFocusRequest, setVerdictFocusRequest] = useState(() =>
+    previous?.activeTab === "single" &&
+    (previous.result || previous.selection) &&
+    (showPrevious ||
+      !differentDraft((previous.selection?.result ?? previous.result)?.url))
+      ? 1
+      : 0,
+  );
   // React can batch several url_complete events into one render. Keep every
   // result so a fast batch cannot silently drop history entries.
   const [historyQueue, setHistoryQueue] = useState<AnalysisResult[]>([]);
@@ -97,15 +152,63 @@ function useCreateAnalyzerRuntime(
     setHistoryQueue((queue) => queue.slice(count));
   }, []);
 
-  const scan = useScanStream(pushHistoryEvent);
-  const batch = useBatchStream(pushHistoryEvent);
+  const scan = useScanStream(pushHistoryEvent, previous?.result);
+  const batch = useBatchStream(pushHistoryEvent, previous?.items);
 
-  const active = selectedResult ?? scan.state.result;
+  // Restore only inputs and data already received. Navigating away stops
+  // in-flight requests. A return never replays a scan or a history write.
+  useEffect(() => {
+    if (visitKey)
+      slot?.write(visitKey, {
+        activeTab,
+        single,
+        comparison,
+        submittedSite,
+        showPrevious,
+        batchInput,
+        submittedBatch,
+        selection,
+        checksOpen,
+        viewMode,
+        history: historyPosition,
+        items: batch.state.items,
+        result: scan.state.result,
+      });
+  }, [
+    activeTab,
+    single,
+    comparison,
+    submittedSite,
+    showPrevious,
+    batchInput,
+    submittedBatch,
+    selection,
+    checksOpen,
+    viewMode,
+    historyPosition,
+    batch.state.items,
+    scan.state.result,
+    visitKey,
+    slot,
+  ]);
+
+  const active = selection?.result ?? scan.state.result;
   const live = scan.state.isStreaming || batch.state.isStreaming;
 
   const updateSingleUrl = useCallback((value: string) => {
-    setSingleUrl(value);
-    setInputEditedSinceResult(true);
+    setSingle({ value, draft: true });
+    setShowPrevious(false);
+    if (!value.trim()) setComparison({ open: false, value: "" });
+  }, []);
+
+  // Reading or re-checking a report isn't an instruction to discard the
+  // link being edited. Fill an untouched or empty field as usual.
+  const showReportUrl = useCallback((url: string) => {
+    setEditingReport(false);
+    setShowPrevious(true);
+    setSingle((field) =>
+      field.draft && field.value.trim() ? field : { value: url, draft: false },
+    );
   }, []);
 
   const startSingleScan = useCallback(async () => {
@@ -115,52 +218,49 @@ function useCreateAnalyzerRuntime(
       setFormError(value.error);
       return;
     }
-    setSelectedResult(null);
-    setInputEditedSinceResult(false);
+    setSelection(null);
+    const url = value.value.normalizedUrl;
+    // The comparison field is available only after the parser loads.
+    const parser = getLoadedLinkParser();
+    const site =
+      comparison.open && parser
+        ? parser.expectedAddress(parser.parse, comparison.value)
+        : null;
+    setSubmittedSite((last) =>
+      site
+        ? { url, site }
+        : !inputEditedSinceResult && last?.url === url
+          ? last
+          : null,
+    );
+    setEditingReport(false);
+    setSingle({ value: singleUrl, draft: false });
+    setComparison({ open: false, value: "" });
+    setShowPrevious(false);
     warmLinkParser();
-    await scan.startScan(value.value.normalizedUrl);
-  }, [scan, singleUrl]);
+    await scan.startScan(url);
+  }, [comparison, inputEditedSinceResult, scan, singleUrl]);
 
-  const startBatchScan = useCallback(async () => {
-    setFormError(null);
-    const urls = batchInput
-      .split("\n")
-      .map((segment) => segment.trim())
-      .filter(Boolean);
-
-    if (!urls.length) {
-      setFormError("Paste at least one link to check.");
-      return;
+  const startBatchScan = (urls: string[]) => {
+    setSubmittedBatch(batchInput);
+    // A row index only belongs to the batch it came from.
+    if (selection?.batchIndex !== undefined) {
+      setSelection({ result: selection.result });
     }
-    if (urls.length > 10) {
-      setFormError(
-        `That's ${urls.length} links. A batch checks up to 10 — remove some and try again.`,
-      );
-      return;
-    }
-
-    const invalid = urls
-      .map((url) => normalizeUrlInput(url))
-      .find((result) => !result.ok);
-    if (invalid && !invalid.ok) {
-      setFormError(invalid.error);
-      return;
-    }
-
-    await batch.startBatch(urls);
-  }, [batch, batchInput]);
+    void batch.startBatch(urls);
+  };
 
   const rescanUrl = useCallback(
     async (url: string) => {
       setFormError(null);
-      setSelectedResult(null);
-      setSingleUrl(url);
-      setInputEditedSinceResult(false);
+      setSelection(null);
+      setSubmittedSite((last) => (last?.url === url ? last : null));
+      showReportUrl(url);
       setActiveTab("single");
       warmLinkParser();
       await scan.startScan(url);
     },
-    [scan],
+    [scan, showReportUrl],
   );
 
   // A result (a fresh scan, or one opened from history or a batch) has
@@ -278,26 +378,44 @@ function useCreateAnalyzerRuntime(
   );
 
   /** Show a stored result (history entry or batch row) as the active one. */
-  const openStoredResult = useCallback((result: AnalysisResult) => {
-    setSelectedResult(result);
-    setSingleUrl(result.url);
-    setInputEditedSinceResult(false);
-    setActiveTab("single");
-    setVerdictFocusRequest((previous) => previous + 1);
-  }, []);
+  const openStoredResult = useCallback(
+    (result: AnalysisResult, batchIndex?: number) => {
+      setFormError(null);
+      setSubmittedSite(null);
+      setSelection({ result, batchIndex });
+      showReportUrl(result.url);
+      setActiveTab("single");
+      setVerdictFocusRequest((previous) => previous + 1);
+    },
+    [showReportUrl],
+  );
+
+  // A submitted address already appears in the report. A new draft, a
+  // shared link's separate editor and a failed request always keep the form.
+  const reportOnly =
+    activeTab === "single" &&
+    !shared &&
+    !!(active || scan.state.isStreaming) &&
+    !inputEditedSinceResult &&
+    !editingReport;
 
   // Group the props each section consumes. Editing a draft changes no
   // result or history prop, so both can keep their rendered content.
   return {
     form: {
+      reportOnly,
       active,
       activeTab,
       batch,
+      batchEdited,
       batchInput,
       formError,
+      comparison,
+      setComparison,
+      typed,
       inputEditedSinceResult,
       live,
-      prefill,
+      prefill: previous?.result || previous?.selection ? null : prefill,
       scan,
       setActiveTab,
       setBatchInput,
@@ -309,17 +427,42 @@ function useCreateAnalyzerRuntime(
       updateSingleUrl,
     },
     results: {
+      reportOnly,
+      inputEditedSinceResult,
+      setEditingReport,
       active,
       activeTab,
       batch,
+      batchEdited,
+      selection,
+      submittedSite,
+      differentDraft: differentDraft(active?.url),
+      showPrevious,
+      setShowPrevious,
+      setActiveTab,
       openStoredResult,
       rescanUrl,
       scan,
       shareResult,
       shared,
+      checksOpen,
+      setChecksOpen,
+      viewMode,
+      setViewMode,
       verdictFocusRequest,
     },
-    history: { drainHistoryQueue, historyQueue, openStoredResult },
+    history: {
+      position: historyPosition,
+      afterReport:
+        activeTab === "batch"
+          ? batch.state.items.length > 0
+          : !!(active || scan.state.isStreaming) &&
+            !selection &&
+            !differentDraft(active?.url),
+      drainHistoryQueue,
+      historyQueue,
+      openStoredResult,
+    },
   };
 }
 
@@ -335,11 +478,7 @@ export function useAnalyzerRuntime() {
   return context;
 }
 
-export function AnalyzerRuntimeProvider({
-  children,
-  shared = null,
-  prefill = null,
-}: {
+interface RuntimeProps {
   children: ReactNode;
   /**
    * The page's `?shared=` link, resolved on the server: the link and its
@@ -352,11 +491,37 @@ export function AnalyzerRuntimeProvider({
    * person to tap Analyze; nothing scans it on arrival.
    */
   prefill?: string | null;
-}) {
-  const value = useCreateAnalyzerRuntime(shared, prefill);
+}
+
+/** Only the App Router entry needs the history key. */
+export function ScannerRuntime(props: RuntimeProps) {
+  const { bfcacheId } = useRouter();
+  // A search-only navigation can reuse the same segment. Distinguish
+  // arrivals by the server's input too. After clearLaunchParams, Back
+  // can still carry the original props alongside the clean address.
+  const visitKey = JSON.stringify([
+    bfcacheId,
+    props.prefill,
+    props.shared?.url,
+    props.shared?.snapshot?.capturedAt,
+  ]);
+  return (
+    <AnalyzerRuntimeProvider {...props} key={visitKey} visitKey={visitKey} />
+  );
+}
+
+export function AnalyzerRuntimeProvider({
+  children,
+  shared = null,
+  prefill = null,
+  visitKey,
+}: RuntimeProps & { visitKey?: string }) {
+  const value = useCreateAnalyzerRuntime(shared, prefill, visitKey);
   return (
     <AnalyzerRuntimeContext.Provider value={value}>
-      {children}
+      <HistoryPositionContext.Provider value={value.history.position}>
+        {children}
+      </HistoryPositionContext.Provider>
     </AnalyzerRuntimeContext.Provider>
   );
 }

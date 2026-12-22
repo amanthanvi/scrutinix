@@ -41,17 +41,44 @@ and ML scoring in one place.
 
 ## Product Surface
 
+- Choose **Try an example** or paste a public link. Scrutinix highlights the
+  registered domain in the browser. The arrow beside the address reveals
+  its parts. The example belongs to `example.org`,
+  even though the address starts with `paypal.com`.
+- Paste a message with one web link into **Single** to pick out the address
+  in your browser. Review the address before scanning. **Expecting a particular
+  site?** compares it with a domain you type. Only this tab shows that
+  comparison. Downloads and shares contain the scan findings alone.
+- Choose **Analyze** to start a check. A scan can visit the link and send it
+  to outside services. Keep password resets, sign-in links and private
+  documents out of scans. **Public links only** shows examples in both modes.
+- Paste one link per line to review a batch. If the Batch editor is empty,
+  pasting several links into Single fills it automatically. Nothing runs
+  until you choose **Start batch**. An invalid line is selected for correction.
 - Single-URL scans stream `scan_started`, `signal_result`, `scan_complete`, and
   `scan_error` events.
 - Batch scans stream per-URL progress and keep one broken URL from aborting the
-  rest of the run.
-- Summary and Full Report modes present the same scan at different levels of
-  density.
-- Share links carry a server-signed snapshot; they do not create a
-  server-side share database. Whoever opens one sees the result first, then
-  "Check another link".
-- `/about` and `/privacy` explain how verdicts are formed and what data stays in
-  the browser.
+  rest of the run. Select a row to open its report without visiting the link.
+  **Back to batch results** returns to the same row. You can edit the list
+  or download completed results as CSV or JSON.
+- The report shows what to do, why, and which site the link belongs to.
+  **8 checks** opens the findings and the threat score when available.
+  **Summary** answers five questions. Open one for its numbered sources.
+  **Full** lists each check with its details. If the link changes hosts,
+  the report names the final destination.
+- Use **Check another link** to edit the address or switch to Batch.
+  Editing a different address tucks away the earlier answer. Choose
+  **Show report** to read it alongside the new draft. Open **History**
+  below the report to revisit saved scans.
+- Opening a saved result or re-scanning leaves a draft in place. After
+  reading **Scoring**, use your browser’s Back button to return
+  to the report and draft. Reloading starts fresh.
+- Share links carry the snapshot in the link itself. A signed result displays
+  for three days after the check. If the signature is missing, invalid or
+  expired, the recipient can review the address and decide whether to scan it.
+  Opening a share never starts a scan.
+- Use **On this page** in `/about` to jump to the scoring rules or in
+  `/privacy` to see which services receive each part of a link.
 
 ## Check links from your phone
 

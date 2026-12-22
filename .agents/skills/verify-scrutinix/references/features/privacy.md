@@ -4,7 +4,9 @@ What stays on the device, what the server and outside services process, and how 
 
 ## Sub-features
 
-- local-history: finished scans live in this browser only, one entry per link, with undo right after a clear
+- Use `On this page` to jump to `What the server does` (`#server`). Check that the heading gets focus and each provider appears under the type of data it receives.
+- Finished scans live in this browser only, one entry per link. Undo is available after a clear until a reload or another save.
+- Browser Back from a reading page can recover an unfinished edit from memory in the same tab. The draft stays out of stored history. Reload to start fresh.
 - server-processing: which outside services receive the link, its hostname, its domain, or only its IP address, and that the server visits the link itself
 - one-time-links: checking a link visits it, which can use up a password-reset or sign-in link
 - caching: complete results are kept for 15 minutes; failed or stopped scans are not

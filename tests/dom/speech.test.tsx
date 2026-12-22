@@ -109,6 +109,7 @@ describe("the scan mode tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
     await screen.findByLabelText(/^scan result: safe$/i);
 
+    fireEvent.click(screen.getByRole("button", { name: "Check another link" }));
     // VoiceOver moves focus as it reads; Batch must not take over then.
     const batch = screen.getByRole("tab", {
       name: "Batch",
@@ -210,6 +211,7 @@ describe("lists, rows, and cells", () => {
     const result = await resultFor("malicious.scrutinix.test");
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     const questions = await screen.findByRole("list", { name: "Questions" });
     expect(questions.getAttribute("role")).toBe("list");
     fireEvent.click(screen.getByRole("switch", { name: /^Summary Full/ }));
@@ -227,6 +229,7 @@ describe("lists, rows, and cells", () => {
     const result = await resultFor("malicious.scrutinix.test");
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     await screen.findByRole("list", { name: "Questions" });
     fireEvent.click(screen.getByRole("switch", { name: /^Summary Full/ }));
 
@@ -242,6 +245,7 @@ describe("lists, rows, and cells", () => {
     const result = await resultFor("malicious.scrutinix.test");
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     await screen.findByRole("list", { name: "Questions" });
     fireEvent.click(screen.getByRole("switch", { name: /^Summary Full/ }));
 
@@ -269,10 +273,11 @@ describe("lists, rows, and cells", () => {
     );
   });
 
-  it("names each strip cell once, its full name and state only on hover", async () => {
+  it("names each strip cell once and gives the full name and state on hover", async () => {
     const result = await resultFor("malicious.scrutinix.test");
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     const strip = await screen.findByRole("toolbar", { name: "Checks" });
     const cells = within(strip).getAllByRole("button");
     expect(cells).toHaveLength(8);
@@ -283,18 +288,27 @@ describe("lists, rows, and cells", () => {
       expect(hover?.getAttribute("aria-hidden")).toBe("true");
     }
     expect(cells[0]?.querySelector("[title]")?.getAttribute("title")).toBe(
-      "VirusTotal — flagged the link",
+      "VirusTotal: flagged the link",
     );
   });
 
-  it("draws the strip's key for the eye only", async () => {
+  it("prints each check state without repeating it in the spoken label", async () => {
     const result = await resultFor("malicious.scrutinix.test");
     renderApp(<OpenStored result={result} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     await screen.findByRole("toolbar", { name: "Checks" });
+    const cells = within(
+      screen.getByRole("toolbar", { name: "Checks" }),
+    ).getAllByRole("button");
     expect(
-      document.querySelector(".sx-legend")?.getAttribute("aria-hidden"),
-    ).toBe("true");
+      cells.map((cell) => cell.querySelector(".sx-check-state")?.textContent),
+    ).toEqual(["Flagged", ...Array(7).fill("No flags")]);
+    for (const cell of cells) {
+      expect(
+        cell.querySelector(".sx-check-state")?.closest("[aria-hidden='true']"),
+      ).toBeTruthy();
+    }
   });
 });
 

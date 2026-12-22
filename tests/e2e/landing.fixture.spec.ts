@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   gotoApp,
   holdScanStream,
+  openChecks,
   releaseScanLines,
   submitSingleScan,
   test as textSizeTest,
@@ -37,7 +38,6 @@ const DESKTOP = { name: "desktop", width: 1280, height: 900, mobile: false };
 
 const VIEWPORTS = [
   PHONE,
-  // 48rem: the score's column starts here.
   { name: "tablet", width: 768, height: 1024, mobile: false },
   DESKTOP,
 ] as const;
@@ -45,9 +45,11 @@ const VIEWPORTS = [
 /** The band's height and where everything from it to the evidence sits. */
 type Layout = {
   band: number;
-  /** What the band says first: the word, the site, the instruction. */
+  /** What the band says first: the word, then the instruction. */
   said: (number | null)[];
   tops: number[];
+  /** The individual checks stay put as each reading arrives. */
+  strip: number[];
   list: "questions" | "rows";
   items: number[];
 };
@@ -64,8 +66,8 @@ type Layout = {
  * The measure is the band's height and where everything from the band to
  * the last question (or row) sits on the page: layout offsets, so neither
  * scrolling nor the viewport's edge hides a move. `list` names what the
- * evidence shows, since a failed scan trades the questions for its eight
- * rows when it lands (it has nothing to answer them with).
+ * evidence shows. When all eight checks return the same failure the
+ * evidence already shows its eight rows before the verdict arrives.
  */
 async function watchLayout(page: Page) {
   await page.addInitScript(() => {
@@ -88,7 +90,9 @@ async function watchLayout(page: Page) {
         band,
         document.getElementById("sx-link-anatomy-heading"),
         document.getElementById("sx-evidence-heading"),
-        document.querySelector('[role="toolbar"][aria-label="Checks"]'),
+        document.querySelector(
+          '#sx-check-index:not([hidden]) [role="toolbar"]',
+        ),
         document.querySelector(
           'ul[aria-label="Questions"], ul[aria-label="Signals"]',
         ),
@@ -96,16 +100,29 @@ async function watchLayout(page: Page) {
       const questions = document.querySelectorAll(
         'ul[aria-label="Questions"] h4',
       );
+      const strip = document.querySelector(
+        '#sx-check-index:not([hidden]) [role="toolbar"], .sx-checks-toggle[aria-expanded="false"] .sx-check-marks',
+      );
+      const stripTop = strip?.getBoundingClientRect().top ?? 0;
       return {
         band: band.getBoundingClientRect().height,
         said: [
           heading,
-          band.querySelector(
-            ":scope > .sx-band-body > .sx-band-head p.sx-band-domain",
-          ),
           band.querySelector(":scope > .sx-band-body > .sx-band-imperative"),
         ].map((node) => (node ? top(node) : null)),
         tops: marks.map(top),
+        strip: strip
+          ? [
+              strip.getBoundingClientRect().height,
+              ...Array.from(
+                strip.querySelectorAll(
+                  ".sx-cell-name, .sx-cell, .sx-check-state",
+                ),
+                (node) =>
+                  Math.round(node.getBoundingClientRect().top - stripTop),
+              ),
+            ]
+          : [],
         list: questions.length > 0 ? "questions" : "rows",
         items: [
           ...(questions.length > 0
@@ -172,7 +189,13 @@ async function layout(page: Page) {
 
 /** From here, anything that moves is the landing's: watch every frame. */
 async function markLanding(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    // A layout read can already see the last streamed answer while that
+    // frame is still waiting to paint. Let it paint before timestamping
+    // the verdict. The stream stays held until the watch is armed.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
     Object.assign(window, { sxLanding: performance.now() });
     (window as unknown as { sxWatch: (on: boolean) => void }).sxWatch(true);
   });
@@ -210,7 +233,7 @@ async function landing(page: Page) {
 
 /**
  * `now` keeps `before`'s band height and positions; with `said`, the
- * band's word, site, and instruction stay put too, and with `items`, every
+ * band's word and instruction stay put too, and with `items`, every
  * answer (or row).
  */
 function expectStill(
@@ -223,9 +246,10 @@ function expectStill(
   if (!now) return;
   expect(now.band, `${at}: band height`).toBe(before.band);
   if (said) {
-    expect(now.said, `${at}: word, site, instruction`).toEqual(before.said);
+    expect(now.said, `${at}: word and instruction`).toEqual(before.said);
   }
   expect(now.tops, `${at}: positions`).toEqual(before.tops);
+  expect(now.strip, `${at}: individual checks`).toEqual(before.strip);
   if (items) {
     expect(now.items, `${at}: answers`).toEqual(before.items);
   }
@@ -276,7 +300,7 @@ function expectNoLayoutShift(
 async function expectChecksLanded(page: Page) {
   await expect(
     page
-      .getByRole("toolbar", { name: "Checks" })
+      .getByRole("button", { name: "8 checks", exact: true })
       .locator('[data-severity]:not([data-severity="pending"])'),
   ).toHaveCount(8);
 }
@@ -289,45 +313,54 @@ for (const viewport of VIEWPORTS) {
       hasTouch: viewport.mobile,
     });
 
-    test(`nothing moves when any verdict lands (${viewport.width}px)`, async ({
-      page,
-      browserName,
-    }) => {
-      test.setTimeout(120_000);
-      await watchLayout(page);
-      await holdScanStream(page);
-      for (const [link, word] of VERDICTS) {
-        await gotoApp(page);
-        await page.evaluate(() => document.fonts.ready);
-        await submitSingleScan(page, link);
-        const checking = page.getByLabel("Scanning URL");
-        await expect(checking).toBeVisible();
-        const started = (await layout(page)).band;
+    for (const expanded of [false, true]) {
+      test(`nothing moves when any verdict lands (${viewport.width}px, ${expanded ? "expanded" : "compact"})`, async ({
+        page,
+        browserName,
+      }) => {
+        test.setTimeout(120_000);
+        await watchLayout(page);
+        await holdScanStream(page);
+        for (const [link, word] of VERDICTS) {
+          await gotoApp(page);
+          await page.evaluate(() => document.fonts.ready);
+          await submitSingleScan(page, link);
+          const checking = page.getByLabel("Scanning URL");
+          await expect(checking).toBeVisible();
+          // Exercise both the compact header and the expanded index. The
+          // check marks must hold their positions when the list is open.
+          if (expanded) await openChecks(page);
+          const started = await layout(page);
 
-        // Every check lands; the verdict hasn't.
-        await releaseScanLines(page, 8);
-        await expectChecksLanded(page);
-        await expect(checking).toBeVisible();
-        const before = await layout(page);
-        expect(before.band, `${link}: checks landing`).toBe(started);
+          // Every check lands; the verdict hasn't.
+          await releaseScanLines(page, 8);
+          await expectChecksLanded(page);
+          await expect(checking).toBeVisible();
+          const before = await layout(page);
+          expect(before.band, `${link}: checks landing`).toBe(started.band);
+          expect(started.strip).toHaveLength(1 + 8 * (expanded ? 3 : 1));
+          expect(before.strip, `${link}: readings landing`).toEqual(
+            started.strip,
+          );
 
-        await markLanding(page);
-        await releaseScanLines(page, 1);
-        await expect(
-          page.getByLabel(`Scan result: ${word}`, { exact: true }),
-        ).toBeVisible();
-        const landed = await landing(page);
-        const after = await layout(page);
-        // An Error result trades its questions for rows (checked below).
-        const still = { said: true, items: word !== "Error" };
-        expectStill(after, before, link, still);
-        if (word === "Error") {
-          expect([before.list, after.list]).toEqual(["questions", "rows"]);
+          await markLanding(page);
+          await releaseScanLines(page, 1);
+          await expect(
+            page.getByLabel(`Scan result: ${word}`, { exact: true }),
+          ).toBeVisible();
+          const landed = await landing(page);
+          const after = await layout(page);
+          const still = { said: true, items: true };
+          expectStill(after, before, link, still);
+          if (word === "Error") {
+            expect([before.list, after.list]).toEqual(["rows", "rows"]);
+            expect(before.items).toHaveLength(8);
+          }
+          expectStillAtEveryFrame(landed.frames, before, link, still);
+          expectNoLayoutShift(landed, browserName, link);
         }
-        expectStillAtEveryFrame(landed.frames, before, link, still);
-        expectNoLayoutShift(landed, browserName, link);
-      }
-    });
+      });
+    }
   });
 }
 
@@ -400,8 +433,7 @@ test.describe("on a phone", () => {
     page,
     browserName,
   }) => {
-    // While the parser loads, the site's line holds the link's whole host,
-    // which the registered domain never outgrows.
+    // Only the address line needs to wait for the parser.
     const link = `https://${"a".repeat(63)}.com/`;
     let releaseParser = () => {};
     const parserHeld = new Promise<void>((resolve) => {
@@ -424,8 +456,7 @@ test.describe("on a phone", () => {
     ).toBeVisible();
     const held = await layout(page);
 
-    // The site's line had nothing to say yet, so only the word and the
-    // instruction are compared; the breakdown below may reflow.
+    // The breakdown below can reflow as the parser lands.
     await markLanding(page);
     releaseParser();
     await expect(
@@ -437,10 +468,9 @@ test.describe("on a phone", () => {
       await layout(page),
     ].entries()) {
       expect(frame?.band, `frame ${index + 1}: band height`).toBe(held.band);
-      expect(
-        [frame?.said[0], frame?.said[2]],
-        `frame ${index + 1}: word and instruction`,
-      ).toEqual([held.said[0], held.said[2]]);
+      expect(frame?.said, `frame ${index + 1}: word and instruction`).toEqual(
+        held.said,
+      );
       expect(frame?.tops[0], `frame ${index + 1}: band`).toBe(held.tops[0]);
     }
     if (browserName === "chromium") expect(landed.recorded).toBe(true);
@@ -467,12 +497,13 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: /analyze url/i }).click();
     await releaseScanLines(page, 8);
     await expectChecksLanded(page);
-    // The address check has failed: the band names no site. (If the check
-    // was still retrying when the scan started, the site's line keeps the
-    // host's room it held then, so the band never shrinks under the reader.)
-    await expect(
-      page.locator(".sx-band-head p.sx-band-domain:not([data-stand-in])"),
-    ).toHaveCount(0);
+    // The unparsed address stays visible without a guessed owner.
+    await expect(page.locator("#sx-link-anatomy")).toContainText(
+      "paypal.com.safe.scrutinix.test",
+    );
+    await expect(page.locator("#sx-link-anatomy .sx-anat-owner")).toHaveCount(
+      0,
+    );
     const before = await layout(page);
 
     await markLanding(page);
@@ -505,6 +536,7 @@ for (const standard of [24, 32]) {
       await gotoApp(page);
       await page.evaluate(() => document.fonts.ready);
       await submitSingleScan(page, "https://error.scrutinix.test/");
+      await openChecks(page);
       await releaseScanLines(page, 8);
       await expectChecksLanded(page);
       const before = await layout(page);
@@ -515,8 +547,9 @@ for (const standard of [24, 32]) {
         page.getByLabel("Scan result: Error", { exact: true }),
       ).toBeVisible();
       const landed = await landing(page);
-      expectStill(await layout(page), before, "Error", { said: true });
-      expectStillAtEveryFrame(landed.frames, before, "Error", { said: true });
+      const still = { said: true, items: true };
+      expectStill(await layout(page), before, "Error", still);
+      expectStillAtEveryFrame(landed.frames, before, "Error", still);
       expectNoLayoutShift(landed, browserName);
     },
   );
@@ -553,6 +586,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         await gotoApp(page);
         await page.evaluate(() => document.fonts.ready);
         await submitSingleScan(page, link);
+        await openChecks(page);
         await releaseScanLines(page, 8);
         await expectChecksLanded(page);
         const before = await layout(page);

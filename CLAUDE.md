@@ -5,12 +5,10 @@
 **Scrutinix** — a FOSS multi-signal URL threat analyzer, live at
 https://www.scrutinix.net. It streams 8 separate security signals
 (VirusTotal, ML ensemble, Google Safe Browsing, threat feeds, SSL, WHOIS,
-DNS, redirect chain) over NDJSON into a single-column product UI in the
-editorial fact-checker identity (P29.6): the link is the claim under
-review, answered with a squared verdict band, the site it really belongs
-to in the serif, the link taken apart, and an eight-cell strip whose
-numbered cells every Summary answer cites. Light and dark themes receive
-equal treatment.
+DNS, redirect chain) over NDJSON. The opening view pairs a compact scanner
+with a day or night harbor. The report centers the verdict, instruction
+and main finding above one highlighted address. Open 8 checks to see
+the evidence behind the verdict.
 
 Operating conventions and learned gotchas live in [`AGENTS.md`](./AGENTS.md).
 `SPEC.md` is the product record; `DESIGN.md` is the design constraint of
@@ -49,39 +47,46 @@ app/
   layout.tsx              # Root layout (ThemeProvider + lazy Sonner + Newsreader via next/font/local)
   page.tsx                # Single-column home: header, headline, ScanForm, ResultsSection, history; ?shared= metadata;
                           #   ?url= prefill (waits for Analyze); a shared link opens recipient-first
-  scrutinix.css           # CSS-only motion/effects + static sx-* component layout (band, anatomy, strip, questions, public tables)
+  scrutinix.css           # CSS-only motion/effects + static sx-* component layout (band, anatomy, strip, questions, reading pages)
   globals.css             # Tailwind v4 + semantic --sx-* theme tokens
   api/analyze/            # POST NDJSON stream (single + batch routes)
-  opengraph-image.tsx     # Default OG card (lib/og/cards.tsx, Newsreader + Geist from disk)
-  og/result/route.tsx     # Per-result share image for ?shared= links (payload-capped)
+  opengraph-image.tsx     # Default OG card (local harbor.svg, Newsreader and Geist)
+  not-found.tsx           # Branded 404 with a direct route back to the scanner
+  og/result/route.tsx     # Verified share image with the local waterline.svg, capped payload
   share/route.ts          # Web Share Target (POST /share): first link -> /?url= (prefill only; no cookie)
 proxy.ts                  # Rate limiting (scan tier for /api/analyze, image tier for /og/result) + CSP nonces
 
 components/
-  ui/                     # Minimal primitives: button, input, textarea, tabs, sonner; icons.tsx (the page's four Lucide icons, inline)
+  ui/                     # Minimal primitives: button, input, textarea, sonner; icons.tsx (inline SVG)
   theme-provider.tsx      # next-themes wrapper (system default)
   theme-toggle.tsx        # Mount-safe light/dark toggle in the header
   scrutinix/
     analyzer-runtime.tsx  # Form, result and history props, active scan, share and re-scan
-    app-header.tsx        # Header: eight-square mark + wordmark, About/Privacy nav, theme toggle
-    app-footer.tsx        # One-line footer
-    scan-form.tsx         # Single/Batch tabs + inputs (id="scan-console")
-    input-panels.tsx      # URL input + Paste + Analyze
-    batch-input.tsx       # Batch textarea, Start batch, and exports (loaded on demand)
-    input-anatomy.tsx     # The typed link taken apart before a scan (captions) + "Expecting a particular site?"
+    scanner-visit.tsx     # Current document's last scanner visit, for browser Back
+    shared-scanner.tsx    # Shared report first in Single, editor before rows in Batch
+    app-header.tsx        # Header: lighthouse + wordmark, About/Privacy nav, theme toggle
+    app-footer.tsx        # Footer links
+    scan-form.tsx         # Single/Batch inputs, paste routing and draft notices (id="scan-console")
+    scan-modes.tsx        # Manually activated tablist with one keyboard stop
+    input-panels.tsx      # Single input, Paste, Clear, example, public-link disclosure and BatchFrame
+    batch-input.tsx       # Batch textarea, original line validation and compact submitted list
+    input-anatomy.tsx     # The typed link taken apart before a scan (optional labels) + "Expecting a particular site?"
     no-link-note.tsx      # /?nolink=1: one muted line under the form, said once via the announcer; goes once the visitor moves on
-    results-section.tsx   # Band → anatomy → strip → Summary questions / Full rows → details → actions; focus + live region
-    verdict-panel.tsx     # VerdictBand (Checking/result/snapshot, one element tree) + VerdictDetails
+    results-section.tsx   # Actions → verdict → address → 8 checks (score, index, Summary / Full, details)
+    verdict-panel.tsx     # VerdictBand, VerdictScore and VerdictDetails
     link-anatomy.tsx      # Registered domain emphasised, look-alike sentence, full-link toggle
-    signal-strip.tsx      # SignalStrip (numbered roving toolbar), SignatureStrip, SignalGlyph, cellNumber
-    signal-cell.tsx       # Server-safe atoms: SignalCell, cellNames, BrandMark
+    signal-strip.tsx      # SignalStrip (numbered roving toolbar), SignatureStrip, cellNumber
+    signal-cell.tsx       # Server-safe atoms: SignalCell, cellNames, checkReadings, BrandMark
     signal-row.tsx        # Typed per-signal disclosure row (<li>, strip cell as marker)
     summary-questions.tsx # Summary: the five questions (h4 each), placeholder while pending, QuestionSources
-    batch-table.tsx       # Batch result list with mini strips
+    batch-table.tsx       # Submitted rows, return focus and scoped downloads
+    result-exports.tsx    # CSV and JSON controls shared by batch results and local history
     result-row.tsx        # Shared history/batch row parts: verdict word (look-alike tone), compact anatomy
     history-section.tsx   # Dynamic-import wrapper; drains completed-result queue
     history-panel.tsx     # Ten rows per page, filter, export across pages, clear and undo
-    public-page-shell.tsx # Shared 71rem shell for /about and /privacy (prose measures, TableFrame, .sx-public tables)
+    public-page-shell.tsx # Focusable section headings on /about and /privacy
+    reading-index.tsx     # Anchor navigation and current section on both reading pages
+    section-link.tsx      # Focus and scroll to sections, update the hash for the reading index
     error-boundary.tsx    # Class-based error boundary
     retryable-chunk.tsx   # Batch and history panels retry failed imports in place
   shared/
@@ -199,42 +204,50 @@ tests/
   the single source of truth for which checks drove the verdict (the strip
   and Full rows never draw them as "found nothing"). Feed-match `detail` is a clause that follows the feed's
   display name ("lists this link as phishing"); `describeFeedMatch` adds it.
-- **Verdict band**: squared, tinted with `--sx-<verdict>-surface` under a
-  heavy top rule in `--sx-<verdict>`; the word stays ink (one colour
-  encoding) and secondary text uses `--sx-<verdict>-ink`. When a verdict
-  lands a keyed `.sx-band-rule` draws over the neutral track (240ms,
-  `--sx-ease-expo`) and the word rises 4px; both are drawn in place under
-  reduced motion. The registered domain sits in the serif under the verdict
-  word (`registeredDomain`; while the parser loads, `holdDomain` is the
-  link's host, whose room the site's line keeps for the whole scan); it
-  only names the site, and the anatomy's
-  `ownershipSentence` stays the one place the owner sentence is said. A
-  scan's band (`room`: Checking, the address check, the verdict) is one
-  height whatever lands: `BandRoom` draws the band's own layout twice
-  more, invisibly (generated stand-ins, a subgrid over the band), filled
-  with the tallest band with something in the score's place and the
-  tallest without (`bandSays` in `verdict-guidance.ts`, which a unit test
-  checks against every branch); Look-alike and Unconfirmed only while the
-  address check leaves them possible (`useRoom`: fixed when a scan
-  starts, never narrowed until the next). The last row is the only
-  flexible one, so unused room opens at the band's foot. Nothing moves
-  when a verdict lands (`tests/e2e/landing.fixture.spec.ts`), except a
-  coverage caveat's lines. An Error band's score place is "Try again",
-  where Cancel stood. The
-  summary sentence ("because" line) yields whenever the questions or rows
-  state the evidence (`evidenceShown`), so in practice only a legacy record
-  shows it. It is the only tinted container; once it mounts, the home
-  headline steps out of sight (still the h1) and the supporting line goes
-  (CSS `:has`), so the verdict owns the one display moment.
+- **Scanner**. A clipboard read requires a click. A user paste can supply
+  one explicit link inside a message. Extract it locally, preserve lists for
+  Batch and never auto-submit. Unencoded whitespace fails URL validation.
+  A possible one-time link gets a warning before either scan action. An edit or clear invalidates
+  outstanding reads. The example uses the same local address breakdown as
+  pasted links and focuses Analyze. Both modes show the notice about visits and outside
+  services when there is input or the visitor opens Public links only.
+  Batch keeps it visible beside Check again. Selecting a completed row
+  opens its report without following the link. Preserve
+  the Single draft when opening or re-checking a result. Restore Batch focus
+  by row position so duplicate links return to the right row.
+  The submitted editor folds under Check another link. Open 8 checks for the
+  score and evidence, a question for numbered sources and verdict details for Scoring.
+  Editing a different link folds the previous report until the visitor
+  asks for it. Keep the submitted expected domain in the visit only, bound
+  to the normalized link. A Safe mismatch without a look-alike reads
+  “Different site” and leaves the underlying verdict in details. Never add
+  that comparison to the scan record or the shared payload.
+- **Back from a reading page**. A layout-scoped slot holds one visit in
+  memory. The App Router's `bfcacheId` distinguishes Back from a fresh visit.
+  Incoming shares and prefills always take precedence. Leave drafts out of
+  URLs, history state, browser storage and server requests. Reuse completed
+  data without submitting again, and leave interrupted rows stopped.
+- **Verdict**. Give the word the corresponding `--sx-<verdict>-fg` on
+  the open sky. Download, Share and Re-scan sit above the answer. The
+  link anatomy highlights the registered domain once and supplies the
+  ownership sentence. Keep coverage caveats and cross-host destinations
+  visible. Omit a redundant summary when the evidence is open.
+  `BandRoom` reserves space for the instruction and finding or action.
+  The word has its own slot. `useRoom` keeps potential address warnings
+  in the set of outcomes until the next scan. Test the transition with
+  checks both closed and open in `tests/e2e/landing.fixture.spec.ts`.
+  When a scan fails, Try again replaces Cancel. Inside 8 checks, pair
+  the labeled score meter with confidence where applicable. Keep the
+  scoring link inside How we reached this verdict.
 - **Summary questions**: Summary answers five plain questions
   (`lib/domain/summary-questions.ts`, which holds every Summary string), in
   fixed order with a fixed mapping so each check is cited by exactly one:
-  "Has it been reported?" (VirusTotal, Safe Browsing, threat feeds), "Where
-  would it take me?" (redirects and the final page), "What else raises
-  concern?" (link pattern model, registration), "Does HTTPS make it safe?"
-  (certificate), "What did the other checks find?" (DNS, hosting network).
-  Each has a short answer, one "why it matters" clause, its sources (strip
-  cell names, `QuestionSources`), and an optional disagreement sentence
+  "Has it been reported?" (VirusTotal, Safe Browsing, threat feeds),
+  "Where does it lead?" (redirects and the final page), "Any other warnings?"
+  (link pattern model, registration), "Does HTTPS make it safe?"
+  (certificate), "What does DNS show?" (DNS, hosting network).
+  Keep the answer visible. Opening a question reveals numbered sources,
+  supporting facts, an explanation and an optional disagreement sentence
   when checks conflict in a way a reader would notice (lists clean on a
   brand-new domain, a list hit VirusTotal hasn't caught, the pattern model
   flagging what every list passed, naming whichever member flagged it, a
@@ -274,13 +287,16 @@ tests/
   text wraps anywhere (long hosts break, never truncate). The sources line
   has two parts: an `sr-only` plain list ("Sources: VirusTotal, Safe
   Browsing"), which is what assistive technology hears and what a copy
-  gives, and the numbered "From 1 VirusTotal · 3 Safe Browsing" line,
+  gives, and the corresponding numbers with visible names,
   which is `aria-hidden` and `select-none`. The
   owner and look-alike are stated by the anatomy, never by a question; the
   evidence below states all eight checks. Legacy records, Error results, and
   shared snapshots get no questions. An Error result has one view, its
   eight rows, so it draws no Summary/Full switch (a switch must never claim
   a view that isn't shown); the stored choice carries to the next result.
+  Identical failures share one visible reason above or below the eight
+  numbered names. Each focused row retains its spoken reason. Distinct
+  reasons stay with their checks.
   Full keeps the eight rows. A strip cell focuses its question in Summary
   and its row in Full or on an Error result, opening the row when it has
   evidence (an Error's rows have none, so its strip hint says "Each check
@@ -293,10 +309,10 @@ tests/
   partial a centred short block, failed an outline, didn't-apply dashed,
   running the empty track. `tests/unit/contrast.test.ts` checks the shapes stay
   distinct and each mark stands 3:1 off the track. One grammar for
-  progress, rows, history/batch, mark, icons, and OG images
+  progress, evidence rows and signed result images
   (`lib/og/cards.tsx` mirrors the shapes). Entries saved before signals were
   kept (`isLegacySignalRecord`: every check carries the sanitizer's
-  `MISSING_SIGNAL_DATA`) draw empty glyph slots and a plain note, never
+  `MISSING_SIGNAL_DATA`) show a plain note, never
   eight "failed" cells; a real all-failed scan still draws them. The feeds
   cell is flagged only for a listing `feedMatchWeight` rates high (the one
   the confidence math counts as the feeds flagging it); a listing of other
@@ -307,11 +323,13 @@ tests/
   cell didn't apply, it counts as skipped in confidence, and it is not
   partial. The live
   strip heads Evidence as its index: cells numbered 1-8 (`cellNumber`, in
-  `signalNames` order, `aria-hidden` tags), and each question's "From" line
+  `signalNames` order, `aria-hidden` tags), and each question's citation
   (`QuestionSources`) cites the same numbers while assistive technology
-  hears "Sources: <names>". Phones get two columns of four 44px rows, so
+  hears "Sources: <names>". A check has a visible short reading and its
+  accessible description gives the finding. Reserve the widest reading to
+  avoid a jump when a check finishes. Phones get two columns of four rows, so
   the roving keys follow the layout (`stripColumns`): Left/Right always step
-  in order; Up/Down step in order on phones and move a row from 40rem.
+  in order; Up/Down step in order on phones and move a row from 40rem, stopping at the edge. Scored citations stand out in Summary. Full rows link to the associated check in the points tables on About.
 - **Link anatomy**: `lib/domain/link-anatomy.ts` is isomorphic (tldts passed
   in). In the browser it ships only in the lazy parser chunk
   (`lib/client/link-parser.ts`, reached through `getLoadedLinkParser()` or
@@ -325,7 +343,7 @@ tests/
   band, history/batch rows, the live region, and the share card; its band
   shows no score, and the details state the checks' own verdict and score
   (`getUnderlyingVerdictNote`). `getVerdictGuidance` returns the
-  action-only imperative, `tone: "unknown"` (the band, rows, and OG card
+  action-only imperative, `tone: "suspicious"` (the band, rows, and OG card
   use it, never the raw verdict), and a `confidenceNote` in place of "High
   confidence". The owner fact is
   stated once, by `ownershipSentence` (anatomy, live region, share
@@ -416,7 +434,7 @@ tests/
   documents Android, the iOS Shortcut steps, and the bookmarklet.
 - **Recipient-first shared view**: when the page opens on a shared link
   (verified, unverified, or expired), `app/page.tsx` renders the results
-  section first (band, anatomy, strip when verified) and the form under
+  section first (verdict, anatomy, folded checks when verified) and the form under
   "Check another link", with an `sr-only` h1; the order holds for the
   visit, so a fresh scan replaces the band in place. Once any result
   replaces what the page opened on, `clearLaunchParams` drops `shared`,
@@ -440,9 +458,9 @@ tests/
   600/opsz 60, 46,864 bytes) in `fonts/newsreader/` (OFL), loaded by
   `next/font/local` on `<html>`; `--font-display` reads its variable and
   Tailwind's `font-serif` points at it. It sets the headline, verdict word,
-  registered domain, score, imperative, owner sentence, Summary questions
-  and answers, section titles, wordmark, and public titles; the interface is
-  the system sans and the link/data the system mono. `bundleBudget.fontBytes`
+  score, owner sentence, Summary questions, section
+  titles and wordmark. The system sans handles controls, instructions and
+  answers. System mono distinguishes URLs and data. `bundleBudget.fontBytes`
   is 48,000: a third cut or face trips it. Share cards read the same cuts as
   TTF.
 - **Type scale**: custom `text-*` steps live in `@theme`; `lib/utils.ts`
@@ -458,26 +476,30 @@ tests/
   `MANY_ADDRESS_RECORDS`).
 - **Contrast guard**: `scripts/check-contrast.mjs` (unit suite) asserts every
   token pair in both themes; extend its `PAIRS` when adding a token.
-- **Ink buttons, static accent**: filled controls use `--sx-button*` (ink);
-  the blue `--sx-accent` marks only links, focus, the caret, and selection.
-  Verdict colors appear only where a verdict is stated.
+- **Action colors**. Filled actions use `--sx-button*` (cobalt by day,
+  sky blue by night). Use `--sx-accent` for links and selection,
+  `--sx-focus-ring` for keyboard focus and `--sx-lamp` for the registered
+  domain highlight. Verdict colors belong to results and their evidence.
 - **E2E fixtures**: `SCRUTINIX_TEST_FIXTURES=1` provides deterministic offline
   scenarios under `npm run test:e2e`. Fixtures score unknown hosts Safe, so
   fixture mode signs shares only with the published e2e key, and that key
   signs nothing outside fixture mode (`shareSecretProblem` in `env.ts`).
-- **CSS layering**: `app/globals.css` owns semantic tokens;
-  `app/scrutinix.css` owns prefixed motion/effect utilities and the static
-  layout of the identity's components (`.sx-band-*`, `.sx-anat*`,
-  `.sx-strip*`, `.sx-question*`, `.sx-public` tables): as Tailwind strings
-  they pushed the shared first-load chunk past Turbopack's split point. Its
-  rules are unlayered, so they beat Tailwind utilities on the same element:
-  give a variant its own class rather than a utility. Motion is CSS-only,
-  under 300ms, and respects `prefers-reduced-motion`.
+- **CSS layering**. `app/globals.css` owns semantic tokens. `app/scrutinix.css`
+  owns the component layouts, cell shapes and CSS-only motion. Rules there
+  take precedence over utilities except for shared `.sx-button` variants in
+  `@layer components`, which allow local spacing and size utilities. Keep
+  transitions below 300ms and respect `prefers-reduced-motion`.
+- **Artwork**. `public/harbor.svg` responds to the page's color scheme.
+  The default share card reads its daylight palette on the server. Keep
+  the explicit trace in `next.config.ts` and check the rendered image
+  after editing the SVG. `public/waterline.svg` appears on result share cards.
+  Keep illustrations off the report itself. `npm run icons` rebuilds the lighthouse
+  icons from `lib/brand-mark.ts`.
 
 ## Stack
 
 - Node 24 LTS, Next.js 16, React 19, TypeScript 5.9 (strict + noUncheckedIndexedAccess)
-- Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), Radix, four inline Lucide SVG icons, Zod 4, idb, sonner,
+- Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), native mode buttons, inline SVG icons, Zod 4, idb, sonner,
   next-themes, local `@huggingface/transformers`
 - ESLint 10 with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
 - Vitest, MSW, fake-indexeddb, Playwright, axe-core, Lighthouse

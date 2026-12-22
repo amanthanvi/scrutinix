@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ScanForm } from "@/components/scrutinix/scan-form";
+import { BatchTable } from "@/components/scrutinix/batch-table";
 import { getLinkParserStatus } from "@/hooks/use-link-anatomy";
 import { downloadTextFile } from "@/lib/client/export";
 
@@ -41,36 +41,17 @@ vi.mock("@/lib/client/export", async (importOriginal) => ({
 
 const download = vi.mocked(downloadTextFile);
 
-vi.mock("@/components/scrutinix/analyzer-runtime", () => ({
-  useAnalyzerRuntime: () => ({
-    form: {
-      active: null,
-      activeTab: "batch",
-      batchInput: "",
-      formError: null,
-      inputEditedSinceResult: false,
-      shared: null,
-      singleUrl: "",
-      scan: { state: { isStreaming: false, error: null }, cancelScan: vi.fn() },
-      batch: {
-        state: {
-          results: [storedResult("safe", LOOK_ALIKE_URL)],
-          isStreaming: false,
-          error: null,
-        },
-        cancelBatch: vi.fn(),
-      },
-      setActiveTab: vi.fn(),
-      setBatchInput: vi.fn(),
-      setFormError: vi.fn(),
-      startBatchScan: vi.fn(),
-      startSingleScan: vi.fn(),
-      updateSingleUrl: vi.fn(),
-    },
-  }),
-}));
-function renderForm() {
-  return render(<ScanForm />);
+function renderBatch() {
+  const result = storedResult("safe", LOOK_ALIKE_URL);
+  return render(
+    <BatchTable
+      items={[{ index: 0, url: result.url, status: "complete", result }]}
+      isStreaming={false}
+      results={[result]}
+      draftEdited
+      onSelectResult={vi.fn()}
+    />,
+  );
 }
 
 function exportedRow(): string {
@@ -81,8 +62,7 @@ function exportedRow(): string {
 // In order: the parser is cached at module level once it loads.
 describe("batch CSV export while the link parser settles", () => {
   it("says the look-alike column wasn't checked when the parser can't load", async () => {
-    const { unmount } = renderForm();
-    // Batch loads on demand: wait for its controls.
+    const { unmount } = renderBatch();
     fireEvent.click(
       await screen.findByRole("button", { name: "Export batch CSV" }),
     );
@@ -100,8 +80,7 @@ describe("batch CSV export while the link parser settles", () => {
     download.mockClear();
     parser.fail = false;
     parser.hold();
-    const { unmount } = renderForm();
-    // Batch loads on demand: wait for its controls.
+    const { unmount } = renderBatch();
     fireEvent.click(
       await screen.findByRole("button", { name: "Export batch CSV" }),
     );

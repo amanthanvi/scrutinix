@@ -33,8 +33,21 @@ const initialState = (): ScanState => ({
   cached: null,
 });
 
-export function useScanStream(onComplete?: (result: AnalysisResult) => void) {
-  const [state, setState] = useState<ScanState>(initialState);
+export function useScanStream(
+  onComplete?: (result: AnalysisResult) => void,
+  previous?: AnalysisResult | null,
+) {
+  const [state, setState] = useState<ScanState>(() => {
+    const initial = initialState();
+    return previous
+      ? {
+          ...initial,
+          url: previous.url,
+          result: previous,
+          signals: previous.signals,
+        }
+      : initial;
+  });
   const request = useNdjsonRequest({
     endpoint: "/api/analyze",
     requestLabel: "Scan request",

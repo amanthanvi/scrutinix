@@ -3,12 +3,46 @@ import { describe, expect, it } from "vitest";
 import { isBlockedNetworkAddress } from "@/lib/domain/blocked-address";
 import {
   createCacheKey,
+  mayBeOneTimeLink,
   displayUrlOf,
   normalizeUrlInput,
   simplifyUrlForMatching,
 } from "@/lib/domain/url";
 
+describe("mayBeOneTimeLink", () => {
+  it("recognizes common one-use routes and query keys locally", () => {
+    for (const path of [
+      "/reset-password/new",
+      "/magic_link",
+      "/?access_token=a",
+      "/?otp=123",
+      "/?%74oken=x",
+    ]) {
+      expect(mayBeOneTimeLink("example.org" + path)).toBe(true);
+    }
+    for (const address of [
+      "example.org/login",
+      "example.org/?q=token",
+      "example.org/tokenization",
+      "not a link",
+    ]) {
+      expect(mayBeOneTimeLink(address)).toBe(false);
+    }
+  });
+});
+
 describe("normalizeUrlInput", () => {
+  it("keeps ambiguous messages out of the URL path", () => {
+    for (const text of [
+      "https://example.org/pay or https://other.org",
+      "example.org/path and my private note",
+      "not a link",
+    ]) {
+      expect(normalizeUrlInput(text).ok).toBe(false);
+    }
+    expect(normalizeUrlInput("  example.org/a%20b  ").ok).toBe(true);
+  });
+
   it("normalizes hostnames by defaulting to https", () => {
     const result = normalizeUrlInput("example.com");
 

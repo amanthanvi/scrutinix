@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import {
   PROSE,
   PublicPageShell,
-  SectionHeading,
+  type ReadingSection,
 } from "@/components/scrutinix/public-page-shell";
 import { SHARE_MAX_AGE_WORDS } from "@/lib/domain/signal-signature";
 
@@ -13,53 +13,167 @@ export const metadata: Metadata = {
     "What Scrutinix keeps in your browser, which services check your link, and how shared links work.",
 };
 
-const sections = [
+const sections: ReadingSection[] = [
   {
+    id: "history",
     title: "What stays local",
-    body: "Finished scans are saved in your browser on this device only, one entry per link. A new scan of the same link replaces the older one. Clearing history removes them, and you can undo that right away.",
+    body: (
+      <>
+        <p className={PROSE}>
+          Each new scan replaces the previous result for that link. You can undo
+          Clear all until you reload or save another scan. We keep no scan
+          history on our server.
+        </p>
+        <p className={PROSE}>
+          This tab keeps your draft when you open About or Privacy. Unsent edits
+          stay out of history.
+        </p>
+        <p className={PROSE}>
+          Single extracts links from pasted messages in your browser. Site
+          comparisons stay in this tab and never appear in history, downloads or
+          shared results.
+        </p>
+      </>
+    ),
   },
   {
-    title: "What the server does",
-    body: "To check a link, our server sends it to VirusTotal, Google Safe Browsing, and the abuse.ch URLhaus feed, and sends its hostname to the abuse.ch ThreatFox feed. It sends the domain name to the Spamhaus and SURBL blocklists, and to rdap.org, which passes the registration lookup on to the domain's registry (WHOIS). It sends only the IP address of the link's server to Team Cymru, to learn which network it belongs to. It downloads the OpenPhish list and matches the link against it on our server, so the link is not sent to OpenPhish. It also visits the site to read its security certificate and redirects, and looks up its DNS records. Each of these services handles what it receives under its own privacy policy. We never store your history.",
-  },
-  {
+    id: "private-links",
     title: "Private and one-time links",
-    body: "Checking a link visits it, the way a browser would. That can use up a one-time link, such as a password reset or a sign-in link, so check those only if you are willing to lose them. If VirusTotal has never seen a link before, it scans it, and the link can then become visible to VirusTotal's users.",
+    body: (
+      <p className={PROSE}>
+        Keep private documents out of scans. Visiting a link can use up a
+        password reset or one-time sign-in. If VirusTotal has never seen a link,
+        we submit it for analysis. The link may then become visible to
+        VirusTotal users.
+      </p>
+    ),
   },
   {
+    id: "server",
+    title: "What the server does",
+    body: (
+      <>
+        <p className={PROSE}>
+          Our server visits the site to check its certificate and follow
+          redirects. It also looks up DNS records. Each outside service handles
+          the information it receives under its own privacy policy.
+        </p>
+        <dl className="sx-terms sx-recipients">
+          <dt>Full link</dt>
+          <dd>
+            VirusTotal, Google Safe Browsing and the abuse.ch URLhaus feed.
+          </dd>
+          <dt>Hostname</dt>
+          <dd>The abuse.ch ThreatFox and URLhaus feeds.</dd>
+          <dt>Registered domain</dt>
+          <dd>
+            The Spamhaus and SURBL blocklists, plus rdap.org, which forwards the
+            registration lookup to the domain&apos;s registry.
+          </dd>
+          <dt>Server IP address</dt>
+          <dd>Team Cymru receives only the address to identify the network.</dd>
+        </dl>
+        <p className={PROSE}>
+          We download the OpenPhish list and match links on our server.
+          OpenPhish never receives your link.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "cache",
     title: "Cached results",
-    body: "When every check completes, we keep the result for 15 minutes so a repeat check is fast. If any check failed or the scan was stopped, we don't keep the result, so checking again runs every check again. Some checks reuse reference data they downloaded recently: the OpenPhish list for up to 15 minutes, and the names of networks for up to a day. When the shared cache is on, it deletes the result after those 15 minutes. A copy in the server's memory is never reused after 15 minutes, but it can stay in memory until the same link is checked again, newer results crowd it out, or the server restarts.",
+    body: (
+      <>
+        <p className={PROSE}>
+          We reuse complete results for 15 minutes. Failed, incomplete or
+          stopped scans always run again.
+        </p>
+        <p className={PROSE}>
+          The shared cache deletes its copy after 15 minutes. An expired copy
+          can remain in server memory until the next scan of that link, a newer
+          entry replaces it or the server restarts.
+        </p>
+        <p className={PROSE}>
+          We also reuse the OpenPhish list for up to 15 minutes and network
+          names for up to a day.
+        </p>
+      </>
+    ),
   },
   {
+    id: "logging",
     title: "Logging",
-    body: "Our logs keep timings and a scrambled fingerprint of the link, never the link itself. Our hosting provider keeps its own record of the pages requested, so a link carried in a page's address, such as a link opened with ?url= (including after you share one to Scrutinix) or a shared result, can appear in its request logs for a limited time under its own policy.",
+    body: (
+      <p className={PROSE}>
+        Our logs keep timings and a scrambled fingerprint of the link. They
+        never include the link itself. Our hosting provider records page
+        requests separately. Links in a page address, such as a shared result or
+        a link filled in with <code className="whitespace-nowrap">?url=</code>,
+        can appear in those logs for a limited time under the provider&apos;s
+        policy.
+      </p>
+    ),
   },
   {
+    id: "rate-limits",
     title: "Rate limits",
-    body: "To limit how many checks one connection can run, we count requests by IP address. When the shared rate limiter is on, it stores that IP address with each count, and the counts expire after about 2 minutes (the per-minute limit) and about 48 hours (the daily limit). Otherwise the counts stay in the server's memory.",
+    body: (
+      <p className={PROSE}>
+        To limit scans from a single connection, we count requests by IP
+        address. When we use a shared rate limiter, it stores that address with
+        each count. The per-minute count expires after about 2 minutes and the
+        daily count after about 48 hours. Otherwise the counts stay in server
+        memory.
+      </p>
+    ),
   },
   {
+    id: "shared-results",
     title: "Shared links",
-    body: `A shared link carries the result inside the link itself: the verdict, the link, when it was checked, a one-line summary, the eight check results, and the facts its advice rests on (how sure the checks were, whether any check flagged the link or didn't finish, and whether threat reports confirmed it). We have no database of shared links. Our server signs each link it creates, so it can tell its own results from edited ones: a link without a valid signature opens as a link to check yourself, with no verdict and no preview of one. Opening a shared link sends it to our server so it can check the signature; the link inside is not scanned unless you choose to scan it. When a chat app previews a signed link, our server draws the preview image from what is in the link and doesn't save it, though the image may be cached for up to an hour so previews load fast. A shared result shows one moment in time, so a signed link shows its result for ${SHARE_MAX_AGE_WORDS} after the check, then opens as a link to check yourself.`,
+    body: (
+      <>
+        <p className={PROSE}>
+          A shared result travels inside the link itself. Anyone with the link
+          can read the scanned address, verdict, check time, summary and eight
+          check results. It also carries the facts behind the advice, including
+          confidence, warnings, unfinished checks and confirmation from threat
+          reports. We have no database of shared links.
+        </p>
+        <p className={PROSE}>
+          When you open a shared link, our server checks its signature. A valid
+          signature lets us show the result for {SHARE_MAX_AGE_WORDS} after the
+          check. An expired, unsigned or edited link opens without a verdict or
+          a result preview. We scan the address inside only if you ask us to.
+        </p>
+        <p className={PROSE}>
+          When a chat app requests a preview, our server draws it from the
+          signed link. The image may stay in a cache for up to an hour.
+        </p>
+      </>
+    ),
   },
   {
+    id: "share-to",
     title: "Sharing to Scrutinix",
-    body: "When you share a link to Scrutinix from your phone, your phone sends what you shared to our server, which keeps only the first web link, discards the rest, and logs none of it. Scrutinix opens with that link filled in and taken apart, and checks it only when you tap Analyze. A link that opens Scrutinix with a link filled in, from a bookmarklet, a Shortcut, or another site, works the same way.",
+    body: (
+      <p className={PROSE}>
+        When you share something from your phone to Scrutinix, your phone sends
+        it to our server. We take the first web link, discard the rest and log
+        none of it. Scrutinix fills in the link and shows its parts. You choose
+        when to tap Analyze. A link filled in by a bookmarklet, a Shortcut or
+        another site works the same way.
+      </p>
+    ),
   },
-] as const;
+];
 
 export default function PrivacyPage() {
   return (
     <PublicPageShell
       title="Your history stays in your browser."
-      lead="To check a link, our server visits it and asks outside services about it. Your history stays in your browser, and shared links carry their result inside the link."
-    >
-      {sections.map((section) => (
-        <section key={section.title} className="flex flex-col gap-4">
-          <SectionHeading>{section.title}</SectionHeading>
-          <p className={PROSE}>{section.body}</p>
-        </section>
-      ))}
-    </PublicPageShell>
+      lead="Only scan public links. Our server and outside services receive the link you check."
+      sections={sections}
+    />
   );
 }

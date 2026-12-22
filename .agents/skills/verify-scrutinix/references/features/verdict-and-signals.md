@@ -4,28 +4,30 @@ The verdict band, the threat-score meter, the numbered eight-cell strip, Summary
 
 ## Sub-features
 
-- band: region `Scan result: <word>`; h2 the word, the registered domain in serif under it, one instruction, then a last line (confidence, or a note in its place) with `How scoring works`. An Error band has no last line: button `Try again` (it scans the link again) stands in the score's place, where `Cancel scan` stood; a verified shared band has its check time and `Run a fresh scan` there instead. The band is the only tinted container; its tone follows the word shown, the word itself stays ink.
-- landing: a scan's band (`Scanning URL`, `Checking the link's address`, and the verdict it lands as) is one height whatever lands, so nothing on the page moves when the verdict arrives; the last line sits at the band's foot, so a verdict with less to say (Unknown, Look-alike) shows room above the hairline and an Error band, like Checking, at its foot. The band holds no room for `Look-alike` or `Unconfirmed` once the link parser has ruled them out at the scan's start. `tests/e2e/landing.fixture.spec.ts` holds every fixture verdict to zero band growth and unchanged positions at every frame of the landing at 375px, 768px, and 1280px in every engine, and to zero recorded layout shift in Chromium, the only engine with the Layout Instability API (an Error result still trades its questions for its eight rows; a result with a coverage caveat adds only the caveat's lines). The score (or `Cancel scan`, or `Try again`) sits under the instruction below 48rem and in its own column from 48rem; a band with nothing there gives its word the full width.
+- The `Scan result: <word>` region holds the verdict, instruction, useful finding and any relevant coverage warning. Error offers `Try again`. The highlighted address follows. Open `8 checks` for the score and confidence when available. Find `Scoring` under `How we reached this verdict`. A verified share has a timestamp, `Run a fresh scan` and only the signed readings when present.
+- Check the transition from `Scanning URL` through any address check to the final verdict. `tests/e2e/landing.fixture.spec.ts` measures the positions at each frame at 375px, 768px and 1280px, with `8 checks` both closed and open. Chromium also records layout shifts. Coverage caveats and long destinations can take extra lines.
 - words: `Safe`, `Suspicious`, `Malicious`, `Critical`, `Unknown`, `Error`, plus two presentation words for a Safe result:
   - `Look-alike`: the link spells out another site. Instruction `Don't sign in or enter details here.`, no meter, and in place of confidence `No check flagged it, but the name is misleading.` (or `The checks found nothing serious, but the name is misleading.` when some finding scored); the details state `No check flagged it: on their own, the checks scored it Safe, <n> out of 100.` (or `On their own, the checks scored it Safe, <n> out of 100.`)
   - `Unconfirmed`: the link parser that spots look-alikes failed to load. Instruction `Check the link's address before you open it.`, no meter, `We couldn't check whether this address imitates another site.`; the details state the checks' own verdict and score the same way as a Look-alike's
   - The stored verdict and score never change; history and batch rows, the live region, and share cards say the same word.
 - instructions: Safe `Looks safe to open.` (or `Probably safe — still check who sent it.` when confidence is below high, a check failed or only partly finished, or there were minor warning signs), Suspicious `Don't sign in or enter payment details here.`, Malicious `Don't open this link.`, Critical `Don't open this link — it's a known threat.` when a reputation source confirmed it, Unknown `We couldn't check this link — treat it as unsafe.`, Error `The scan failed — try again.`
-- meter: `Threat score` with `aria-valuenow` and `Safe band 0–24` style text beside it; absent for Unknown, Error, Look-alike, Unconfirmed, and every shared snapshot
-- strip: toolbar `Checks`, eight numbered buttons named `<cell>: <finding>` in fixed order (VirusTotal, Link pattern, Safe Browsing, Threat feeds, Certificate, Registration, DNS, Redirects), and nothing else inside it. In Summary a cell moves focus to the question citing it (description `Each check moves to the question it answers below.`); in Full it opens and focuses its row (`Each check opens its evidence below.`). Each mode's description is its own hidden element (`#sx-strip-hint-question`, `-row`, `-status-row`) outside the toolbar: Safari kept the first one's words when one element's text changed. Arrow keys move between cells. A cell has no `title` (it was read as a second name); its full name and state (`VirusTotal — found nothing`) show on hover from an `aria-hidden` wrapper. A key under it (hidden from assistive technology) names all six settled states from the scan's start: `Flagged the link`, `Found a warning sign`, `Gave a partial answer`, `Found nothing`, `Couldn't run`, `Didn't apply`.
-- summary: list `Questions` (`role="list"` on the `ul`, as on every unstyled list: Safari reads a `list-style: none` list as a group with no count), five `li[data-question]`, each an h4, a line naming the numbered checks its answer rests on (`From 1 VirusTotal · …` on screen; `Sources: …`, or `Source: …` for a single check, when read or copied), and the answer:
+- `Different site` appears when an otherwise Safe result belongs to a different domain than the one entered. Like `Look-alike`, it has a caution tone and the underlying score in details. A saved or shared result has no expected site.
+- meter: `Threat score` with `aria-valuenow` and a range such as `Safe band 0–24` in its title; absent for Unknown, Error, Look-alike, Different site, Unconfirmed, and every shared snapshot
+- Open `8 checks`. The `Checks` toolbar contains eight numbered buttons in order. VirusTotal, Link pattern, Safe Browsing, Threat feeds, Certificate, Registration, DNS and Redirects each carry a mark and a short reading. The accessible name includes both visible lines, for example `VirusTotal: Flagged`. The description gives the full finding. The six settled readings are `Flagged`, `Warning sign`, `Partial`, `No flags`, `Couldn't run` and `Didn't apply`. A pending check reads `Checking`. Check names, marks and readings hold their positions as the stream arrives.
+- Arrow keys move between cells. In Summary a cell focuses the question citing it. In Full the same button opens its row. The toolbar describes the destination using its own hidden text for each view (`#sx-strip-hint-question`, `-row`, `-status-row`), outside the toolbar. The button itself has no title. The visual label has a hover title with the full signal name and state.
+- summary: list `Questions` (`role="list"` on the `ul`, as on every unstyled list: Safari reads a `list-style: none` list as a group with no count), five `li[data-question]`, each with an h4 and a visible answer. Open the question for numbered citations, context, explanation and any disagreement. Copied and spoken sources use the check names.
   - `reported`: `Has it been reported?`
-  - `destination`: `Where would it take me?`
-  - `concern`: `What else raises concern?`
+  - `destination`: `Where does it lead?`
+  - `concern`: `Any other warnings?`
   - `https`: `Does HTTPS make it safe?`
-  - `other`: `What did the other checks find?`
+  - `other`: `What does DNS show?`
 - full: switch `Summary Full signal list` (`aria-checked="true"` on Full), list `Signals`, eight `li[data-signal]` rows reading `<Label>: <finding>`. A row with evidence is a disclosure of label and value pairs whose `summary` is named `<Label>: <finding>` (its drawn text is `aria-hidden`, so it is read once); a row without evidence is a plain item with no name of its own, its one spoken string `<Label>: <finding>` (`sr-only`), so it is not a named group read twice
 - error: an Error result has one view, its eight rows, and no switch (there is nothing to answer the questions with, so no control offers Summary); its rows hold no evidence, so a strip cell focuses its row without opening anything and the toolbar's description is `Each check moves to its row below.`; the chosen view comes back for the next result
 - details: `How we reached this verdict` (closed): `What we found`, `What to do`, `Caveats`, `Why <level> confidence`, then `<n>/8 checks · <ms> ms · finished <time>`, or for a cache hit `<n>/8 checks · checked <time the evidence was gathered> · cached` (no duration), and `Reference: <scan id>` once for a failed or partial scan
 
 ## How to get to it (user POV)
 
-Run a scan. The verdict word is the heading of region `Scan result: <word>`, with the site the link belongs to under it and what to do under that. Under the link taken apart, Evidence starts with the numbered strip; click a cell to jump to the answer that uses it. Summary is the default. Click the Summary / Full switch to see every check. Click a row that has a chevron to read the evidence pairs.
+Run a scan. The verdict word is the heading of region `Scan result: <word>`, followed by the instruction and any main finding. Under the link taken apart, open `8 checks` and click a cell to jump to the answer that uses it. Summary is the default. Each visible label selects its own view. Click the center or press Space or Enter on the switch to toggle views. Click a row that has a chevron to read the evidence pairs.
 
 Fixture URLs, typed as a person would:
 
@@ -34,7 +36,7 @@ Fixture URLs, typed as a person would:
 - `https://feed-hit.scrutinix.test/payload.exe` shows `Malicious`; `reported` says `URLhaus lists this link as active malware distribution (listed 6 hours ago).`; the Full row is `Threat Feeds: URLhaus lists this link as active malware distribution.`
 - `https://critical.scrutinix.test/login` shows `Critical`, `Don't open this link — it's a known threat.`, and a score of 80 or more
 - `https://unreachable.scrutinix.test/` shows `Unknown`, `We couldn't check this link — treat it as unsafe.`, no meter, and `destination` says `We couldn't reach the site, so we can't say where it leads.`
-- `https://error.scrutinix.test/` shows `Error`, `The scan failed — try again.`, button `Try again` in the score's place, eight rows `This check could not be completed.`, no `Summary Full signal list` switch, and a `Reference:` line in the details
+- `https://error.scrutinix.test/` shows `Error`, `The scan failed — try again.`, button `Try again` where Cancel stood. Open `8 checks` to see `All failed` once above eight numbered checks, each still announcing `This check could not be completed.` on focus, no `Summary Full signal list` switch, and a `Reference:` line in the details
 - `https://long-hop.scrutinix.test/` shows `Safe` and, in `destination`, `It ends on accountverificationandsecuritycheckpointforyoursigninportalnowx.com, a different site` (one redirect to a 63-letter name). The question wraps inside a 390px-wide page; the page does not scroll sideways
 - `https://paypal.com.secure-login.xyz/verify` shows `Look-alike` with `secure-login.xyz` under it (a login part spelling out a site, `https://paypal.com@secure-login.xyz/`, is a look-alike too, captioned `Ignored by browsers`)
 - any safe link while the parser chunk fails shows `Unconfirmed`
@@ -45,10 +47,11 @@ Fixture URLs, typed as a person would:
 
 ```ts
 await scanSingle(page, "https://malicious.scrutinix.test/login", "malicious");
+await page.getByRole("button", { name: "8 checks" }).click();
 const strip = page.getByRole("toolbar", { name: "Checks" });
 await strip.getByRole("button", { name: /^DNS:/ }).click();
 await expect(
-  page.getByRole("heading", { name: "What did the other checks find?" }),
+  page.getByRole("heading", { name: "What does DNS show?" }),
 ).toBeFocused();
 await page.getByRole("switch", { name: "Summary Full signal list" }).click();
 const rows = page.getByRole("list", { name: "Signals" });
@@ -67,7 +70,7 @@ Screenshots: `verdict-malicious.png`, `verdict-unknown.png`, `verdict-feed.png`,
 - Match the region by the word shown, case-insensitively: `Scan result: Look-alike` for a Safe look-alike, never `Scan result: safe`.
 - Row names are `<Label>: <finding>` (`VirusTotal: No engines flagged this link.`), not `… signal: …`. Match a row with evidence with a prefix such as `getByLabel(/^DNS Profile:/)`; a row without evidence has no label, so match `li[data-signal="dns"]`. Strip cells use the short names (`DNS:`, `Registration:`, `Threat feeds:`).
 - Summary has no per-check rows, so a row label is only on the page after the switch is on (except on an Error result, which has no switch). The view mode lasts for the page, so a later scan in the same test stays on Full.
-- The band's `because` sentence shows only when no question or row already states it. Do not require it.
+- The compact view shows a finding when useful. It disappears when the open report states the same evidence. Warnings stay visible.
 - `unknown` must not present a `Scan result: safe` region. Absence of findings is not a safe verdict.
 - There is no `suspicious` fixture hostname. Do not invent one.
 - `How we reached this verdict` opens the reasons and the check line; after a re-scan of a complete result it ends with `· cached`. That is the share-and-rescan check. Failed or partial results are never cached, so a re-scan of `error.scrutinix.test` runs every check again.

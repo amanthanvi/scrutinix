@@ -1,3 +1,5 @@
+import { hostOf } from "@/lib/domain/url";
+import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
 import { capitalize } from "@/lib/domain/copy";
 import { describeLimitedChecks, getLimitedChecks } from "@/lib/domain/coverage";
 import type {
@@ -31,7 +33,7 @@ type GuidanceInput = Pick<AnalysisResult, "verdict" | "threatInfo"> & {
    * (`LinkAnatomy.impersonates`). Presentation only, never the score or
    * the stored verdict: a Safe verdict is shown as "Look-alike"
    * (`verdictWord`), with a hardened instruction, a plain note instead of
-   * the reassuring confidence line, a neutral band, and its score moved to
+   * the reassuring confidence line, a caution band, and its score moved to
    * the details (`getUnderlyingVerdictNote`). Unknown keeps its own word
    * and instruction. The owner fact itself is said once, by
    * `ownershipSentence`, in the anatomy line.
@@ -52,6 +54,8 @@ type GuidanceInput = Pick<AnalysisResult, "verdict" | "threatInfo"> & {
    * with no anatomy line (the live region) append the ownership sentence.
    */
   registeredDomain?: string | null;
+  /** A different domain explicitly expected for this scan. Tab-local only. */
+  mismatch?: string | null;
   /**
    * A verified shared snapshot's signed basis (`SharedSnapshot.basis`),
    * standing in for the threatInfo, metadata, and signals a snapshot
@@ -84,7 +88,7 @@ export interface VerdictGuidance {
   showScore: boolean;
   /**
    * The band's colour. Normally the verdict; a look-alike Safe takes the
-   * neutral Unknown surface so the one colour encoding never reassures
+   * caution surface so the colour never reassures
    * while the instruction warns.
    */
   tone: Verdict;
@@ -104,6 +108,11 @@ export function isLookAlikeSafe(
   result: Pick<GuidanceInput, "verdict" | "impersonates">,
 ): boolean {
   return result.verdict === "safe" && Boolean(result.impersonates);
+}
+
+const DIFFERENT_SITE = "Different site";
+export function expectedSiteNote(site: string) {
+  return `You expected ${site}.`;
 }
 
 /** The word a Safe look-alike is shown as, everywhere a verdict is named. */
@@ -146,10 +155,14 @@ export const ADDRESS_CHECK_PENDING = "Checking the link's address";
  * the same surfaces, for the same reason.
  */
 export function verdictWord(
-  result: Pick<GuidanceInput, "verdict" | "impersonates" | "addressUnchecked">,
+  result: Pick<
+    GuidanceInput,
+    "verdict" | "impersonates" | "addressUnchecked" | "mismatch"
+  >,
 ): string {
   if (isLookAlikeSafe(result)) return LOOK_ALIKE_WORD;
   if (isUncheckedSafe(result)) return UNCONFIRMED_WORD;
+  if (result.verdict === "safe" && result.mismatch) return DIFFERENT_SITE;
   return verdictLabel(result.verdict);
 }
 
@@ -191,10 +204,19 @@ function nothingFlagged(
 export function getUnderlyingVerdictNote(
   result: Pick<
     GuidanceInput,
-    "verdict" | "impersonates" | "addressUnchecked" | "threatInfo" | "basis"
+    | "verdict"
+    | "impersonates"
+    | "addressUnchecked"
+    | "threatInfo"
+    | "basis"
+    | "mismatch"
   >,
 ): string | null {
-  if (!isLookAlikeSafe(result) && !isUncheckedSafe(result)) {
+  if (
+    !isLookAlikeSafe(result) &&
+    !isUncheckedSafe(result) &&
+    !(result.verdict === "safe" && result.mismatch)
+  ) {
     return null;
   }
   const score = result.threatInfo
@@ -260,6 +282,7 @@ const IMPERATIVE = {
 
 /** Every note that can take the place of a band's confidence label. */
 const CONFIDENCE_NOTE = {
+  mismatch: "The checks rated it Safe. Your comparison stays in this tab.",
   lookAlike: "No check flagged it, but the name is misleading.",
   lookAlikeMinor:
     "The checks found nothing serious, but the name is misleading.",
@@ -293,7 +316,7 @@ function getInstruction(
         return {
           imperative: IMPERATIVE.lookAlike,
           showScore: false,
-          tone: "unknown",
+          tone: "suspicious",
           confidenceNote: nothingFlagged(result)
             ? CONFIDENCE_NOTE.lookAlike
             : CONFIDENCE_NOTE.lookAlikeMinor,
@@ -309,6 +332,14 @@ function getInstruction(
           showScore: false,
           tone: "unknown",
           confidenceNote: CONFIDENCE_NOTE.unchecked,
+        };
+      }
+      if (result.mismatch) {
+        return {
+          imperative: `${expectedSiteNote(result.mismatch)} ${IMPERATIVE.unchecked}`,
+          showScore: false,
+          tone: "suspicious",
+          confidenceNote: CONFIDENCE_NOTE.mismatch,
         };
       }
       return {
@@ -355,6 +386,7 @@ export interface BandOutcomes {
   lookAlike: boolean;
   /** The check failed, or hasn't said yet. */
   unconfirmed: boolean;
+  mismatch?: string | null;
 }
 
 /** Before the link's address check has said anything: any band. */
@@ -366,16 +398,10 @@ const CONFIDENCE_LABELS = (["high", "moderate", "low"] as const).map(
 );
 
 /**
- * Everything a band can say, grouped the way a band lays it out. `beside`:
- * a band with something in the score's place (a score, or a failed scan's
- * Try again), whose word and instruction sit beside it. `across`: a band
- * with nothing there, whose word and instruction take the band's width,
- * then a confidence label or a note in its place; Look-alike's and
- * Unconfirmed's only while `outcomes` leaves them possible. While a scan
- * runs the band holds the room of the tallest of each
- * (`components/scrutinix/verdict-panel.tsx`), so the verdict that lands,
- * whichever it is, fills it in place. `tests/unit/verdict-guidance.test.ts`
- * checks every branch against it.
+ * Possible words, instructions and notes for the current address check.
+ * Keep the ordinary scored outcomes and retry action (`beside`) separate
+ * from Unknown and address overrides (`across`). BandRoom reserves the
+ * longest applicable instruction before the verdict arrives.
  */
 export function bandSays(outcomes: BandOutcomes = ANY_BAND) {
   const { lookAlike, unconfirmed } = outcomes;
@@ -396,15 +422,20 @@ export function bandSays(outcomes: BandOutcomes = ANY_BAND) {
     across: {
       words: [
         verdictLabel("unknown"),
+        ...(outcomes.mismatch ? [DIFFERENT_SITE] : []),
         ...(lookAlike ? [LOOK_ALIKE_WORD] : []),
         ...(unconfirmed ? [UNCONFIRMED_WORD] : []),
       ],
       imperatives: [
         IMPERATIVE.unknown,
+        ...(outcomes.mismatch
+          ? [`${expectedSiteNote(outcomes.mismatch)} ${IMPERATIVE.unchecked}`]
+          : []),
         ...(lookAlike ? [IMPERATIVE.lookAlike] : []),
         ...(unconfirmed ? [IMPERATIVE.unchecked] : []),
       ],
       notes: [
+        ...(outcomes.mismatch ? [CONFIDENCE_NOTE.mismatch] : []),
         ...(lookAlike
           ? [CONFIDENCE_NOTE.lookAlike, CONFIDENCE_NOTE.lookAlikeMinor]
           : []),
@@ -429,11 +460,30 @@ export function getScoreBandText(score: number): string {
 }
 
 /**
- * Each score band's highest score: as wide as any score in its band (the
- * numerals are tabular), so a band holding room for a score holds this
- * one beside its band's wording.
+ * The redirect probe can stop on a redirect it cannot follow. Never call
+ * that last response a destination, even if earlier hops were reachable.
+ * Shared snapshots have no chain, so make no claim about their destination.
  */
-export const SCORE_BAND_TOPS: readonly number[] = [100, 79, 54, 24];
+export function destinationHost(
+  result: Pick<GuidanceInput, "url" | "signals">,
+): string | null {
+  const chain = result.signals?.redirectChain;
+  const data = chain?.data;
+  if (
+    !result.url ||
+    chain?.status !== "success" ||
+    !data?.reachable ||
+    data.terminalError ||
+    !data.totalHops
+  )
+    return null;
+  const last = data.hops.at(-1);
+  if (!last || REDIRECT_STATUSES.has(last.status)) return null;
+  const end = hostOf(data.finalUrl);
+  return end !== hostOf(result.url) ? end : null;
+}
+
+export const LIST_SCOPE = "Threat lists check the original link.";
 
 /**
  * What the polite live region says when a result is shown, e.g.
@@ -456,7 +506,13 @@ export function getVerdictAnnouncement(result: GuidanceInput): string {
       : isUncheckedSafe(result)
         ? ` ${CONFIDENCE_NOTE.unchecked}`
         : "";
-  return `${subject}: ${verdictWord(result)}${score}. ${guidance.imperative}${owner}`;
+  const destination = destinationHost(result);
+  const route = destination ? ` Ends at ${destination}. ${LIST_SCOPE}` : "";
+  const comparison =
+    result.mismatch && result.verdict !== "safe"
+      ? ` ${expectedSiteNote(result.mismatch)}`
+      : "";
+  return `${subject}: ${verdictWord(result)}${score}. ${guidance.imperative}${owner}${comparison}${route}`;
 }
 
 /**
@@ -474,6 +530,8 @@ export function getVerdictRecommendations(result: GuidanceInput): string[] {
       `To reach ${result.impersonates}, type its address yourself or use its app.`,
     ];
   }
+  if (result.mismatch && result.verdict === "safe")
+    return [IMPERATIVE.lookAlike];
   return result.threatInfo?.recommendations ?? [];
 }
 
@@ -514,9 +572,8 @@ function announcementHost(url: string): string | null {
  * - Not when the evidence below states it (`evidenceShown`): the Summary
  *   questions answer "Has it been reported?" and "What else raises
  *   concern?" with the same facts, and the Full rows state each check, so
- *   the line would say one fact twice. In practice it shows only for a
- *   result with no evidence on screen (a record saved before checks were
- *   kept).
+ *   the line would say one fact twice. It can appear while checks are
+ *   collapsed or when a legacy record has no individual findings.
  * - Not for a clean, fully covered Safe result: "Looks safe to open."
  *   already says it.
  *

@@ -4,19 +4,22 @@
 
 ## Sub-features
 
+- On a wide screen the section index stays alongside the text and marks the current section with `aria-current="location"` as you scroll. On a phone, open `On this page` and choose `Score bands`. The address ends in `#bands` and the heading gets focus.
+- On phones the index stays in view as you read and names the current section. Open it without moving the text. Escape and a tap outside close it. Check direct entry from an expanded Full finding to its group in the points table. The destination receives focus below the index.
+- From a report, `Scoring` opens the Scoring heading. Use browser Back to restore the same report, evidence view and unsent edits in this tab. A reload or a fresh `Check a link` visit starts empty. The browser tests check request counts and both paths.
 - scoring: what moves the verdict (Safe Browsing, the threat feeds, VirusTotal, the link pattern model), what only supports it (certificate, domain age and registrar, DNS, redirects), and how points add up to a 0 to 100 score
 - score-bands: `0–24` Safe, `25–54` Suspicious, `55–79` Malicious, `80–100` Critical; Unknown and Error show no score
 - points: section `Points for each finding`, three tables captioned `Lists of known bad links`, `Checks of the link itself`, and `What lowers the score`, each with columns `Finding` and `Points` and notes under it. One note under `Checks of the link itself` states how the link pattern model reads a link and what its bar flagged: only the site and path ("not what follows a ? or #"), with and without https:// and www., random-looking IDs left out; about 1 in 100 popular sites, pages inside them, and sign-in pages, 3 in 100 official short links, 16 in 100 account and email links (account confirmation pages, email verification and click-tracking links), and about 36 in 100 links from a public phishing list (figures from `PATTERN_MODEL_EVALUATION` in `lib/domain/methodology.ts`, measured offline per `lib/server/ml/model/README.md`). The rows `The link pattern model calls it malicious` / `... risky` price points as 45 × / 16 × "the score the model and the structure checks give together"
 - rules: section `The rules`, a definition list of the engine's rules
 - confidence: High and Moderate thresholds, the limits on confidence, and the disclosure `How the figure adds up` (a table with columns `For` and `Percentage points`)
-- cells: `Reading the eight cells`, the strip's order, when the threat feeds' cell reads `Flagged the link` (a convicting or high-confidence listing) rather than `Found a warning sign` (other links on the site, or a weaker listing), the certificate's `Didn't apply` for a plain-HTTP link that never reaches HTTPS and whose site offers no HTTPS a browser would use instead, and a legend of each state's shape
+- cells: `Reading the eight checks`, the strip's order, when the threat feeds' cell reads `Flagged` (a convicting or high-confidence listing) rather than `Warning sign` (other links on the site, or a weaker listing), the certificate's `Didn't apply` for a plain-HTTP link that never reaches HTTPS and whose site offers no HTTPS a browser would use instead, and a legend of each state's shape
 - ownership: `Which site a link belongs to`, the registered domain explained with `paypal.com.secure-login.xyz`
 - using-the-scanner: Summary's five questions, Full's eight rows, Batch, and history, with links to `/#scan-console` and `/privacy`
 - name: `The name`, with the pronunciation `Scrutinix (SCROO-tih-nix)`
 
 ## How to get to it (user POV)
 
-From any page, open About in the header or the footer. The heading is `How a scan becomes a verdict.` The current nav link has `aria-current="page"`. On a result, the band's `How scoring works` link opens `/about#scoring`. Sections have anchors: `#scoring`, `#points`, `#rules`, `#confidence`, `#name`.
+From any page, open About in the header or the footer. The heading is `How a scan becomes a verdict.` The current nav link has `aria-current="page"`. On a result, `Scoring` under `How we reached this verdict` link opens `/about#scoring`. Sections have anchors: `#scoring`, `#points`, `#rules`, `#confidence`, `#name`.
 
 ## Driving it with Playwright
 

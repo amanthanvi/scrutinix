@@ -1,4 +1,4 @@
-import { MARK, MARK_HEIGHT, MARK_WIDTH, markCells } from "@/lib/brand-mark";
+import { LIGHTHOUSE_PATH, MARK_SIZE } from "@/lib/brand-mark";
 import type { Severity } from "@/lib/domain/signal-severity";
 import type { SignalName } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * `data-severity` selects the fill in `app/scrutinix.css`.
  */
 
-/** Short names printed under each strip cell. */
+/** The name of each check above its reading. */
 export const cellNames: Record<SignalName, string> = {
   virusTotal: "VirusTotal",
   mlEnsemble: "Link pattern",
@@ -19,6 +19,21 @@ export const cellNames: Record<SignalName, string> = {
   whois: "Registration",
   dns: "DNS",
   redirectChain: "Redirects",
+};
+
+/**
+ * The mark and its reading travel together, even on a shared report.
+ * The short readings fit under the check names. A clean check is never
+ * a claim that the link is safe.
+ */
+export const checkReadings: Record<Severity, string> = {
+  malicious: "Flagged",
+  suspicious: "Warning sign",
+  neutral: "Partial",
+  clear: "No flags",
+  error: "Couldn't run",
+  skipped: "Didn't apply",
+  pending: "Checking",
 };
 
 export function SignalCell({
@@ -48,27 +63,17 @@ export function SignalCell({
   );
 }
 
-/** The brand mark: the strip folded 4 x 2, every cell filled. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox={`0 0 ${MARK_WIDTH} ${MARK_HEIGHT}`}
-      width={MARK_WIDTH}
-      height={MARK_HEIGHT}
+      viewBox={`0 0 ${MARK_SIZE} ${MARK_SIZE}`}
+      width={MARK_SIZE}
+      height={MARK_SIZE}
       className={cn("shrink-0", className)}
       fill="currentColor"
     >
-      {markCells().map((cell, index) => (
-        <rect
-          key={index}
-          x={cell.x}
-          y={cell.y}
-          width={cell.size}
-          height={cell.size}
-          rx={MARK.radius}
-        />
-      ))}
+      <path d={LIGHTHOUSE_PATH} />
     </svg>
   );
 }

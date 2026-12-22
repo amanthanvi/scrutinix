@@ -13,6 +13,18 @@ and `CLAUDE.md` for the component map.
 
 ## Current snapshot
 
+- [P43](#p43-one-decision-at-a-glance-2026-12-22) puts the verdict, advice and main finding above the highlighted address. Open **8 checks** for the score, readings, sources and reasoning. The report keeps coverage and destination warnings visible.
+
+- [P42](#p42-shorter-reports-2026-12-22) folds the submitted field and history, preserves unsent drafts and groups the report actions above the verdict.
+
+- [P41](#p41-let-the-findings-lead-2026-12-22) simplifies the scanner, reports and lists. Link labels and explanations open on demand. Warnings remain visible before submission.
+
+- [P40](#p40-keep-the-answer-with-the-link-that-was-checked-2026-12-21) passed local verification on 2026-12-22. The report stays with its checked link. The preview highlights who owns it, and a different expected site stays visible through the scan.
+
+- [P39](#p39-follow-a-link-through-the-scanner-2026-12-21) passed local verification on 2026-12-21. It covers the opening view, legible check states, Batch editing, shared visits, history and browser Back. Drafts stay in tab memory. The scan, storage and signing contracts are unchanged.
+
+- [P38](#p38-redesign-the-scanner-and-reports-2026-12-20) passed local verification on 2026-12-20. It covers the scanner, reports, history, public pages and share previews. The scan engine, local storage and sharing contracts are unchanged.
+
 - P36 passed local verification on 2026-12-14. The browser tests used offline fixtures. See [the scanner measurements](#p36-keep-the-scanner-responsive-as-history-grows-2026-12-14) for the cost of the history upgrade and the timings after it.
 - Platform:
   - Next.js `16.4.5`
@@ -27,9 +39,9 @@ and `CLAUDE.md` for the component map.
   - The ML ensemble uses a bundled quantized ONNX URL classifier plus lexical heuristics (shown to people as "link pattern model" and "structure checks"); scans do not call hosted inference.
   - Threat-feed coverage combines URLhaus, cached OpenPhish, ThreatFox, and Spamhaus DBL (via DQS when `SPAMHAUS_DQS_KEY` is set) / SURBL DNSBL lookups. On path-tenanted shared platforms only exact-URL feed evidence scores.
   - Complete, non-partial results use a 15-minute process-local LRU plus optional shared Redis cache; error, partial-failure, and aborted results are never reused. Production uses the Vercel-connected Upstash store (`KV_REST_API_*`) for rate limiting and the shared cache. Cached results are namespaced per environment (and per preview commit).
-  - The home page uses one centered column up to 71rem wide. The scanner, batch list and history share a 47.5rem measure. A verdict sits above the link breakdown and Evidence. Summary answers five questions. Full lists all eight checks.
-  - The public site shares one column, header, and footer across `/`, `/about`, and `/privacy` (`public-page-shell.tsx`), so the method and privacy pages stay visually aligned with the scanner.
-  - The UI is its own token system (P28), not a shadcn preset: `app/globals.css` holds the cool-white light and deep neutral-cool dark tokens, one blue accent, per-verdict graphic/`-fg`/`-surface`/`-edge` tokens, a non-verdict `--sx-danger-*` pair for UI errors, and the eight-cell ramp; `app/scrutinix.css` holds CSS-only motion and the cell shapes. `scripts/check-contrast.mjs` guards every pair in both themes.
+  - The empty scanner, Batch and initial history span up to 47.5rem. A single report uses one 71rem column for compact controls, the verdict, the link breakdown, Evidence, actions and history. Summary answers five questions. Full lists all eight checks.
+  - The header and footer frame the scanner, shared results, About, Privacy and the 404. The two reading pages use `ReadingSection` entries to build the section index and focusable headings together.
+  - `app/globals.css` defines cool day and night palettes, blue actions, a gold registered-domain highlight, verdict and danger colors and the eight-cell ramp. `app/scrutinix.css` handles layout, CSS-only motion and the cell shapes. `scripts/check-contrast.mjs` checks the token pairs in both themes.
   - The page uses two local Newsreader fonts for display text, system sans for controls and system mono for links and data. Share cards pair Newsreader with Geist.
   - Favicons, app icons, and the manifest icons are checked-in assets under `public/`, regenerated from `lib/brand-mark.ts` by `npm run icons` (sharp, pinned devDependency).
   - Production headers include CSP, permissions policy, referrer policy, and anti-sniff/frame protections.
@@ -394,6 +406,64 @@ score band. No score or verdict changes.
 
 - [x] Reproduced the failed audit on `main` for Vite 8.3.5 (`GHSA-p4f5-76q4-ffq7`) and Babel's two copies of semver 6.3.1 (`GHSA-rfgr-cjwv-66j6`). Updated the lockfile to Vite 8.3.7 and semver 6.3.2. Vite requires Rolldown 1.2.18, which also updates its platform binaries and type definitions.
 - [x] All 20 changed lockfile entries are development dependencies. A clean install passed, `npm run audit:ci` passed and `npm audit` reported zero vulnerabilities. The production dependencies, audit threshold and exception list are unchanged.
+
+### P38 Redesign the scanner and reports (2026-12-20)
+
+- [x] Compared three working home screens on desktop and phone. The illustrated lookout keeps Analyze near the question. The field guide contributed the highlight on the registered domain. The local prototype branch is `prototype/scrutinix-lookout` at `b13006ae73a96b0fe3c8add0a5f66bb9f20442ec`. Production has no prototype switch.
+- [x] Built a day and night harbor, a lighthouse mark, new icons, a compact report and a matching preview card. Kept the headline, numbered evidence, keyboard navigation, local history, public share rules and existing verdict engine.
+- [x] Added a local example, Clear link, feedback for blocked or empty clipboard reads, and privacy guidance before submission. A new draft explicitly distinguishes the previous result. Reports link directly to downloads and sharing. About and Privacy have a responsive section index.
+- [x] Kept the existing JavaScript and font budgets. Button variants use the CSS component layer, removing the only use of `class-variance-authority`.
+- [x] Independent review identified four fixes. Recorded the blocked concept roll, made the provider notice visible in both modes, changed the Batch action to "View report" and made both report links 44px tall on phones. The follow-up review returned `ship` for these four fixes. The guide and sidecar document the new system.
+- [x] Local production build `7SdyfuK4SccJu6_9gQ6Gh` passed trace and bundle checks with 199,315 bytes of compressed JavaScript and 46,864 bytes of fonts. Lighthouse medians were 96 for Performance and 100 for Accessibility, Best Practices and SEO. The warning measured at least 4.67:1 against the artwork at 12 sizes in both themes.
+- [x] Lint, typecheck, audit, 218 contrast pairs, 841 unit tests, 60 integration tests, 183 DOM tests, and the verification skill checks passed. The three-engine Playwright suite passed 255 tests with six expected WebKit text-size skips. The supervised fixture run passed all 14 journeys and cleanup restored the generated types file. Live providers remain `INCONCLUSIVE` in fixture mode. No deployment or remote CI run.
+
+### P39 Follow a link through the scanner (2026-12-21)
+
+- [x] Redrew the sky and report shoreline for day and night, tightened the opening view and gave short address captions room under the scheme. A deceptive address leads with the site it belongs to. The verified preview uses the report shoreline. The function trace check covers both local image assets.
+- [x] Printed a reading below every numbered check and kept its full finding available to assistive technology. The evidence switch responds to both labels and the thumb. Added direct links to evidence and result actions. A replay at nine widths reproduced movement as DNS arrived. Reserving room for the longest reading fixed it, with a frame-by-frame regression check.
+- [x] Replaced the tab dependency with a manually activated tablist. A multiline paste can fill an empty Batch editor for review. Invalid input selects the original line. Completed rows own the downloads. Opening a report preserves edits and returns focus to its source row, including duplicates.
+- [x] Reproduced the draft, interrupted share and navigation problems found in independent review. Kept unfinished checks out of a different link's snapshot. Browser Back restores the last report, evidence view, drafts, batch and history position after About or Privacy, including a report that replaced a prefill or share. A new visit opens independently. No draft enters persistent storage and no scan replays. Undo survives those reading pages until the next save or reload.
+- [x] The scanner requests the two small drawings alongside the stylesheet. In five cold 390px visits per engine with CSS delayed 500ms and images delayed 350ms, median largest contentful paint fell from 896 to 544ms in Chromium, 893 to 545ms in Firefox and 900 to 564ms in WebKit. In forced colors the scene stays unloaded and active controls are underlined.
+- [x] Production build `wOJC2PfEnwpW6-32tFqmT` passed trace and budget checks with 193,673 compressed JavaScript bytes and 46,864 font bytes. Three Lighthouse runs each scored 96 for Performance and 100 for Accessibility, Best Practices and SEO, with zero layout shift. The warning measured at least 4.67:1 in 24 viewport and theme combinations. Another 52 screens had no horizontal overflow or undersized non-inline controls.
+- [x] Passed lint, typecheck, formatting, audit, 218 contrast pairs, 841 unit tests, 60 integration tests, 187 DOM tests and the verification helper checks. Playwright passed 312 tests across Chromium, Firefox and WebKit with six expected WebKit default-text-size skips. All 14 supervised fixture journeys passed without retries, and cleanup restored the generated types file. Live providers remain `INCONCLUSIVE` in the offline loop. No deployment or remote CI run.
+
+### P40 Keep the answer with the link that was checked (2026-12-21)
+
+- [x] Freeze P39 as tree `ee92cee3b0f4265f0ebbdd8588f90922b868e874`. Reproduce the disappearing site comparison and the old Safe result under a new link at 390px and 1366px.
+- [x] Ask which should lead the report when a link is unfamiliar. Claude Opus 5.6 built three working directions in parallel with two independent P39 reviews and a reading-page pass. The local `t3/prototype-three-scrutinix-design` branch at `36cad1fce7d74f7ea8a9aa98eb13c3b07dbfd56f` keeps the three variants and their switcher outside the product. The input commit `4be004d2bf906c8d4edc854fd88d0d140b6db067` has the P39 tree.
+- [x] Lead with the warning. Use Weather's lighthouse and deep red within Malicious and Critical reports to keep the address and Evidence close. Take the paired names from The seam and local paste handling from The message. A paste never submits. Warn before checking likely one-time links. Reject unencoded whitespace before a browser can fold prose into a URL.
+- [x] Fold a previous report when its address changes. Retain the comparison across mode changes and Back. Show Different site for an otherwise Safe mismatch and keep the comparison out of history, requests, downloads and shares. Give Look-alike a caution tone. Name the final host of a completed cross-host redirect and explain what the lists checked.
+- [x] Make full findings legible on narrow phones, emphasize the citations that contributed to the score and link each expanded finding to its scoring group. Keep the section menu within reach on About and Privacy. A linked heading receives focus clear of the menu.
+- [x] Update the test-only dependency on parse5 to 8.1.1 and its dependency entities to 9.0.0 in the lockfile. The existing audit gate passes without exceptions.
+- [x] On 2026-12-22 local production build `7noEyL83L_1w1pk3frUdU` passed trace and bundle checks at 196,029 compressed JavaScript bytes and 46,864 font bytes. Three Lighthouse runs each scored 96 for Performance and 100 for Accessibility, Best Practices and SEO, with zero opening layout shift.
+- [x] Passed lint, typecheck, formatting, audit, 238 contrast checks, 847 unit tests, 60 integration tests, 187 DOM tests, verification helper tests and all 14 fixture journeys. Playwright passed 341 tests across Chromium, Firefox and WebKit with seven expected WebKit default-text-size skips. The production fixture sweep measured 52 layouts at four widths. No live provider calls or deployment.
+
+### P41 Let the findings lead (2026-12-22)
+
+- [x] Compare the phone and desktop views against P40 tree `dbc4725490863fd3e65e900b47aa9a19128f10c4`.
+- [x] Remove the repeated scanner introduction, tab icons and footer slogan. The disclosure and the first draft both reveal the outside-service notice. Keep the notice attached to the submit action in both modes and visible beside shared scan actions.
+- [x] Use the verdict word and a light or dark tint. Keep the score in a named meter with the range in its title. Leave the registered domain highlighted, with optional part labels. Keep the five findings and numbered references visible. Open the questions for explanations, including disagreements.
+- [x] Make completed Batch rows full-width targets and simplify history. Remove the redundant miniatures and labels. Shorten the reference pages and update the feature map.
+- [x] Confirm that a completed redirect stays in place and that the final check paints before measuring the verdict transition. Retain the zero-shift assertion and frame-by-frame checks. Restore the switch’s center target for Firefox. Keep the illustration clear of notices at the tablet breakpoint.
+- [x] Production build `u5S4aUMJ9pp8de3aZlrNx` passed trace and bundle checks with 194,994 gzip JS bytes and 46,864 font bytes. All three Lighthouse runs scored 96 for performance and 100 for accessibility, best practices and SEO, with zero opening layout shift.
+- [x] Local verification passed 347 browser tests across Chromium, Firefox and WebKit, with seven WebKit skips for default text preferences. All 52 measured layouts fit, and the lowest measured draft notice contrast across 58 viewport and theme combinations was 6.86 to 1. The supervised loop passed 14 journeys. Also passed lint, formatting, typecheck, audit, 226 contrast checks, 847 unit tests, 60 integration tests, 187 DOM tests and the verification helper tests. No live provider calls or deployment.
+
+### P42 Shorter reports (2026-12-22)
+
+- [x] Group Check another link, Download, Share and Re-scan above the verdict. Fold the submitted field and fresh history, keep unsent drafts, and restore focus on return from the scoring guide.
+- [x] Lead with the verdict, site, instruction and five findings. Open 8 checks for the numbered index or a question for named citations and secondary facts. Keep warnings, redirects and lost coverage visible. Show a common failure once while retaining each check's name, keyboard target and spoken reason.
+- [x] Production build `t1MqXuHjw5Ulfm7DGGZd3` passed trace and bundle checks with 195,520 gzip JS bytes and 46,864 font bytes. Passed 347 browser tests across Chromium, Firefox and WebKit with seven expected WebKit skips for default text preferences. The first finding fits on a 375 × 667 screen. The eight grouped failure rows hold their positions through the verdict.
+- [x] Passed lint, formatting, typecheck, audit, 226 contrast pairs, 847 unit tests, 60 integration tests, 188 DOM tests and verification helper tests.
+- [x] Compared with P41, the same 390px-wide Malicious report fell from 1,929px to 1,248px high. Three complete answers fit at 390 × 844. All 52 measured layouts fit. Across three Lighthouse runs, median performance was 96 and the other categories scored 100, with zero opening layout shift.
+- [x] The local fixture server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
+
+### P43 One decision at a glance (2026-12-22)
+
+- [x] Center the verdict, instruction and main finding above one highlighted address. Keep ownership, coverage and destination warnings visible. Preserve direct access to Download, Share and Re-scan.
+- [x] Open 8 checks for the labeled threat score and confidence where applicable, numbered readings, Summary, Full and scoring details. Verified shares reveal only signed readings. Keep progress visible and restore the draft and open view on Back.
+- [x] The 390 × 844 Malicious fixture fits in one screen, down from 1,248px high in P42. All 52 measured layouts fit. Tested the transition with checks closed and open at 375px, 768px and 1280px. Restored space between the recipient's form and saved scans on shared links.
+- [x] Production build `6TRj93DCJV-PiY6veFkFL` passed trace and bundle checks with 195,314 gzip JS bytes and 46,864 font bytes. Across Chromium, Firefox and WebKit, 356 tests passed with seven WebKit skips for default text preferences. Three Lighthouse runs had median performance 96 and 100 for the other categories with zero opening layout shift.
+- [x] Passed lint, formatting, typecheck, audit, 262 contrast pairs, 847 unit tests, 60 integration tests, 188 DOM tests and 173 verification helper checks. The supervised local server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
 
 ### P24 Resolve September dependency maintenance
 

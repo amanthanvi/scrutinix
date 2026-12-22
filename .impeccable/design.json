@@ -1,2149 +1,1822 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-24T18:03:20.000Z",
+  "generatedAt": "2026-12-21T06:42:10.323Z",
   "title": "Design System: Scrutinix",
   "extensions": {
     "colorMeta": {
+      "sky": {
+        "role": "neutral",
+        "displayName": "Sky",
+        "canonical": "oklch(0.951 0.032 241)",
+        "tonalRamp": [
+          "oklch(0.150 0.010 241.00)",
+          "oklch(0.265 0.018 241.00)",
+          "oklch(0.380 0.026 241.00)",
+          "oklch(0.495 0.031 241.00)",
+          "oklch(0.610 0.032 241.00)",
+          "oklch(0.725 0.027 241.00)",
+          "oklch(0.840 0.021 241.00)",
+          "oklch(0.950 0.011 241.00)"
+        ]
+      },
+      "dark-sky": {
+        "role": "neutral",
+        "displayName": "Night Sky",
+        "canonical": "oklch(0.208 0.047 255)",
+        "tonalRamp": [
+          "oklch(0.150 0.014 255.00)",
+          "oklch(0.265 0.026 255.00)",
+          "oklch(0.380 0.038 255.00)",
+          "oklch(0.495 0.046 255.00)",
+          "oklch(0.610 0.047 255.00)",
+          "oklch(0.725 0.040 255.00)",
+          "oklch(0.840 0.031 255.00)",
+          "oklch(0.950 0.016 255.00)"
+        ]
+      },
+      "horizon": {
+        "role": "neutral",
+        "displayName": "Horizon",
+        "canonical": "oklch(0.99 0.007 226)",
+        "tonalRamp": [
+          "oklch(0.150 0.002 226.00)",
+          "oklch(0.265 0.004 226.00)",
+          "oklch(0.380 0.006 226.00)",
+          "oklch(0.495 0.007 226.00)",
+          "oklch(0.610 0.007 226.00)",
+          "oklch(0.725 0.006 226.00)",
+          "oklch(0.840 0.005 226.00)",
+          "oklch(0.950 0.002 226.00)"
+        ]
+      },
+      "dark-horizon": {
+        "role": "neutral",
+        "displayName": "Night Horizon",
+        "canonical": "oklch(0.308 0.073 253)",
+        "tonalRamp": [
+          "oklch(0.150 0.022 253.00)",
+          "oklch(0.265 0.041 253.00)",
+          "oklch(0.380 0.058 253.00)",
+          "oklch(0.495 0.071 253.00)",
+          "oklch(0.610 0.073 253.00)",
+          "oklch(0.725 0.062 253.00)",
+          "oklch(0.840 0.047 253.00)",
+          "oklch(0.950 0.026 253.00)"
+        ]
+      },
+      "deep-water": {
+        "role": "neutral",
+        "displayName": "Deep Water",
+        "canonical": "oklch(0.276 0.064 251)",
+        "tonalRamp": [
+          "oklch(0.150 0.019 251.00)",
+          "oklch(0.265 0.036 251.00)",
+          "oklch(0.380 0.051 251.00)",
+          "oklch(0.495 0.062 251.00)",
+          "oklch(0.610 0.064 251.00)",
+          "oklch(0.725 0.054 251.00)",
+          "oklch(0.840 0.042 251.00)",
+          "oklch(0.950 0.022 251.00)"
+        ]
+      },
+      "dark-deep-water": {
+        "role": "neutral",
+        "displayName": "Night Deep Water",
+        "canonical": "oklch(0.165 0.039 257)",
+        "tonalRamp": [
+          "oklch(0.150 0.012 257.00)",
+          "oklch(0.265 0.022 257.00)",
+          "oklch(0.380 0.031 257.00)",
+          "oklch(0.495 0.038 257.00)",
+          "oklch(0.610 0.039 257.00)",
+          "oklch(0.725 0.033 257.00)",
+          "oklch(0.840 0.025 257.00)",
+          "oklch(0.950 0.014 257.00)"
+        ]
+      },
+      "lamp": {
+        "role": "secondary",
+        "displayName": "Lamp Gold",
+        "canonical": "oklch(0.923 0.092 87)",
+        "tonalRamp": [
+          "oklch(0.150 0.028 87.00)",
+          "oklch(0.265 0.052 87.00)",
+          "oklch(0.380 0.074 87.00)",
+          "oklch(0.495 0.089 87.00)",
+          "oklch(0.610 0.092 87.00)",
+          "oklch(0.725 0.078 87.00)",
+          "oklch(0.840 0.060 87.00)",
+          "oklch(0.950 0.032 87.00)"
+        ]
+      },
+      "dark-lamp": {
+        "role": "secondary",
+        "displayName": "Night Lamp Gold",
+        "canonical": "oklch(0.4 0.064 82)",
+        "tonalRamp": [
+          "oklch(0.150 0.019 82.00)",
+          "oklch(0.265 0.036 82.00)",
+          "oklch(0.380 0.051 82.00)",
+          "oklch(0.495 0.062 82.00)",
+          "oklch(0.610 0.064 82.00)",
+          "oklch(0.725 0.054 82.00)",
+          "oklch(0.840 0.042 82.00)",
+          "oklch(0.950 0.022 82.00)"
+        ]
+      },
       "ground": {
         "role": "neutral",
-        "displayName": "Cool Sheet",
-        "canonical": "oklch(0.99 0.003 250)",
-        "hex": "#fafcfe",
-        "cssVar": "--sx-bg",
+        "displayName": "Ground",
+        "canonical": "oklch(0.985 0.007 245)",
         "tonalRamp": [
-          "oklch(0.150 0.003 250)",
-          "oklch(0.264 0.003 250)",
-          "oklch(0.379 0.003 250)",
-          "oklch(0.493 0.003 250)",
-          "oklch(0.607 0.003 250)",
-          "oklch(0.721 0.003 250)",
-          "oklch(0.836 0.003 250)",
-          "oklch(0.950 0.003 250)"
+          "oklch(0.150 0.002 245.00)",
+          "oklch(0.265 0.004 245.00)",
+          "oklch(0.380 0.006 245.00)",
+          "oklch(0.495 0.007 245.00)",
+          "oklch(0.610 0.007 245.00)",
+          "oklch(0.725 0.006 245.00)",
+          "oklch(0.840 0.005 245.00)",
+          "oklch(0.950 0.002 245.00)"
         ]
       },
       "dark-ground": {
         "role": "neutral",
         "displayName": "Night Ground",
-        "canonical": "oklch(0.17 0.007 258)",
-        "hex": "#0e1012",
-        "cssVar": "--sx-bg",
+        "canonical": "oklch(0.206 0.042 255)",
         "tonalRamp": [
-          "oklch(0.150 0.007 258)",
-          "oklch(0.264 0.007 258)",
-          "oklch(0.379 0.007 258)",
-          "oklch(0.493 0.007 258)",
-          "oklch(0.607 0.007 258)",
-          "oklch(0.721 0.007 258)",
-          "oklch(0.836 0.007 258)",
-          "oklch(0.950 0.007 258)"
+          "oklch(0.150 0.013 255.00)",
+          "oklch(0.265 0.024 255.00)",
+          "oklch(0.380 0.034 255.00)",
+          "oklch(0.495 0.041 255.00)",
+          "oklch(0.610 0.042 255.00)",
+          "oklch(0.725 0.036 255.00)",
+          "oklch(0.840 0.027 255.00)",
+          "oklch(0.950 0.015 255.00)"
         ]
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Field White",
+        "displayName": "Control Surface",
         "canonical": "oklch(1 0 0)",
-        "hex": "#ffffff",
-        "cssVar": "--sx-surface",
         "tonalRamp": [
-          "oklch(0.150 0 0)",
-          "oklch(0.264 0 0)",
-          "oklch(0.379 0 0)",
-          "oklch(0.493 0 0)",
-          "oklch(0.607 0 0)",
-          "oklch(0.721 0 0)",
-          "oklch(0.836 0 0)",
-          "oklch(0.950 0 0)"
+          "oklch(0.150 0.000 0.00)",
+          "oklch(0.265 0.000 0.00)",
+          "oklch(0.380 0.000 0.00)",
+          "oklch(0.495 0.000 0.00)",
+          "oklch(0.610 0.000 0.00)",
+          "oklch(0.725 0.000 0.00)",
+          "oklch(0.840 0.000 0.00)",
+          "oklch(0.950 0.000 0.00)"
         ]
       },
       "dark-surface": {
         "role": "neutral",
-        "displayName": "Raised Field",
-        "canonical": "oklch(0.205 0.008 258)",
-        "hex": "#15171b",
-        "cssVar": "--sx-surface",
+        "displayName": "Night Control Surface",
+        "canonical": "oklch(0.265 0.05 254)",
         "tonalRamp": [
-          "oklch(0.150 0.008 258)",
-          "oklch(0.264 0.008 258)",
-          "oklch(0.379 0.008 258)",
-          "oklch(0.493 0.008 258)",
-          "oklch(0.607 0.008 258)",
-          "oklch(0.721 0.008 258)",
-          "oklch(0.836 0.008 258)",
-          "oklch(0.950 0.008 258)"
+          "oklch(0.150 0.015 254.00)",
+          "oklch(0.265 0.028 254.00)",
+          "oklch(0.380 0.040 254.00)",
+          "oklch(0.495 0.049 254.00)",
+          "oklch(0.610 0.050 254.00)",
+          "oklch(0.725 0.043 254.00)",
+          "oklch(0.840 0.033 254.00)",
+          "oklch(0.950 0.017 254.00)"
         ]
       },
       "subtle": {
         "role": "neutral",
-        "displayName": "Plate",
-        "canonical": "oklch(0.965 0.004 255)",
-        "hex": "#f2f4f6",
-        "cssVar": "--sx-subtle",
+        "displayName": "Quiet Surface",
+        "canonical": "oklch(0.95 0.021 246)",
         "tonalRamp": [
-          "oklch(0.150 0.004 255)",
-          "oklch(0.264 0.004 255)",
-          "oklch(0.379 0.004 255)",
-          "oklch(0.493 0.004 255)",
-          "oklch(0.607 0.004 255)",
-          "oklch(0.721 0.004 255)",
-          "oklch(0.836 0.004 255)",
-          "oklch(0.950 0.004 255)"
+          "oklch(0.150 0.006 246.00)",
+          "oklch(0.265 0.012 246.00)",
+          "oklch(0.380 0.017 246.00)",
+          "oklch(0.495 0.020 246.00)",
+          "oklch(0.610 0.021 246.00)",
+          "oklch(0.725 0.018 246.00)",
+          "oklch(0.840 0.014 246.00)",
+          "oklch(0.950 0.007 246.00)"
         ]
       },
       "dark-subtle": {
         "role": "neutral",
-        "displayName": "Plate",
-        "canonical": "oklch(0.225 0.009 258)",
-        "hex": "#191c20",
-        "cssVar": "--sx-subtle",
+        "displayName": "Night Quiet Surface",
+        "canonical": "oklch(0.302 0.053 252)",
         "tonalRamp": [
-          "oklch(0.150 0.009 258)",
-          "oklch(0.264 0.009 258)",
-          "oklch(0.379 0.009 258)",
-          "oklch(0.493 0.009 258)",
-          "oklch(0.607 0.009 258)",
-          "oklch(0.721 0.009 258)",
-          "oklch(0.836 0.009 258)",
-          "oklch(0.950 0.009 258)"
+          "oklch(0.150 0.016 252.00)",
+          "oklch(0.265 0.030 252.00)",
+          "oklch(0.380 0.042 252.00)",
+          "oklch(0.495 0.051 252.00)",
+          "oklch(0.610 0.053 252.00)",
+          "oklch(0.725 0.045 252.00)",
+          "oklch(0.840 0.034 252.00)",
+          "oklch(0.950 0.019 252.00)"
         ]
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "oklch(0.9 0.005 255)",
-        "hex": "#dcdee1",
-        "cssVar": "--sx-border",
+        "canonical": "oklch(0.874 0.026 244)",
         "tonalRamp": [
-          "oklch(0.150 0.005 255)",
-          "oklch(0.264 0.005 255)",
-          "oklch(0.379 0.005 255)",
-          "oklch(0.493 0.005 255)",
-          "oklch(0.607 0.005 255)",
-          "oklch(0.721 0.005 255)",
-          "oklch(0.836 0.005 255)",
-          "oklch(0.950 0.005 255)"
+          "oklch(0.150 0.008 244.00)",
+          "oklch(0.265 0.015 244.00)",
+          "oklch(0.380 0.021 244.00)",
+          "oklch(0.495 0.025 244.00)",
+          "oklch(0.610 0.026 244.00)",
+          "oklch(0.725 0.022 244.00)",
+          "oklch(0.840 0.017 244.00)",
+          "oklch(0.950 0.009 244.00)"
         ]
       },
       "dark-hairline": {
         "role": "neutral",
-        "displayName": "Hairline",
-        "canonical": "oklch(0.3 0.009 258)",
-        "hex": "#2b2e32",
-        "cssVar": "--sx-border",
+        "displayName": "Night Hairline",
+        "canonical": "oklch(0.403 0.048 253)",
         "tonalRamp": [
-          "oklch(0.150 0.009 258)",
-          "oklch(0.264 0.009 258)",
-          "oklch(0.379 0.009 258)",
-          "oklch(0.493 0.009 258)",
-          "oklch(0.607 0.009 258)",
-          "oklch(0.721 0.009 258)",
-          "oklch(0.836 0.009 258)",
-          "oklch(0.950 0.009 258)"
+          "oklch(0.150 0.014 253.00)",
+          "oklch(0.265 0.027 253.00)",
+          "oklch(0.380 0.038 253.00)",
+          "oklch(0.495 0.047 253.00)",
+          "oklch(0.610 0.048 253.00)",
+          "oklch(0.725 0.041 253.00)",
+          "oklch(0.840 0.031 253.00)",
+          "oklch(0.950 0.017 253.00)"
         ]
       },
-      "control-edge": {
+      "control-border": {
         "role": "neutral",
-        "displayName": "Control Edge",
-        "canonical": "oklch(0.64 0.01 255)",
-        "hex": "#888d92",
-        "cssVar": "--sx-control",
+        "displayName": "Control Border",
+        "canonical": "oklch(0.6 0.049 250)",
         "tonalRamp": [
-          "oklch(0.150 0.01 255)",
-          "oklch(0.264 0.01 255)",
-          "oklch(0.379 0.01 255)",
-          "oklch(0.493 0.01 255)",
-          "oklch(0.607 0.01 255)",
-          "oklch(0.721 0.01 255)",
-          "oklch(0.836 0.01 255)",
-          "oklch(0.950 0.01 255)"
+          "oklch(0.150 0.015 250.00)",
+          "oklch(0.265 0.027 250.00)",
+          "oklch(0.380 0.039 250.00)",
+          "oklch(0.495 0.048 250.00)",
+          "oklch(0.610 0.049 250.00)",
+          "oklch(0.725 0.042 250.00)",
+          "oklch(0.840 0.032 250.00)",
+          "oklch(0.950 0.017 250.00)"
         ]
       },
-      "dark-control-edge": {
+      "dark-control-border": {
         "role": "neutral",
-        "displayName": "Control Edge",
-        "canonical": "oklch(0.52 0.012 258)",
-        "hex": "#656970",
-        "cssVar": "--sx-control",
+        "displayName": "Night Control Border",
+        "canonical": "oklch(0.61 0.045 247)",
         "tonalRamp": [
-          "oklch(0.150 0.012 258)",
-          "oklch(0.264 0.012 258)",
-          "oklch(0.379 0.012 258)",
-          "oklch(0.493 0.012 258)",
-          "oklch(0.607 0.012 258)",
-          "oklch(0.721 0.012 258)",
-          "oklch(0.836 0.012 258)",
-          "oklch(0.950 0.012 258)"
+          "oklch(0.150 0.013 247.00)",
+          "oklch(0.265 0.025 247.00)",
+          "oklch(0.380 0.036 247.00)",
+          "oklch(0.495 0.044 247.00)",
+          "oklch(0.610 0.045 247.00)",
+          "oklch(0.725 0.038 247.00)",
+          "oklch(0.840 0.029 247.00)",
+          "oklch(0.950 0.016 247.00)"
         ]
       },
-      "control-edge-hover": {
+      "control-hover": {
         "role": "neutral",
-        "displayName": "Control Edge, Hover",
-        "canonical": "oklch(0.5 0.012 255)",
-        "hex": "#5f646a",
-        "cssVar": "--sx-control-hover",
+        "displayName": "Hovered Control Border",
+        "canonical": "oklch(0.48 0.082 255)",
         "tonalRamp": [
-          "oklch(0.150 0.012 255)",
-          "oklch(0.264 0.012 255)",
-          "oklch(0.379 0.012 255)",
-          "oklch(0.493 0.012 255)",
-          "oklch(0.607 0.012 255)",
-          "oklch(0.721 0.012 255)",
-          "oklch(0.836 0.012 255)",
-          "oklch(0.950 0.012 255)"
+          "oklch(0.150 0.025 255.00)",
+          "oklch(0.265 0.046 255.00)",
+          "oklch(0.380 0.066 255.00)",
+          "oklch(0.495 0.080 255.00)",
+          "oklch(0.610 0.082 255.00)",
+          "oklch(0.725 0.070 255.00)",
+          "oklch(0.840 0.053 255.00)",
+          "oklch(0.950 0.029 255.00)"
         ]
       },
-      "dark-control-edge-hover": {
+      "dark-control-hover": {
         "role": "neutral",
-        "displayName": "Control Edge, Hover",
-        "canonical": "oklch(0.66 0.012 258)",
-        "hex": "#8e939a",
-        "cssVar": "--sx-control-hover",
+        "displayName": "Night Hovered Control Border",
+        "canonical": "oklch(0.702 0.061 244)",
         "tonalRamp": [
-          "oklch(0.150 0.012 258)",
-          "oklch(0.264 0.012 258)",
-          "oklch(0.379 0.012 258)",
-          "oklch(0.493 0.012 258)",
-          "oklch(0.607 0.012 258)",
-          "oklch(0.721 0.012 258)",
-          "oklch(0.836 0.012 258)",
-          "oklch(0.950 0.012 258)"
+          "oklch(0.150 0.018 244.00)",
+          "oklch(0.265 0.034 244.00)",
+          "oklch(0.380 0.049 244.00)",
+          "oklch(0.495 0.059 244.00)",
+          "oklch(0.610 0.061 244.00)",
+          "oklch(0.725 0.052 244.00)",
+          "oklch(0.840 0.040 244.00)",
+          "oklch(0.950 0.021 244.00)"
         ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "oklch(0.2 0.012 262)",
-        "hex": "#13161c",
-        "cssVar": "--sx-text",
+        "canonical": "oklch(0.28 0.066 254)",
         "tonalRamp": [
-          "oklch(0.150 0.012 262)",
-          "oklch(0.264 0.012 262)",
-          "oklch(0.379 0.012 262)",
-          "oklch(0.493 0.012 262)",
-          "oklch(0.607 0.012 262)",
-          "oklch(0.721 0.012 262)",
-          "oklch(0.836 0.012 262)",
-          "oklch(0.950 0.012 262)"
+          "oklch(0.150 0.020 254.00)",
+          "oklch(0.265 0.037 254.00)",
+          "oklch(0.380 0.053 254.00)",
+          "oklch(0.495 0.064 254.00)",
+          "oklch(0.610 0.066 254.00)",
+          "oklch(0.725 0.056 254.00)",
+          "oklch(0.840 0.043 254.00)",
+          "oklch(0.950 0.023 254.00)"
         ]
       },
       "dark-ink": {
         "role": "neutral",
-        "displayName": "Warm Paper Ink",
-        "canonical": "oklch(0.95 0.006 90)",
-        "hex": "#f0eeea",
-        "cssVar": "--sx-text",
+        "displayName": "Night Ink",
+        "canonical": "oklch(0.966 0.013 240)",
         "tonalRamp": [
-          "oklch(0.150 0.006 90)",
-          "oklch(0.264 0.006 90)",
-          "oklch(0.379 0.006 90)",
-          "oklch(0.493 0.006 90)",
-          "oklch(0.607 0.006 90)",
-          "oklch(0.721 0.006 90)",
-          "oklch(0.836 0.006 90)",
-          "oklch(0.950 0.006 90)"
+          "oklch(0.150 0.004 240.00)",
+          "oklch(0.265 0.007 240.00)",
+          "oklch(0.380 0.010 240.00)",
+          "oklch(0.495 0.013 240.00)",
+          "oklch(0.610 0.013 240.00)",
+          "oklch(0.725 0.011 240.00)",
+          "oklch(0.840 0.008 240.00)",
+          "oklch(0.950 0.005 240.00)"
         ]
       },
-      "ink-muted": {
+      "muted-ink": {
         "role": "neutral",
         "displayName": "Muted Ink",
-        "canonical": "oklch(0.44 0.013 262)",
-        "hex": "#4f535a",
-        "cssVar": "--sx-text-muted",
+        "canonical": "oklch(0.424 0.064 252)",
         "tonalRamp": [
-          "oklch(0.150 0.013 262)",
-          "oklch(0.264 0.013 262)",
-          "oklch(0.379 0.013 262)",
-          "oklch(0.493 0.013 262)",
-          "oklch(0.607 0.013 262)",
-          "oklch(0.721 0.013 262)",
-          "oklch(0.836 0.013 262)",
-          "oklch(0.950 0.013 262)"
+          "oklch(0.150 0.019 252.00)",
+          "oklch(0.265 0.036 252.00)",
+          "oklch(0.380 0.051 252.00)",
+          "oklch(0.495 0.062 252.00)",
+          "oklch(0.610 0.064 252.00)",
+          "oklch(0.725 0.054 252.00)",
+          "oklch(0.840 0.042 252.00)",
+          "oklch(0.950 0.022 252.00)"
         ]
       },
-      "dark-ink-muted": {
+      "dark-muted-ink": {
         "role": "neutral",
-        "displayName": "Muted Paper Ink",
-        "canonical": "oklch(0.77 0.008 90)",
-        "hex": "#b6b4af",
-        "cssVar": "--sx-text-muted",
+        "displayName": "Night Muted Ink",
+        "canonical": "oklch(0.818 0.038 243)",
         "tonalRamp": [
-          "oklch(0.150 0.008 90)",
-          "oklch(0.264 0.008 90)",
-          "oklch(0.379 0.008 90)",
-          "oklch(0.493 0.008 90)",
-          "oklch(0.607 0.008 90)",
-          "oklch(0.721 0.008 90)",
-          "oklch(0.836 0.008 90)",
-          "oklch(0.950 0.008 90)"
+          "oklch(0.150 0.011 243.00)",
+          "oklch(0.265 0.021 243.00)",
+          "oklch(0.380 0.030 243.00)",
+          "oklch(0.495 0.037 243.00)",
+          "oklch(0.610 0.038 243.00)",
+          "oklch(0.725 0.032 243.00)",
+          "oklch(0.840 0.025 243.00)",
+          "oklch(0.950 0.013 243.00)"
         ]
       },
-      "ink-soft": {
+      "soft-ink": {
         "role": "neutral",
         "displayName": "Soft Ink",
-        "canonical": "oklch(0.52 0.012 262)",
-        "hex": "#656970",
-        "cssVar": "--sx-text-soft",
+        "canonical": "oklch(0.495 0.046 251)",
         "tonalRamp": [
-          "oklch(0.150 0.012 262)",
-          "oklch(0.264 0.012 262)",
-          "oklch(0.379 0.012 262)",
-          "oklch(0.493 0.012 262)",
-          "oklch(0.607 0.012 262)",
-          "oklch(0.721 0.012 262)",
-          "oklch(0.836 0.012 262)",
-          "oklch(0.950 0.012 262)"
+          "oklch(0.150 0.014 251.00)",
+          "oklch(0.265 0.026 251.00)",
+          "oklch(0.380 0.037 251.00)",
+          "oklch(0.495 0.045 251.00)",
+          "oklch(0.610 0.046 251.00)",
+          "oklch(0.725 0.039 251.00)",
+          "oklch(0.840 0.030 251.00)",
+          "oklch(0.950 0.016 251.00)"
         ]
       },
-      "dark-ink-soft": {
+      "dark-soft-ink": {
         "role": "neutral",
-        "displayName": "Soft Ink",
-        "canonical": "oklch(0.67 0.008 260)",
-        "hex": "#92959a",
-        "cssVar": "--sx-text-soft",
+        "displayName": "Night Soft Ink",
+        "canonical": "oklch(0.741 0.045 244)",
         "tonalRamp": [
-          "oklch(0.150 0.008 260)",
-          "oklch(0.264 0.008 260)",
-          "oklch(0.379 0.008 260)",
-          "oklch(0.493 0.008 260)",
-          "oklch(0.607 0.008 260)",
-          "oklch(0.721 0.008 260)",
-          "oklch(0.836 0.008 260)",
-          "oklch(0.950 0.008 260)"
+          "oklch(0.150 0.013 244.00)",
+          "oklch(0.265 0.025 244.00)",
+          "oklch(0.380 0.036 244.00)",
+          "oklch(0.495 0.044 244.00)",
+          "oklch(0.610 0.045 244.00)",
+          "oklch(0.725 0.038 244.00)",
+          "oklch(0.840 0.029 244.00)",
+          "oklch(0.950 0.016 244.00)"
         ]
       },
       "accent": {
         "role": "primary",
-        "displayName": "Editor's Blue",
-        "canonical": "oklch(0.46 0.16 262)",
-        "hex": "#2151af",
-        "cssVar": "--sx-accent",
+        "displayName": "Link Blue",
+        "canonical": "oklch(0.456 0.181 260)",
         "tonalRamp": [
-          "oklch(0.150 0.16 262)",
-          "oklch(0.264 0.16 262)",
-          "oklch(0.379 0.16 262)",
-          "oklch(0.493 0.16 262)",
-          "oklch(0.607 0.16 262)",
-          "oklch(0.721 0.16 262)",
-          "oklch(0.836 0.16 262)",
-          "oklch(0.950 0.16 262)"
+          "oklch(0.150 0.054 260.00)",
+          "oklch(0.265 0.101 260.00)",
+          "oklch(0.380 0.145 260.00)",
+          "oklch(0.495 0.176 260.00)",
+          "oklch(0.610 0.181 260.00)",
+          "oklch(0.725 0.154 260.00)",
+          "oklch(0.840 0.118 260.00)",
+          "oklch(0.950 0.063 260.00)"
         ]
       },
       "dark-accent": {
         "role": "primary",
-        "displayName": "Editor's Blue",
-        "canonical": "oklch(0.76 0.12 258)",
-        "hex": "#80b3fd",
-        "cssVar": "--sx-accent",
+        "displayName": "Night Link Blue",
+        "canonical": "oklch(0.786 0.117 241)",
         "tonalRamp": [
-          "oklch(0.150 0.12 258)",
-          "oklch(0.264 0.12 258)",
-          "oklch(0.379 0.12 258)",
-          "oklch(0.493 0.12 258)",
-          "oklch(0.607 0.12 258)",
-          "oklch(0.721 0.12 258)",
-          "oklch(0.836 0.12 258)",
-          "oklch(0.950 0.12 258)"
+          "oklch(0.150 0.035 241.00)",
+          "oklch(0.265 0.066 241.00)",
+          "oklch(0.380 0.094 241.00)",
+          "oklch(0.495 0.113 241.00)",
+          "oklch(0.610 0.117 241.00)",
+          "oklch(0.725 0.099 241.00)",
+          "oklch(0.840 0.076 241.00)",
+          "oklch(0.950 0.041 241.00)"
         ]
       },
       "focus-ring": {
         "role": "primary",
         "displayName": "Focus Blue",
-        "canonical": "oklch(0.46 0.16 262)",
-        "hex": "#2151af",
-        "cssVar": "--sx-focus-ring",
+        "canonical": "oklch(0.503 0.205 261)",
         "tonalRamp": [
-          "oklch(0.150 0.16 262)",
-          "oklch(0.264 0.16 262)",
-          "oklch(0.379 0.16 262)",
-          "oklch(0.493 0.16 262)",
-          "oklch(0.607 0.16 262)",
-          "oklch(0.721 0.16 262)",
-          "oklch(0.836 0.16 262)",
-          "oklch(0.950 0.16 262)"
+          "oklch(0.150 0.061 261.00)",
+          "oklch(0.265 0.115 261.00)",
+          "oklch(0.380 0.164 261.00)",
+          "oklch(0.495 0.199 261.00)",
+          "oklch(0.610 0.205 261.00)",
+          "oklch(0.725 0.174 261.00)",
+          "oklch(0.840 0.133 261.00)",
+          "oklch(0.950 0.072 261.00)"
         ]
       },
       "dark-focus-ring": {
         "role": "primary",
-        "displayName": "Focus Blue",
-        "canonical": "oklch(0.76 0.12 258)",
-        "hex": "#80b3fd",
-        "cssVar": "--sx-focus-ring",
+        "displayName": "Night Focus Blue",
+        "canonical": "oklch(0.817 0.128 236)",
         "tonalRamp": [
-          "oklch(0.150 0.12 258)",
-          "oklch(0.264 0.12 258)",
-          "oklch(0.379 0.12 258)",
-          "oklch(0.493 0.12 258)",
-          "oklch(0.607 0.12 258)",
-          "oklch(0.721 0.12 258)",
-          "oklch(0.836 0.12 258)",
-          "oklch(0.950 0.12 258)"
+          "oklch(0.150 0.038 236.00)",
+          "oklch(0.265 0.072 236.00)",
+          "oklch(0.380 0.102 236.00)",
+          "oklch(0.495 0.124 236.00)",
+          "oklch(0.610 0.128 236.00)",
+          "oklch(0.725 0.109 236.00)",
+          "oklch(0.840 0.083 236.00)",
+          "oklch(0.950 0.045 236.00)"
         ]
       },
       "selection": {
         "role": "primary",
         "displayName": "Selection Wash",
-        "canonical": "oklch(0.9 0.05 262)",
-        "hex": "#ccdfff",
-        "cssVar": "--sx-selection",
+        "canonical": "oklch(0.897 0.053 247)",
         "tonalRamp": [
-          "oklch(0.150 0.05 262)",
-          "oklch(0.264 0.05 262)",
-          "oklch(0.379 0.05 262)",
-          "oklch(0.493 0.05 262)",
-          "oklch(0.607 0.05 262)",
-          "oklch(0.721 0.05 262)",
-          "oklch(0.836 0.05 262)",
-          "oklch(0.950 0.05 262)"
+          "oklch(0.150 0.016 247.00)",
+          "oklch(0.265 0.030 247.00)",
+          "oklch(0.380 0.042 247.00)",
+          "oklch(0.495 0.051 247.00)",
+          "oklch(0.610 0.053 247.00)",
+          "oklch(0.725 0.045 247.00)",
+          "oklch(0.840 0.034 247.00)",
+          "oklch(0.950 0.019 247.00)"
         ]
       },
       "dark-selection": {
         "role": "primary",
-        "displayName": "Selection Wash",
-        "canonical": "oklch(0.36 0.08 260)",
-        "hex": "#233c67",
-        "cssVar": "--sx-selection",
+        "displayName": "Night Selection Wash",
+        "canonical": "oklch(0.368 0.075 252)",
         "tonalRamp": [
-          "oklch(0.150 0.08 260)",
-          "oklch(0.264 0.08 260)",
-          "oklch(0.379 0.08 260)",
-          "oklch(0.493 0.08 260)",
-          "oklch(0.607 0.08 260)",
-          "oklch(0.721 0.08 260)",
-          "oklch(0.836 0.08 260)",
-          "oklch(0.950 0.08 260)"
+          "oklch(0.150 0.022 252.00)",
+          "oklch(0.265 0.042 252.00)",
+          "oklch(0.380 0.060 252.00)",
+          "oklch(0.495 0.073 252.00)",
+          "oklch(0.610 0.075 252.00)",
+          "oklch(0.725 0.064 252.00)",
+          "oklch(0.840 0.049 252.00)",
+          "oklch(0.950 0.026 252.00)"
         ]
       },
-      "button": {
+      "action": {
         "role": "primary",
-        "displayName": "Ink Button",
-        "canonical": "oklch(0.2 0.012 262)",
-        "hex": "#13161c",
-        "cssVar": "--sx-button",
+        "displayName": "Cobalt Action",
+        "canonical": "oklch(0.523 0.212 261)",
         "tonalRamp": [
-          "oklch(0.150 0.012 262)",
-          "oklch(0.264 0.012 262)",
-          "oklch(0.379 0.012 262)",
-          "oklch(0.493 0.012 262)",
-          "oklch(0.607 0.012 262)",
-          "oklch(0.721 0.012 262)",
-          "oklch(0.836 0.012 262)",
-          "oklch(0.950 0.012 262)"
+          "oklch(0.150 0.064 261.00)",
+          "oklch(0.265 0.119 261.00)",
+          "oklch(0.380 0.170 261.00)",
+          "oklch(0.495 0.206 261.00)",
+          "oklch(0.610 0.212 261.00)",
+          "oklch(0.725 0.180 261.00)",
+          "oklch(0.840 0.138 261.00)",
+          "oklch(0.950 0.074 261.00)"
         ]
       },
-      "dark-button": {
+      "dark-action": {
         "role": "primary",
-        "displayName": "Paper Button",
-        "canonical": "oklch(0.95 0.006 90)",
-        "hex": "#f0eeea",
-        "cssVar": "--sx-button",
+        "displayName": "Night Action",
+        "canonical": "oklch(0.78 0.119 241)",
         "tonalRamp": [
-          "oklch(0.150 0.006 90)",
-          "oklch(0.264 0.006 90)",
-          "oklch(0.379 0.006 90)",
-          "oklch(0.493 0.006 90)",
-          "oklch(0.607 0.006 90)",
-          "oklch(0.721 0.006 90)",
-          "oklch(0.836 0.006 90)",
-          "oklch(0.950 0.006 90)"
+          "oklch(0.150 0.036 241.00)",
+          "oklch(0.265 0.067 241.00)",
+          "oklch(0.380 0.095 241.00)",
+          "oklch(0.495 0.115 241.00)",
+          "oklch(0.610 0.119 241.00)",
+          "oklch(0.725 0.101 241.00)",
+          "oklch(0.840 0.077 241.00)",
+          "oklch(0.950 0.042 241.00)"
         ]
       },
-      "button-hover": {
+      "action-hover": {
         "role": "primary",
-        "displayName": "Ink Button, Hover",
-        "canonical": "oklch(0.34 0.014 262)",
-        "hex": "#34383f",
-        "cssVar": "--sx-button-hover",
+        "displayName": "Cobalt Action Hover",
+        "canonical": "oklch(0.445 0.187 261)",
         "tonalRamp": [
-          "oklch(0.150 0.014 262)",
-          "oklch(0.264 0.014 262)",
-          "oklch(0.379 0.014 262)",
-          "oklch(0.493 0.014 262)",
-          "oklch(0.607 0.014 262)",
-          "oklch(0.721 0.014 262)",
-          "oklch(0.836 0.014 262)",
-          "oklch(0.950 0.014 262)"
+          "oklch(0.150 0.056 261.00)",
+          "oklch(0.265 0.105 261.00)",
+          "oklch(0.380 0.150 261.00)",
+          "oklch(0.495 0.181 261.00)",
+          "oklch(0.610 0.187 261.00)",
+          "oklch(0.725 0.159 261.00)",
+          "oklch(0.840 0.122 261.00)",
+          "oklch(0.950 0.065 261.00)"
         ]
       },
-      "dark-button-hover": {
+      "dark-action-hover": {
         "role": "primary",
-        "displayName": "Paper Button, Hover",
-        "canonical": "oklch(0.84 0.008 90)",
-        "hex": "#cccac5",
-        "cssVar": "--sx-button-hover",
+        "displayName": "Night Action Hover",
+        "canonical": "oklch(0.853 0.095 239)",
         "tonalRamp": [
-          "oklch(0.150 0.008 90)",
-          "oklch(0.264 0.008 90)",
-          "oklch(0.379 0.008 90)",
-          "oklch(0.493 0.008 90)",
-          "oklch(0.607 0.008 90)",
-          "oklch(0.721 0.008 90)",
-          "oklch(0.836 0.008 90)",
-          "oklch(0.950 0.008 90)"
+          "oklch(0.150 0.028 239.00)",
+          "oklch(0.265 0.053 239.00)",
+          "oklch(0.380 0.076 239.00)",
+          "oklch(0.495 0.092 239.00)",
+          "oklch(0.610 0.095 239.00)",
+          "oklch(0.725 0.081 239.00)",
+          "oklch(0.840 0.062 239.00)",
+          "oklch(0.950 0.033 239.00)"
         ]
       },
-      "button-on": {
+      "action-ink": {
         "role": "primary",
-        "displayName": "Button Label",
+        "displayName": "Action Ink",
         "canonical": "oklch(1 0 0)",
-        "hex": "#ffffff",
-        "cssVar": "--sx-button-fg",
         "tonalRamp": [
-          "oklch(0.150 0 0)",
-          "oklch(0.264 0 0)",
-          "oklch(0.379 0 0)",
-          "oklch(0.493 0 0)",
-          "oklch(0.607 0 0)",
-          "oklch(0.721 0 0)",
-          "oklch(0.836 0 0)",
-          "oklch(0.950 0 0)"
+          "oklch(0.150 0.000 0.00)",
+          "oklch(0.265 0.000 0.00)",
+          "oklch(0.380 0.000 0.00)",
+          "oklch(0.495 0.000 0.00)",
+          "oklch(0.610 0.000 0.00)",
+          "oklch(0.725 0.000 0.00)",
+          "oklch(0.840 0.000 0.00)",
+          "oklch(0.950 0.000 0.00)"
         ]
       },
-      "dark-button-on": {
+      "dark-action-ink": {
         "role": "primary",
-        "displayName": "Button Label",
-        "canonical": "oklch(0.17 0.007 258)",
-        "hex": "#0e1012",
-        "cssVar": "--sx-button-fg",
+        "displayName": "Night Action Ink",
+        "canonical": "oklch(0.22 0.055 249)",
         "tonalRamp": [
-          "oklch(0.150 0.007 258)",
-          "oklch(0.264 0.007 258)",
-          "oklch(0.379 0.007 258)",
-          "oklch(0.493 0.007 258)",
-          "oklch(0.607 0.007 258)",
-          "oklch(0.721 0.007 258)",
-          "oklch(0.836 0.007 258)",
-          "oklch(0.950 0.007 258)"
+          "oklch(0.150 0.017 249.00)",
+          "oklch(0.265 0.031 249.00)",
+          "oklch(0.380 0.044 249.00)",
+          "oklch(0.495 0.053 249.00)",
+          "oklch(0.610 0.055 249.00)",
+          "oklch(0.725 0.047 249.00)",
+          "oklch(0.840 0.036 249.00)",
+          "oklch(0.950 0.019 249.00)"
         ]
       },
-      "safe": {
+      "danger-ink": {
         "role": "semantic",
-        "displayName": "Safe Green (rule, cell)",
-        "canonical": "oklch(0.6 0.14 158)",
-        "hex": "#02985f",
-        "cssVar": "--sx-safe",
+        "displayName": "UI Danger Ink",
+        "canonical": "oklch(0.505 0.16 20)",
         "tonalRamp": [
-          "oklch(0.150 0.14 158)",
-          "oklch(0.264 0.14 158)",
-          "oklch(0.379 0.14 158)",
-          "oklch(0.493 0.14 158)",
-          "oklch(0.607 0.14 158)",
-          "oklch(0.721 0.14 158)",
-          "oklch(0.836 0.14 158)",
-          "oklch(0.950 0.14 158)"
+          "oklch(0.150 0.048 20.00)",
+          "oklch(0.265 0.090 20.00)",
+          "oklch(0.380 0.128 20.00)",
+          "oklch(0.495 0.155 20.00)",
+          "oklch(0.610 0.160 20.00)",
+          "oklch(0.725 0.136 20.00)",
+          "oklch(0.840 0.104 20.00)",
+          "oklch(0.950 0.056 20.00)"
         ]
       },
-      "dark-safe": {
+      "dark-danger-ink": {
         "role": "semantic",
-        "displayName": "Safe Green (rule, cell)",
-        "canonical": "oklch(0.72 0.14 158)",
-        "hex": "#45bf82",
-        "cssVar": "--sx-safe",
+        "displayName": "Night UI Danger Ink",
+        "canonical": "oklch(0.76 0.12 20)",
         "tonalRamp": [
-          "oklch(0.150 0.14 158)",
-          "oklch(0.264 0.14 158)",
-          "oklch(0.379 0.14 158)",
-          "oklch(0.493 0.14 158)",
-          "oklch(0.607 0.14 158)",
-          "oklch(0.721 0.14 158)",
-          "oklch(0.836 0.14 158)",
-          "oklch(0.950 0.14 158)"
+          "oklch(0.150 0.036 20.00)",
+          "oklch(0.265 0.067 20.00)",
+          "oklch(0.380 0.096 20.00)",
+          "oklch(0.495 0.116 20.00)",
+          "oklch(0.610 0.120 20.00)",
+          "oklch(0.725 0.102 20.00)",
+          "oklch(0.840 0.078 20.00)",
+          "oklch(0.950 0.042 20.00)"
+        ]
+      },
+      "danger-border": {
+        "role": "semantic",
+        "displayName": "UI Danger Border",
+        "canonical": "oklch(0.505 0.16 20)",
+        "tonalRamp": [
+          "oklch(0.150 0.048 20.00)",
+          "oklch(0.265 0.090 20.00)",
+          "oklch(0.380 0.128 20.00)",
+          "oklch(0.495 0.155 20.00)",
+          "oklch(0.610 0.160 20.00)",
+          "oklch(0.725 0.136 20.00)",
+          "oklch(0.840 0.104 20.00)",
+          "oklch(0.950 0.056 20.00)"
+        ]
+      },
+      "dark-danger-border": {
+        "role": "semantic",
+        "displayName": "Night UI Danger Border",
+        "canonical": "oklch(0.66 0.14 22)",
+        "tonalRamp": [
+          "oklch(0.150 0.042 22.00)",
+          "oklch(0.265 0.078 22.00)",
+          "oklch(0.380 0.112 22.00)",
+          "oklch(0.495 0.136 22.00)",
+          "oklch(0.610 0.140 22.00)",
+          "oklch(0.725 0.119 22.00)",
+          "oklch(0.840 0.091 22.00)",
+          "oklch(0.950 0.049 22.00)"
+        ]
+      },
+      "foam": {
+        "role": "neutral",
+        "displayName": "Foam",
+        "canonical": "oklch(0.978 0.012 243)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 243.00)",
+          "oklch(0.265 0.007 243.00)",
+          "oklch(0.380 0.010 243.00)",
+          "oklch(0.495 0.012 243.00)",
+          "oklch(0.610 0.012 243.00)",
+          "oklch(0.725 0.010 243.00)",
+          "oklch(0.840 0.008 243.00)",
+          "oklch(0.950 0.004 243.00)"
         ]
       },
       "safe-fg": {
         "role": "semantic",
-        "displayName": "Safe Green Text",
-        "canonical": "oklch(0.45 0.11 158)",
-        "hex": "#00673d",
-        "cssVar": "--sx-safe-fg",
+        "displayName": "Safe Foreground",
+        "canonical": "oklch(0.44 0.108 164)",
         "tonalRamp": [
-          "oklch(0.150 0.11 158)",
-          "oklch(0.264 0.11 158)",
-          "oklch(0.379 0.11 158)",
-          "oklch(0.493 0.11 158)",
-          "oklch(0.607 0.11 158)",
-          "oklch(0.721 0.11 158)",
-          "oklch(0.836 0.11 158)",
-          "oklch(0.950 0.11 158)"
+          "oklch(0.150 0.032 164.00)",
+          "oklch(0.265 0.060 164.00)",
+          "oklch(0.380 0.086 164.00)",
+          "oklch(0.495 0.105 164.00)",
+          "oklch(0.610 0.108 164.00)",
+          "oklch(0.725 0.092 164.00)",
+          "oklch(0.840 0.070 164.00)",
+          "oklch(0.950 0.038 164.00)"
         ]
       },
       "dark-safe-fg": {
         "role": "semantic",
-        "displayName": "Safe Green Text",
+        "displayName": "Night Safe Foreground",
         "canonical": "oklch(0.8 0.12 158)",
-        "hex": "#75d5a0",
-        "cssVar": "--sx-safe-fg",
         "tonalRamp": [
-          "oklch(0.150 0.12 158)",
-          "oklch(0.264 0.12 158)",
-          "oklch(0.379 0.12 158)",
-          "oklch(0.493 0.12 158)",
-          "oklch(0.607 0.12 158)",
-          "oklch(0.721 0.12 158)",
-          "oklch(0.836 0.12 158)",
-          "oklch(0.950 0.12 158)"
+          "oklch(0.150 0.036 158.00)",
+          "oklch(0.265 0.067 158.00)",
+          "oklch(0.380 0.096 158.00)",
+          "oklch(0.495 0.116 158.00)",
+          "oklch(0.610 0.120 158.00)",
+          "oklch(0.725 0.102 158.00)",
+          "oklch(0.840 0.078 158.00)",
+          "oklch(0.950 0.042 158.00)"
         ]
       },
       "safe-surface": {
         "role": "semantic",
-        "displayName": "Safe Green Band",
-        "canonical": "oklch(0.972 0.022 158)",
-        "hex": "#eafbf0",
-        "cssVar": "--sx-safe-surface",
+        "displayName": "Safe Band",
+        "canonical": "oklch(0.957 0.042 164)",
         "tonalRamp": [
-          "oklch(0.150 0.022 158)",
-          "oklch(0.264 0.022 158)",
-          "oklch(0.379 0.022 158)",
-          "oklch(0.493 0.022 158)",
-          "oklch(0.607 0.022 158)",
-          "oklch(0.721 0.022 158)",
-          "oklch(0.836 0.022 158)",
-          "oklch(0.950 0.022 158)"
+          "oklch(0.150 0.013 164.00)",
+          "oklch(0.265 0.024 164.00)",
+          "oklch(0.380 0.034 164.00)",
+          "oklch(0.495 0.041 164.00)",
+          "oklch(0.610 0.042 164.00)",
+          "oklch(0.725 0.036 164.00)",
+          "oklch(0.840 0.027 164.00)",
+          "oklch(0.950 0.015 164.00)"
         ]
       },
       "dark-safe-surface": {
         "role": "semantic",
-        "displayName": "Safe Green Band",
-        "canonical": "oklch(0.215 0.03 160)",
-        "hex": "#0c1e15",
-        "cssVar": "--sx-safe-surface",
+        "displayName": "Night Safe Band",
+        "canonical": "oklch(0.286 0.052 169)",
         "tonalRamp": [
-          "oklch(0.150 0.03 160)",
-          "oklch(0.264 0.03 160)",
-          "oklch(0.379 0.03 160)",
-          "oklch(0.493 0.03 160)",
-          "oklch(0.607 0.03 160)",
-          "oklch(0.721 0.03 160)",
-          "oklch(0.836 0.03 160)",
-          "oklch(0.950 0.03 160)"
-        ]
-      },
-      "safe-edge": {
-        "role": "semantic",
-        "displayName": "Safe Green Band Hairline",
-        "canonical": "oklch(0.89 0.05 158)",
-        "hex": "#c0e5ce",
-        "cssVar": "--sx-safe-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.05 158)",
-          "oklch(0.264 0.05 158)",
-          "oklch(0.379 0.05 158)",
-          "oklch(0.493 0.05 158)",
-          "oklch(0.607 0.05 158)",
-          "oklch(0.721 0.05 158)",
-          "oklch(0.836 0.05 158)",
-          "oklch(0.950 0.05 158)"
-        ]
-      },
-      "dark-safe-edge": {
-        "role": "semantic",
-        "displayName": "Safe Green Band Hairline",
-        "canonical": "oklch(0.32 0.055 160)",
-        "hex": "#153b29",
-        "cssVar": "--sx-safe-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.055 160)",
-          "oklch(0.264 0.055 160)",
-          "oklch(0.379 0.055 160)",
-          "oklch(0.493 0.055 160)",
-          "oklch(0.607 0.055 160)",
-          "oklch(0.721 0.055 160)",
-          "oklch(0.836 0.055 160)",
-          "oklch(0.950 0.055 160)"
+          "oklch(0.150 0.016 169.00)",
+          "oklch(0.265 0.029 169.00)",
+          "oklch(0.380 0.042 169.00)",
+          "oklch(0.495 0.050 169.00)",
+          "oklch(0.610 0.052 169.00)",
+          "oklch(0.725 0.044 169.00)",
+          "oklch(0.840 0.034 169.00)",
+          "oklch(0.950 0.018 169.00)"
         ]
       },
       "safe-ink": {
         "role": "semantic",
-        "displayName": "Safe Green Band Ink",
+        "displayName": "Safe Band Ink",
         "canonical": "oklch(0.42 0.04 158)",
-        "hex": "#3a5445",
-        "cssVar": "--sx-safe-ink",
         "tonalRamp": [
-          "oklch(0.150 0.04 158)",
-          "oklch(0.264 0.04 158)",
-          "oklch(0.379 0.04 158)",
-          "oklch(0.493 0.04 158)",
-          "oklch(0.607 0.04 158)",
-          "oklch(0.721 0.04 158)",
-          "oklch(0.836 0.04 158)",
-          "oklch(0.950 0.04 158)"
+          "oklch(0.150 0.012 158.00)",
+          "oklch(0.265 0.022 158.00)",
+          "oklch(0.380 0.032 158.00)",
+          "oklch(0.495 0.039 158.00)",
+          "oklch(0.610 0.040 158.00)",
+          "oklch(0.725 0.034 158.00)",
+          "oklch(0.840 0.026 158.00)",
+          "oklch(0.950 0.014 158.00)"
         ]
       },
       "dark-safe-ink": {
         "role": "semantic",
-        "displayName": "Safe Green Band Ink",
+        "displayName": "Night Safe Band Ink",
         "canonical": "oklch(0.82 0.03 158)",
-        "hex": "#b5cabd",
-        "cssVar": "--sx-safe-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 158)",
-          "oklch(0.264 0.03 158)",
-          "oklch(0.379 0.03 158)",
-          "oklch(0.493 0.03 158)",
-          "oklch(0.607 0.03 158)",
-          "oklch(0.721 0.03 158)",
-          "oklch(0.836 0.03 158)",
-          "oklch(0.950 0.03 158)"
-        ]
-      },
-      "suspicious": {
-        "role": "semantic",
-        "displayName": "Suspicious Amber (rule, cell)",
-        "canonical": "oklch(0.64 0.15 58)",
-        "hex": "#ce710c",
-        "cssVar": "--sx-suspicious",
-        "tonalRamp": [
-          "oklch(0.150 0.15 58)",
-          "oklch(0.264 0.15 58)",
-          "oklch(0.379 0.15 58)",
-          "oklch(0.493 0.15 58)",
-          "oklch(0.607 0.15 58)",
-          "oklch(0.721 0.15 58)",
-          "oklch(0.836 0.15 58)",
-          "oklch(0.950 0.15 58)"
-        ]
-      },
-      "dark-suspicious": {
-        "role": "semantic",
-        "displayName": "Suspicious Amber (rule, cell)",
-        "canonical": "oklch(0.78 0.14 72)",
-        "hex": "#eea743",
-        "cssVar": "--sx-suspicious",
-        "tonalRamp": [
-          "oklch(0.150 0.14 72)",
-          "oklch(0.264 0.14 72)",
-          "oklch(0.379 0.14 72)",
-          "oklch(0.493 0.14 72)",
-          "oklch(0.607 0.14 72)",
-          "oklch(0.721 0.14 72)",
-          "oklch(0.836 0.14 72)",
-          "oklch(0.950 0.14 72)"
+          "oklch(0.150 0.009 158.00)",
+          "oklch(0.265 0.017 158.00)",
+          "oklch(0.380 0.024 158.00)",
+          "oklch(0.495 0.029 158.00)",
+          "oklch(0.610 0.030 158.00)",
+          "oklch(0.725 0.025 158.00)",
+          "oklch(0.840 0.019 158.00)",
+          "oklch(0.950 0.010 158.00)"
         ]
       },
       "suspicious-fg": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Text",
+        "displayName": "Suspicious Foreground",
         "canonical": "oklch(0.49 0.12 55)",
-        "hex": "#924a03",
-        "cssVar": "--sx-suspicious-fg",
         "tonalRamp": [
-          "oklch(0.150 0.12 55)",
-          "oklch(0.264 0.12 55)",
-          "oklch(0.379 0.12 55)",
-          "oklch(0.493 0.12 55)",
-          "oklch(0.607 0.12 55)",
-          "oklch(0.721 0.12 55)",
-          "oklch(0.836 0.12 55)",
-          "oklch(0.950 0.12 55)"
+          "oklch(0.150 0.036 55.00)",
+          "oklch(0.265 0.067 55.00)",
+          "oklch(0.380 0.096 55.00)",
+          "oklch(0.495 0.116 55.00)",
+          "oklch(0.610 0.120 55.00)",
+          "oklch(0.725 0.102 55.00)",
+          "oklch(0.840 0.078 55.00)",
+          "oklch(0.950 0.042 55.00)"
         ]
       },
       "dark-suspicious-fg": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Text",
+        "displayName": "Night Suspicious Foreground",
         "canonical": "oklch(0.84 0.12 78)",
-        "hex": "#f6c16b",
-        "cssVar": "--sx-suspicious-fg",
         "tonalRamp": [
-          "oklch(0.150 0.12 78)",
-          "oklch(0.264 0.12 78)",
-          "oklch(0.379 0.12 78)",
-          "oklch(0.493 0.12 78)",
-          "oklch(0.607 0.12 78)",
-          "oklch(0.721 0.12 78)",
-          "oklch(0.836 0.12 78)",
-          "oklch(0.950 0.12 78)"
+          "oklch(0.150 0.036 78.00)",
+          "oklch(0.265 0.067 78.00)",
+          "oklch(0.380 0.096 78.00)",
+          "oklch(0.495 0.116 78.00)",
+          "oklch(0.610 0.120 78.00)",
+          "oklch(0.725 0.102 78.00)",
+          "oklch(0.840 0.078 78.00)",
+          "oklch(0.950 0.042 78.00)"
         ]
       },
       "suspicious-surface": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Band",
-        "canonical": "oklch(0.975 0.026 80)",
-        "hex": "#fff5e4",
-        "cssVar": "--sx-suspicious-surface",
+        "displayName": "Suspicious Band",
+        "canonical": "oklch(0.963 0.046 82)",
         "tonalRamp": [
-          "oklch(0.150 0.026 80)",
-          "oklch(0.264 0.026 80)",
-          "oklch(0.379 0.026 80)",
-          "oklch(0.493 0.026 80)",
-          "oklch(0.607 0.026 80)",
-          "oklch(0.721 0.026 80)",
-          "oklch(0.836 0.026 80)",
-          "oklch(0.950 0.026 80)"
+          "oklch(0.150 0.014 82.00)",
+          "oklch(0.265 0.026 82.00)",
+          "oklch(0.380 0.037 82.00)",
+          "oklch(0.495 0.045 82.00)",
+          "oklch(0.610 0.046 82.00)",
+          "oklch(0.725 0.039 82.00)",
+          "oklch(0.840 0.030 82.00)",
+          "oklch(0.950 0.016 82.00)"
         ]
       },
       "dark-suspicious-surface": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Band",
-        "canonical": "oklch(0.22 0.032 70)",
-        "hex": "#241809",
-        "cssVar": "--sx-suspicious-surface",
+        "displayName": "Night Suspicious Band",
+        "canonical": "oklch(0.286 0.047 68)",
         "tonalRamp": [
-          "oklch(0.150 0.032 70)",
-          "oklch(0.264 0.032 70)",
-          "oklch(0.379 0.032 70)",
-          "oklch(0.493 0.032 70)",
-          "oklch(0.607 0.032 70)",
-          "oklch(0.721 0.032 70)",
-          "oklch(0.836 0.032 70)",
-          "oklch(0.950 0.032 70)"
-        ]
-      },
-      "suspicious-edge": {
-        "role": "semantic",
-        "displayName": "Suspicious Amber Band Hairline",
-        "canonical": "oklch(0.9 0.06 75)",
-        "hex": "#f6d9b2",
-        "cssVar": "--sx-suspicious-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.06 75)",
-          "oklch(0.264 0.06 75)",
-          "oklch(0.379 0.06 75)",
-          "oklch(0.493 0.06 75)",
-          "oklch(0.607 0.06 75)",
-          "oklch(0.721 0.06 75)",
-          "oklch(0.836 0.06 75)",
-          "oklch(0.950 0.06 75)"
-        ]
-      },
-      "dark-suspicious-edge": {
-        "role": "semantic",
-        "displayName": "Suspicious Amber Band Hairline",
-        "canonical": "oklch(0.34 0.06 70)",
-        "hex": "#4c3211",
-        "cssVar": "--sx-suspicious-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.06 70)",
-          "oklch(0.264 0.06 70)",
-          "oklch(0.379 0.06 70)",
-          "oklch(0.493 0.06 70)",
-          "oklch(0.607 0.06 70)",
-          "oklch(0.721 0.06 70)",
-          "oklch(0.836 0.06 70)",
-          "oklch(0.950 0.06 70)"
+          "oklch(0.150 0.014 68.00)",
+          "oklch(0.265 0.026 68.00)",
+          "oklch(0.380 0.038 68.00)",
+          "oklch(0.495 0.046 68.00)",
+          "oklch(0.610 0.047 68.00)",
+          "oklch(0.725 0.040 68.00)",
+          "oklch(0.840 0.031 68.00)",
+          "oklch(0.950 0.016 68.00)"
         ]
       },
       "suspicious-ink": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Band Ink",
+        "displayName": "Suspicious Band Ink",
         "canonical": "oklch(0.42 0.04 62)",
-        "hex": "#5d4836",
-        "cssVar": "--sx-suspicious-ink",
         "tonalRamp": [
-          "oklch(0.150 0.04 62)",
-          "oklch(0.264 0.04 62)",
-          "oklch(0.379 0.04 62)",
-          "oklch(0.493 0.04 62)",
-          "oklch(0.607 0.04 62)",
-          "oklch(0.721 0.04 62)",
-          "oklch(0.836 0.04 62)",
-          "oklch(0.950 0.04 62)"
+          "oklch(0.150 0.012 62.00)",
+          "oklch(0.265 0.022 62.00)",
+          "oklch(0.380 0.032 62.00)",
+          "oklch(0.495 0.039 62.00)",
+          "oklch(0.610 0.040 62.00)",
+          "oklch(0.725 0.034 62.00)",
+          "oklch(0.840 0.026 62.00)",
+          "oklch(0.950 0.014 62.00)"
         ]
       },
       "dark-suspicious-ink": {
         "role": "semantic",
-        "displayName": "Suspicious Amber Band Ink",
+        "displayName": "Night Suspicious Band Ink",
         "canonical": "oklch(0.82 0.03 72)",
-        "hex": "#d1c1af",
-        "cssVar": "--sx-suspicious-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 72)",
-          "oklch(0.264 0.03 72)",
-          "oklch(0.379 0.03 72)",
-          "oklch(0.493 0.03 72)",
-          "oklch(0.607 0.03 72)",
-          "oklch(0.721 0.03 72)",
-          "oklch(0.836 0.03 72)",
-          "oklch(0.950 0.03 72)"
-        ]
-      },
-      "malicious": {
-        "role": "semantic",
-        "displayName": "Malicious Red (rule, cell)",
-        "canonical": "oklch(0.56 0.2 27)",
-        "hex": "#d02c2a",
-        "cssVar": "--sx-malicious",
-        "tonalRamp": [
-          "oklch(0.150 0.2 27)",
-          "oklch(0.264 0.2 27)",
-          "oklch(0.379 0.2 27)",
-          "oklch(0.493 0.2 27)",
-          "oklch(0.607 0.2 27)",
-          "oklch(0.721 0.2 27)",
-          "oklch(0.836 0.2 27)",
-          "oklch(0.950 0.2 27)"
-        ]
-      },
-      "dark-malicious": {
-        "role": "semantic",
-        "displayName": "Malicious Red (rule, cell)",
-        "canonical": "oklch(0.68 0.18 25)",
-        "hex": "#f3625d",
-        "cssVar": "--sx-malicious",
-        "tonalRamp": [
-          "oklch(0.150 0.18 25)",
-          "oklch(0.264 0.18 25)",
-          "oklch(0.379 0.18 25)",
-          "oklch(0.493 0.18 25)",
-          "oklch(0.607 0.18 25)",
-          "oklch(0.721 0.18 25)",
-          "oklch(0.836 0.18 25)",
-          "oklch(0.950 0.18 25)"
+          "oklch(0.150 0.009 72.00)",
+          "oklch(0.265 0.017 72.00)",
+          "oklch(0.380 0.024 72.00)",
+          "oklch(0.495 0.029 72.00)",
+          "oklch(0.610 0.030 72.00)",
+          "oklch(0.725 0.025 72.00)",
+          "oklch(0.840 0.019 72.00)",
+          "oklch(0.950 0.010 72.00)"
         ]
       },
       "malicious-fg": {
         "role": "semantic",
-        "displayName": "Malicious Red Text",
-        "canonical": "oklch(0.5 0.19 27)",
-        "hex": "#b7191c",
-        "cssVar": "--sx-malicious-fg",
+        "displayName": "Malicious Foreground",
+        "canonical": "oklch(0.466 0.18 23)",
         "tonalRamp": [
-          "oklch(0.150 0.19 27)",
-          "oklch(0.264 0.19 27)",
-          "oklch(0.379 0.19 27)",
-          "oklch(0.493 0.19 27)",
-          "oklch(0.607 0.19 27)",
-          "oklch(0.721 0.19 27)",
-          "oklch(0.836 0.19 27)",
-          "oklch(0.950 0.19 27)"
+          "oklch(0.150 0.054 23.00)",
+          "oklch(0.265 0.101 23.00)",
+          "oklch(0.380 0.144 23.00)",
+          "oklch(0.495 0.175 23.00)",
+          "oklch(0.610 0.180 23.00)",
+          "oklch(0.725 0.153 23.00)",
+          "oklch(0.840 0.117 23.00)",
+          "oklch(0.950 0.063 23.00)"
         ]
       },
       "dark-malicious-fg": {
         "role": "semantic",
-        "displayName": "Malicious Red Text",
+        "displayName": "Night Malicious Foreground",
         "canonical": "oklch(0.77 0.14 25)",
-        "hex": "#ff8e86",
-        "cssVar": "--sx-malicious-fg",
         "tonalRamp": [
-          "oklch(0.150 0.14 25)",
-          "oklch(0.264 0.14 25)",
-          "oklch(0.379 0.14 25)",
-          "oklch(0.493 0.14 25)",
-          "oklch(0.607 0.14 25)",
-          "oklch(0.721 0.14 25)",
-          "oklch(0.836 0.14 25)",
-          "oklch(0.950 0.14 25)"
+          "oklch(0.150 0.042 25.00)",
+          "oklch(0.265 0.078 25.00)",
+          "oklch(0.380 0.112 25.00)",
+          "oklch(0.495 0.136 25.00)",
+          "oklch(0.610 0.140 25.00)",
+          "oklch(0.725 0.119 25.00)",
+          "oklch(0.840 0.091 25.00)",
+          "oklch(0.950 0.049 25.00)"
         ]
       },
       "malicious-surface": {
         "role": "semantic",
-        "displayName": "Malicious Red Band",
-        "canonical": "oklch(0.962 0.024 22)",
-        "hex": "#ffedeb",
-        "cssVar": "--sx-malicious-surface",
+        "displayName": "Malicious Band",
+        "canonical": "oklch(0.953 0.031 27)",
         "tonalRamp": [
-          "oklch(0.150 0.024 22)",
-          "oklch(0.264 0.024 22)",
-          "oklch(0.379 0.024 22)",
-          "oklch(0.493 0.024 22)",
-          "oklch(0.607 0.024 22)",
-          "oklch(0.721 0.024 22)",
-          "oklch(0.836 0.024 22)",
-          "oklch(0.950 0.024 22)"
+          "oklch(0.150 0.009 27.00)",
+          "oklch(0.265 0.017 27.00)",
+          "oklch(0.380 0.025 27.00)",
+          "oklch(0.495 0.030 27.00)",
+          "oklch(0.610 0.031 27.00)",
+          "oklch(0.725 0.026 27.00)",
+          "oklch(0.840 0.020 27.00)",
+          "oklch(0.950 0.011 27.00)"
         ]
       },
       "dark-malicious-surface": {
         "role": "semantic",
-        "displayName": "Malicious Red Band",
-        "canonical": "oklch(0.22 0.038 22)",
-        "hex": "#2a1312",
-        "cssVar": "--sx-malicious-surface",
+        "displayName": "Night Malicious Band",
+        "canonical": "oklch(0.282 0.064 20)",
         "tonalRamp": [
-          "oklch(0.150 0.038 22)",
-          "oklch(0.264 0.038 22)",
-          "oklch(0.379 0.038 22)",
-          "oklch(0.493 0.038 22)",
-          "oklch(0.607 0.038 22)",
-          "oklch(0.721 0.038 22)",
-          "oklch(0.836 0.038 22)",
-          "oklch(0.950 0.038 22)"
-        ]
-      },
-      "malicious-edge": {
-        "role": "semantic",
-        "displayName": "Malicious Red Band Hairline",
-        "canonical": "oklch(0.88 0.05 22)",
-        "hex": "#f7cbc9",
-        "cssVar": "--sx-malicious-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.05 22)",
-          "oklch(0.264 0.05 22)",
-          "oklch(0.379 0.05 22)",
-          "oklch(0.493 0.05 22)",
-          "oklch(0.607 0.05 22)",
-          "oklch(0.721 0.05 22)",
-          "oklch(0.836 0.05 22)",
-          "oklch(0.950 0.05 22)"
-        ]
-      },
-      "dark-malicious-edge": {
-        "role": "semantic",
-        "displayName": "Malicious Red Band Hairline",
-        "canonical": "oklch(0.34 0.07 22)",
-        "hex": "#572827",
-        "cssVar": "--sx-malicious-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.07 22)",
-          "oklch(0.264 0.07 22)",
-          "oklch(0.379 0.07 22)",
-          "oklch(0.493 0.07 22)",
-          "oklch(0.607 0.07 22)",
-          "oklch(0.721 0.07 22)",
-          "oklch(0.836 0.07 22)",
-          "oklch(0.950 0.07 22)"
+          "oklch(0.150 0.019 20.00)",
+          "oklch(0.265 0.036 20.00)",
+          "oklch(0.380 0.051 20.00)",
+          "oklch(0.495 0.062 20.00)",
+          "oklch(0.610 0.064 20.00)",
+          "oklch(0.725 0.054 20.00)",
+          "oklch(0.840 0.042 20.00)",
+          "oklch(0.950 0.022 20.00)"
         ]
       },
       "malicious-ink": {
         "role": "semantic",
-        "displayName": "Malicious Red Band Ink",
+        "displayName": "Malicious Band Ink",
         "canonical": "oklch(0.42 0.04 22)",
-        "hex": "#614543",
-        "cssVar": "--sx-malicious-ink",
         "tonalRamp": [
-          "oklch(0.150 0.04 22)",
-          "oklch(0.264 0.04 22)",
-          "oklch(0.379 0.04 22)",
-          "oklch(0.493 0.04 22)",
-          "oklch(0.607 0.04 22)",
-          "oklch(0.721 0.04 22)",
-          "oklch(0.836 0.04 22)",
-          "oklch(0.950 0.04 22)"
+          "oklch(0.150 0.012 22.00)",
+          "oklch(0.265 0.022 22.00)",
+          "oklch(0.380 0.032 22.00)",
+          "oklch(0.495 0.039 22.00)",
+          "oklch(0.610 0.040 22.00)",
+          "oklch(0.725 0.034 22.00)",
+          "oklch(0.840 0.026 22.00)",
+          "oklch(0.950 0.014 22.00)"
         ]
       },
       "dark-malicious-ink": {
         "role": "semantic",
-        "displayName": "Malicious Red Band Ink",
+        "displayName": "Night Malicious Band Ink",
         "canonical": "oklch(0.82 0.03 22)",
-        "hex": "#d7bdbb",
-        "cssVar": "--sx-malicious-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 22)",
-          "oklch(0.264 0.03 22)",
-          "oklch(0.379 0.03 22)",
-          "oklch(0.493 0.03 22)",
-          "oklch(0.607 0.03 22)",
-          "oklch(0.721 0.03 22)",
-          "oklch(0.836 0.03 22)",
-          "oklch(0.950 0.03 22)"
-        ]
-      },
-      "critical": {
-        "role": "semantic",
-        "displayName": "Critical Magenta (rule, cell)",
-        "canonical": "oklch(0.5 0.2 355)",
-        "hex": "#b10b69",
-        "cssVar": "--sx-critical",
-        "tonalRamp": [
-          "oklch(0.150 0.2 355)",
-          "oklch(0.264 0.2 355)",
-          "oklch(0.379 0.2 355)",
-          "oklch(0.493 0.2 355)",
-          "oklch(0.607 0.2 355)",
-          "oklch(0.721 0.2 355)",
-          "oklch(0.836 0.2 355)",
-          "oklch(0.950 0.2 355)"
-        ]
-      },
-      "dark-critical": {
-        "role": "semantic",
-        "displayName": "Critical Magenta (rule, cell)",
-        "canonical": "oklch(0.68 0.19 355)",
-        "hex": "#ed5c9e",
-        "cssVar": "--sx-critical",
-        "tonalRamp": [
-          "oklch(0.150 0.19 355)",
-          "oklch(0.264 0.19 355)",
-          "oklch(0.379 0.19 355)",
-          "oklch(0.493 0.19 355)",
-          "oklch(0.607 0.19 355)",
-          "oklch(0.721 0.19 355)",
-          "oklch(0.836 0.19 355)",
-          "oklch(0.950 0.19 355)"
+          "oklch(0.150 0.009 22.00)",
+          "oklch(0.265 0.017 22.00)",
+          "oklch(0.380 0.024 22.00)",
+          "oklch(0.495 0.029 22.00)",
+          "oklch(0.610 0.030 22.00)",
+          "oklch(0.725 0.025 22.00)",
+          "oklch(0.840 0.019 22.00)",
+          "oklch(0.950 0.010 22.00)"
         ]
       },
       "critical-fg": {
         "role": "semantic",
-        "displayName": "Critical Magenta Text",
+        "displayName": "Critical Foreground",
         "canonical": "oklch(0.46 0.19 355)",
-        "hex": "#a0005d",
-        "cssVar": "--sx-critical-fg",
         "tonalRamp": [
-          "oklch(0.150 0.19 355)",
-          "oklch(0.264 0.19 355)",
-          "oklch(0.379 0.19 355)",
-          "oklch(0.493 0.19 355)",
-          "oklch(0.607 0.19 355)",
-          "oklch(0.721 0.19 355)",
-          "oklch(0.836 0.19 355)",
-          "oklch(0.950 0.19 355)"
+          "oklch(0.150 0.057 355.00)",
+          "oklch(0.265 0.106 355.00)",
+          "oklch(0.380 0.152 355.00)",
+          "oklch(0.495 0.184 355.00)",
+          "oklch(0.610 0.190 355.00)",
+          "oklch(0.725 0.162 355.00)",
+          "oklch(0.840 0.124 355.00)",
+          "oklch(0.950 0.066 355.00)"
         ]
       },
       "dark-critical-fg": {
         "role": "semantic",
-        "displayName": "Critical Magenta Text",
+        "displayName": "Night Critical Foreground",
         "canonical": "oklch(0.78 0.14 355)",
-        "hex": "#fc90bc",
-        "cssVar": "--sx-critical-fg",
         "tonalRamp": [
-          "oklch(0.150 0.14 355)",
-          "oklch(0.264 0.14 355)",
-          "oklch(0.379 0.14 355)",
-          "oklch(0.493 0.14 355)",
-          "oklch(0.607 0.14 355)",
-          "oklch(0.721 0.14 355)",
-          "oklch(0.836 0.14 355)",
-          "oklch(0.950 0.14 355)"
+          "oklch(0.150 0.042 355.00)",
+          "oklch(0.265 0.078 355.00)",
+          "oklch(0.380 0.112 355.00)",
+          "oklch(0.495 0.136 355.00)",
+          "oklch(0.610 0.140 355.00)",
+          "oklch(0.725 0.119 355.00)",
+          "oklch(0.840 0.091 355.00)",
+          "oklch(0.950 0.049 355.00)"
         ]
       },
       "critical-surface": {
         "role": "semantic",
-        "displayName": "Critical Magenta Band",
+        "displayName": "Critical Band",
         "canonical": "oklch(0.965 0.022 350)",
-        "hex": "#ffeef5",
-        "cssVar": "--sx-critical-surface",
         "tonalRamp": [
-          "oklch(0.150 0.022 350)",
-          "oklch(0.264 0.022 350)",
-          "oklch(0.379 0.022 350)",
-          "oklch(0.493 0.022 350)",
-          "oklch(0.607 0.022 350)",
-          "oklch(0.721 0.022 350)",
-          "oklch(0.836 0.022 350)",
-          "oklch(0.950 0.022 350)"
+          "oklch(0.150 0.007 350.00)",
+          "oklch(0.265 0.012 350.00)",
+          "oklch(0.380 0.018 350.00)",
+          "oklch(0.495 0.021 350.00)",
+          "oklch(0.610 0.022 350.00)",
+          "oklch(0.725 0.019 350.00)",
+          "oklch(0.840 0.014 350.00)",
+          "oklch(0.950 0.008 350.00)"
         ]
       },
       "dark-critical-surface": {
         "role": "semantic",
-        "displayName": "Critical Magenta Band",
-        "canonical": "oklch(0.215 0.042 350)",
-        "hex": "#28111c",
-        "cssVar": "--sx-critical-surface",
+        "displayName": "Night Critical Band",
+        "canonical": "oklch(0.268 0.067 347)",
         "tonalRamp": [
-          "oklch(0.150 0.042 350)",
-          "oklch(0.264 0.042 350)",
-          "oklch(0.379 0.042 350)",
-          "oklch(0.493 0.042 350)",
-          "oklch(0.607 0.042 350)",
-          "oklch(0.721 0.042 350)",
-          "oklch(0.836 0.042 350)",
-          "oklch(0.950 0.042 350)"
-        ]
-      },
-      "critical-edge": {
-        "role": "semantic",
-        "displayName": "Critical Magenta Band Hairline",
-        "canonical": "oklch(0.88 0.055 350)",
-        "hex": "#f5c9dd",
-        "cssVar": "--sx-critical-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.055 350)",
-          "oklch(0.264 0.055 350)",
-          "oklch(0.379 0.055 350)",
-          "oklch(0.493 0.055 350)",
-          "oklch(0.607 0.055 350)",
-          "oklch(0.721 0.055 350)",
-          "oklch(0.836 0.055 350)",
-          "oklch(0.950 0.055 350)"
-        ]
-      },
-      "dark-critical-edge": {
-        "role": "semantic",
-        "displayName": "Critical Magenta Band Hairline",
-        "canonical": "oklch(0.34 0.085 350)",
-        "hex": "#57233e",
-        "cssVar": "--sx-critical-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.085 350)",
-          "oklch(0.264 0.085 350)",
-          "oklch(0.379 0.085 350)",
-          "oklch(0.493 0.085 350)",
-          "oklch(0.607 0.085 350)",
-          "oklch(0.721 0.085 350)",
-          "oklch(0.836 0.085 350)",
-          "oklch(0.950 0.085 350)"
+          "oklch(0.150 0.020 347.00)",
+          "oklch(0.265 0.038 347.00)",
+          "oklch(0.380 0.054 347.00)",
+          "oklch(0.495 0.065 347.00)",
+          "oklch(0.610 0.067 347.00)",
+          "oklch(0.725 0.057 347.00)",
+          "oklch(0.840 0.044 347.00)",
+          "oklch(0.950 0.023 347.00)"
         ]
       },
       "critical-ink": {
         "role": "semantic",
-        "displayName": "Critical Magenta Band Ink",
+        "displayName": "Critical Band Ink",
         "canonical": "oklch(0.42 0.04 352)",
-        "hex": "#5f444f",
-        "cssVar": "--sx-critical-ink",
         "tonalRamp": [
-          "oklch(0.150 0.04 352)",
-          "oklch(0.264 0.04 352)",
-          "oklch(0.379 0.04 352)",
-          "oklch(0.493 0.04 352)",
-          "oklch(0.607 0.04 352)",
-          "oklch(0.721 0.04 352)",
-          "oklch(0.836 0.04 352)",
-          "oklch(0.950 0.04 352)"
+          "oklch(0.150 0.012 352.00)",
+          "oklch(0.265 0.022 352.00)",
+          "oklch(0.380 0.032 352.00)",
+          "oklch(0.495 0.039 352.00)",
+          "oklch(0.610 0.040 352.00)",
+          "oklch(0.725 0.034 352.00)",
+          "oklch(0.840 0.026 352.00)",
+          "oklch(0.950 0.014 352.00)"
         ]
       },
       "dark-critical-ink": {
         "role": "semantic",
-        "displayName": "Critical Magenta Band Ink",
+        "displayName": "Night Critical Band Ink",
         "canonical": "oklch(0.82 0.03 352)",
-        "hex": "#d5bdc6",
-        "cssVar": "--sx-critical-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 352)",
-          "oklch(0.264 0.03 352)",
-          "oklch(0.379 0.03 352)",
-          "oklch(0.493 0.03 352)",
-          "oklch(0.607 0.03 352)",
-          "oklch(0.721 0.03 352)",
-          "oklch(0.836 0.03 352)",
-          "oklch(0.950 0.03 352)"
-        ]
-      },
-      "unknown": {
-        "role": "semantic",
-        "displayName": "Unknown Slate (rule, cell)",
-        "canonical": "oklch(0.58 0.035 250)",
-        "hex": "#6b7c8f",
-        "cssVar": "--sx-unknown",
-        "tonalRamp": [
-          "oklch(0.150 0.035 250)",
-          "oklch(0.264 0.035 250)",
-          "oklch(0.379 0.035 250)",
-          "oklch(0.493 0.035 250)",
-          "oklch(0.607 0.035 250)",
-          "oklch(0.721 0.035 250)",
-          "oklch(0.836 0.035 250)",
-          "oklch(0.950 0.035 250)"
-        ]
-      },
-      "dark-unknown": {
-        "role": "semantic",
-        "displayName": "Unknown Slate (rule, cell)",
-        "canonical": "oklch(0.66 0.035 250)",
-        "hex": "#8294a7",
-        "cssVar": "--sx-unknown",
-        "tonalRamp": [
-          "oklch(0.150 0.035 250)",
-          "oklch(0.264 0.035 250)",
-          "oklch(0.379 0.035 250)",
-          "oklch(0.493 0.035 250)",
-          "oklch(0.607 0.035 250)",
-          "oklch(0.721 0.035 250)",
-          "oklch(0.836 0.035 250)",
-          "oklch(0.950 0.035 250)"
+          "oklch(0.150 0.009 352.00)",
+          "oklch(0.265 0.017 352.00)",
+          "oklch(0.380 0.024 352.00)",
+          "oklch(0.495 0.029 352.00)",
+          "oklch(0.610 0.030 352.00)",
+          "oklch(0.725 0.025 352.00)",
+          "oklch(0.840 0.019 352.00)",
+          "oklch(0.950 0.010 352.00)"
         ]
       },
       "unknown-fg": {
         "role": "semantic",
-        "displayName": "Unknown Slate Text",
+        "displayName": "Unknown Foreground",
         "canonical": "oklch(0.45 0.035 250)",
-        "hex": "#475768",
-        "cssVar": "--sx-unknown-fg",
         "tonalRamp": [
-          "oklch(0.150 0.035 250)",
-          "oklch(0.264 0.035 250)",
-          "oklch(0.379 0.035 250)",
-          "oklch(0.493 0.035 250)",
-          "oklch(0.607 0.035 250)",
-          "oklch(0.721 0.035 250)",
-          "oklch(0.836 0.035 250)",
-          "oklch(0.950 0.035 250)"
+          "oklch(0.150 0.011 250.00)",
+          "oklch(0.265 0.020 250.00)",
+          "oklch(0.380 0.028 250.00)",
+          "oklch(0.495 0.034 250.00)",
+          "oklch(0.610 0.035 250.00)",
+          "oklch(0.725 0.030 250.00)",
+          "oklch(0.840 0.023 250.00)",
+          "oklch(0.950 0.012 250.00)"
         ]
       },
       "dark-unknown-fg": {
         "role": "semantic",
-        "displayName": "Unknown Slate Text",
+        "displayName": "Night Unknown Foreground",
         "canonical": "oklch(0.78 0.03 250)",
-        "hex": "#a9b9ca",
-        "cssVar": "--sx-unknown-fg",
         "tonalRamp": [
-          "oklch(0.150 0.03 250)",
-          "oklch(0.264 0.03 250)",
-          "oklch(0.379 0.03 250)",
-          "oklch(0.493 0.03 250)",
-          "oklch(0.607 0.03 250)",
-          "oklch(0.721 0.03 250)",
-          "oklch(0.836 0.03 250)",
-          "oklch(0.950 0.03 250)"
+          "oklch(0.150 0.009 250.00)",
+          "oklch(0.265 0.017 250.00)",
+          "oklch(0.380 0.024 250.00)",
+          "oklch(0.495 0.029 250.00)",
+          "oklch(0.610 0.030 250.00)",
+          "oklch(0.725 0.025 250.00)",
+          "oklch(0.840 0.019 250.00)",
+          "oklch(0.950 0.010 250.00)"
         ]
       },
       "unknown-surface": {
         "role": "semantic",
-        "displayName": "Unknown Slate Band",
-        "canonical": "oklch(0.968 0.008 250)",
-        "hex": "#f0f5fa",
-        "cssVar": "--sx-unknown-surface",
+        "displayName": "Unknown Band",
+        "canonical": "oklch(0.938 0.027 249)",
         "tonalRamp": [
-          "oklch(0.150 0.008 250)",
-          "oklch(0.264 0.008 250)",
-          "oklch(0.379 0.008 250)",
-          "oklch(0.493 0.008 250)",
-          "oklch(0.607 0.008 250)",
-          "oklch(0.721 0.008 250)",
-          "oklch(0.836 0.008 250)",
-          "oklch(0.950 0.008 250)"
+          "oklch(0.150 0.008 249.00)",
+          "oklch(0.265 0.015 249.00)",
+          "oklch(0.380 0.022 249.00)",
+          "oklch(0.495 0.026 249.00)",
+          "oklch(0.610 0.027 249.00)",
+          "oklch(0.725 0.023 249.00)",
+          "oklch(0.840 0.018 249.00)",
+          "oklch(0.950 0.009 249.00)"
         ]
       },
       "dark-unknown-surface": {
         "role": "semantic",
-        "displayName": "Unknown Slate Band",
-        "canonical": "oklch(0.21 0.014 250)",
-        "hex": "#13191f",
-        "cssVar": "--sx-unknown-surface",
+        "displayName": "Night Unknown Band",
+        "canonical": "oklch(0.279 0.037 254)",
         "tonalRamp": [
-          "oklch(0.150 0.014 250)",
-          "oklch(0.264 0.014 250)",
-          "oklch(0.379 0.014 250)",
-          "oklch(0.493 0.014 250)",
-          "oklch(0.607 0.014 250)",
-          "oklch(0.721 0.014 250)",
-          "oklch(0.836 0.014 250)",
-          "oklch(0.950 0.014 250)"
-        ]
-      },
-      "unknown-edge": {
-        "role": "semantic",
-        "displayName": "Unknown Slate Band Hairline",
-        "canonical": "oklch(0.9 0.014 250)",
-        "hex": "#d7dfe7",
-        "cssVar": "--sx-unknown-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.014 250)",
-          "oklch(0.264 0.014 250)",
-          "oklch(0.379 0.014 250)",
-          "oklch(0.493 0.014 250)",
-          "oklch(0.607 0.014 250)",
-          "oklch(0.721 0.014 250)",
-          "oklch(0.836 0.014 250)",
-          "oklch(0.950 0.014 250)"
-        ]
-      },
-      "dark-unknown-edge": {
-        "role": "semantic",
-        "displayName": "Unknown Slate Band Hairline",
-        "canonical": "oklch(0.31 0.02 250)",
-        "hex": "#29313a",
-        "cssVar": "--sx-unknown-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.02 250)",
-          "oklch(0.264 0.02 250)",
-          "oklch(0.379 0.02 250)",
-          "oklch(0.493 0.02 250)",
-          "oklch(0.607 0.02 250)",
-          "oklch(0.721 0.02 250)",
-          "oklch(0.836 0.02 250)",
-          "oklch(0.950 0.02 250)"
+          "oklch(0.150 0.011 254.00)",
+          "oklch(0.265 0.021 254.00)",
+          "oklch(0.380 0.030 254.00)",
+          "oklch(0.495 0.036 254.00)",
+          "oklch(0.610 0.037 254.00)",
+          "oklch(0.725 0.031 254.00)",
+          "oklch(0.840 0.024 254.00)",
+          "oklch(0.950 0.013 254.00)"
         ]
       },
       "unknown-ink": {
         "role": "semantic",
-        "displayName": "Unknown Slate Band Ink",
+        "displayName": "Unknown Band Ink",
         "canonical": "oklch(0.42 0.03 250)",
-        "hex": "#414f5d",
-        "cssVar": "--sx-unknown-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 250)",
-          "oklch(0.264 0.03 250)",
-          "oklch(0.379 0.03 250)",
-          "oklch(0.493 0.03 250)",
-          "oklch(0.607 0.03 250)",
-          "oklch(0.721 0.03 250)",
-          "oklch(0.836 0.03 250)",
-          "oklch(0.950 0.03 250)"
+          "oklch(0.150 0.009 250.00)",
+          "oklch(0.265 0.017 250.00)",
+          "oklch(0.380 0.024 250.00)",
+          "oklch(0.495 0.029 250.00)",
+          "oklch(0.610 0.030 250.00)",
+          "oklch(0.725 0.025 250.00)",
+          "oklch(0.840 0.019 250.00)",
+          "oklch(0.950 0.010 250.00)"
         ]
       },
       "dark-unknown-ink": {
         "role": "semantic",
-        "displayName": "Unknown Slate Band Ink",
+        "displayName": "Night Unknown Band Ink",
         "canonical": "oklch(0.82 0.02 250)",
-        "hex": "#bbc5d1",
-        "cssVar": "--sx-unknown-ink",
         "tonalRamp": [
-          "oklch(0.150 0.02 250)",
-          "oklch(0.264 0.02 250)",
-          "oklch(0.379 0.02 250)",
-          "oklch(0.493 0.02 250)",
-          "oklch(0.607 0.02 250)",
-          "oklch(0.721 0.02 250)",
-          "oklch(0.836 0.02 250)",
-          "oklch(0.950 0.02 250)"
-        ]
-      },
-      "error": {
-        "role": "semantic",
-        "displayName": "Error Clay (rule, cell)",
-        "canonical": "oklch(0.57 0.08 30)",
-        "hex": "#a1655b",
-        "cssVar": "--sx-error",
-        "tonalRamp": [
-          "oklch(0.150 0.08 30)",
-          "oklch(0.264 0.08 30)",
-          "oklch(0.379 0.08 30)",
-          "oklch(0.493 0.08 30)",
-          "oklch(0.607 0.08 30)",
-          "oklch(0.721 0.08 30)",
-          "oklch(0.836 0.08 30)",
-          "oklch(0.950 0.08 30)"
-        ]
-      },
-      "dark-error": {
-        "role": "semantic",
-        "displayName": "Error Clay (rule, cell)",
-        "canonical": "oklch(0.66 0.08 30)",
-        "hex": "#be8075",
-        "cssVar": "--sx-error",
-        "tonalRamp": [
-          "oklch(0.150 0.08 30)",
-          "oklch(0.264 0.08 30)",
-          "oklch(0.379 0.08 30)",
-          "oklch(0.493 0.08 30)",
-          "oklch(0.607 0.08 30)",
-          "oklch(0.721 0.08 30)",
-          "oklch(0.836 0.08 30)",
-          "oklch(0.950 0.08 30)"
+          "oklch(0.150 0.006 250.00)",
+          "oklch(0.265 0.011 250.00)",
+          "oklch(0.380 0.016 250.00)",
+          "oklch(0.495 0.019 250.00)",
+          "oklch(0.610 0.020 250.00)",
+          "oklch(0.725 0.017 250.00)",
+          "oklch(0.840 0.013 250.00)",
+          "oklch(0.950 0.007 250.00)"
         ]
       },
       "error-fg": {
         "role": "semantic",
-        "displayName": "Error Clay Text",
+        "displayName": "Error Foreground",
         "canonical": "oklch(0.47 0.08 30)",
-        "hex": "#82493f",
-        "cssVar": "--sx-error-fg",
         "tonalRamp": [
-          "oklch(0.150 0.08 30)",
-          "oklch(0.264 0.08 30)",
-          "oklch(0.379 0.08 30)",
-          "oklch(0.493 0.08 30)",
-          "oklch(0.607 0.08 30)",
-          "oklch(0.721 0.08 30)",
-          "oklch(0.836 0.08 30)",
-          "oklch(0.950 0.08 30)"
+          "oklch(0.150 0.024 30.00)",
+          "oklch(0.265 0.045 30.00)",
+          "oklch(0.380 0.064 30.00)",
+          "oklch(0.495 0.078 30.00)",
+          "oklch(0.610 0.080 30.00)",
+          "oklch(0.725 0.068 30.00)",
+          "oklch(0.840 0.052 30.00)",
+          "oklch(0.950 0.028 30.00)"
         ]
       },
       "dark-error-fg": {
         "role": "semantic",
-        "displayName": "Error Clay Text",
+        "displayName": "Night Error Foreground",
         "canonical": "oklch(0.76 0.07 30)",
-        "hex": "#daa197",
-        "cssVar": "--sx-error-fg",
         "tonalRamp": [
-          "oklch(0.150 0.07 30)",
-          "oklch(0.264 0.07 30)",
-          "oklch(0.379 0.07 30)",
-          "oklch(0.493 0.07 30)",
-          "oklch(0.607 0.07 30)",
-          "oklch(0.721 0.07 30)",
-          "oklch(0.836 0.07 30)",
-          "oklch(0.950 0.07 30)"
+          "oklch(0.150 0.021 30.00)",
+          "oklch(0.265 0.039 30.00)",
+          "oklch(0.380 0.056 30.00)",
+          "oklch(0.495 0.068 30.00)",
+          "oklch(0.610 0.070 30.00)",
+          "oklch(0.725 0.060 30.00)",
+          "oklch(0.840 0.046 30.00)",
+          "oklch(0.950 0.025 30.00)"
         ]
       },
       "error-surface": {
         "role": "semantic",
-        "displayName": "Error Clay Band",
-        "canonical": "oklch(0.968 0.01 30)",
-        "hex": "#fbf2f0",
-        "cssVar": "--sx-error-surface",
+        "displayName": "Error Band",
+        "canonical": "oklch(0.95 0.017 35)",
         "tonalRamp": [
-          "oklch(0.150 0.01 30)",
-          "oklch(0.264 0.01 30)",
-          "oklch(0.379 0.01 30)",
-          "oklch(0.493 0.01 30)",
-          "oklch(0.607 0.01 30)",
-          "oklch(0.721 0.01 30)",
-          "oklch(0.836 0.01 30)",
-          "oklch(0.950 0.01 30)"
+          "oklch(0.150 0.005 35.00)",
+          "oklch(0.265 0.010 35.00)",
+          "oklch(0.380 0.014 35.00)",
+          "oklch(0.495 0.016 35.00)",
+          "oklch(0.610 0.017 35.00)",
+          "oklch(0.725 0.014 35.00)",
+          "oklch(0.840 0.011 35.00)",
+          "oklch(0.950 0.006 35.00)"
         ]
       },
       "dark-error-surface": {
         "role": "semantic",
-        "displayName": "Error Clay Band",
-        "canonical": "oklch(0.21 0.018 30)",
-        "hex": "#201513",
-        "cssVar": "--sx-error-surface",
+        "displayName": "Night Error Band",
+        "canonical": "oklch(0.28 0.031 26)",
         "tonalRamp": [
-          "oklch(0.150 0.018 30)",
-          "oklch(0.264 0.018 30)",
-          "oklch(0.379 0.018 30)",
-          "oklch(0.493 0.018 30)",
-          "oklch(0.607 0.018 30)",
-          "oklch(0.721 0.018 30)",
-          "oklch(0.836 0.018 30)",
-          "oklch(0.950 0.018 30)"
-        ]
-      },
-      "error-edge": {
-        "role": "semantic",
-        "displayName": "Error Clay Band Hairline",
-        "canonical": "oklch(0.9 0.02 30)",
-        "hex": "#ebd9d6",
-        "cssVar": "--sx-error-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.02 30)",
-          "oklch(0.264 0.02 30)",
-          "oklch(0.379 0.02 30)",
-          "oklch(0.493 0.02 30)",
-          "oklch(0.607 0.02 30)",
-          "oklch(0.721 0.02 30)",
-          "oklch(0.836 0.02 30)",
-          "oklch(0.950 0.02 30)"
-        ]
-      },
-      "dark-error-edge": {
-        "role": "semantic",
-        "displayName": "Error Clay Band Hairline",
-        "canonical": "oklch(0.32 0.03 30)",
-        "hex": "#412d2a",
-        "cssVar": "--sx-error-edge",
-        "tonalRamp": [
-          "oklch(0.150 0.03 30)",
-          "oklch(0.264 0.03 30)",
-          "oklch(0.379 0.03 30)",
-          "oklch(0.493 0.03 30)",
-          "oklch(0.607 0.03 30)",
-          "oklch(0.721 0.03 30)",
-          "oklch(0.836 0.03 30)",
-          "oklch(0.950 0.03 30)"
+          "oklch(0.150 0.009 26.00)",
+          "oklch(0.265 0.017 26.00)",
+          "oklch(0.380 0.025 26.00)",
+          "oklch(0.495 0.030 26.00)",
+          "oklch(0.610 0.031 26.00)",
+          "oklch(0.725 0.026 26.00)",
+          "oklch(0.840 0.020 26.00)",
+          "oklch(0.950 0.011 26.00)"
         ]
       },
       "error-ink": {
         "role": "semantic",
-        "displayName": "Error Clay Band Ink",
+        "displayName": "Error Band Ink",
         "canonical": "oklch(0.42 0.03 30)",
-        "hex": "#5c4743",
-        "cssVar": "--sx-error-ink",
         "tonalRamp": [
-          "oklch(0.150 0.03 30)",
-          "oklch(0.264 0.03 30)",
-          "oklch(0.379 0.03 30)",
-          "oklch(0.493 0.03 30)",
-          "oklch(0.607 0.03 30)",
-          "oklch(0.721 0.03 30)",
-          "oklch(0.836 0.03 30)",
-          "oklch(0.950 0.03 30)"
+          "oklch(0.150 0.009 30.00)",
+          "oklch(0.265 0.017 30.00)",
+          "oklch(0.380 0.024 30.00)",
+          "oklch(0.495 0.029 30.00)",
+          "oklch(0.610 0.030 30.00)",
+          "oklch(0.725 0.025 30.00)",
+          "oklch(0.840 0.019 30.00)",
+          "oklch(0.950 0.010 30.00)"
         ]
       },
       "dark-error-ink": {
         "role": "semantic",
-        "displayName": "Error Clay Band Ink",
+        "displayName": "Night Error Band Ink",
         "canonical": "oklch(0.82 0.025 30)",
-        "hex": "#d4bfbb",
-        "cssVar": "--sx-error-ink",
         "tonalRamp": [
-          "oklch(0.150 0.025 30)",
-          "oklch(0.264 0.025 30)",
-          "oklch(0.379 0.025 30)",
-          "oklch(0.493 0.025 30)",
-          "oklch(0.607 0.025 30)",
-          "oklch(0.721 0.025 30)",
-          "oklch(0.836 0.025 30)",
-          "oklch(0.950 0.025 30)"
+          "oklch(0.150 0.007 30.00)",
+          "oklch(0.265 0.014 30.00)",
+          "oklch(0.380 0.020 30.00)",
+          "oklch(0.495 0.024 30.00)",
+          "oklch(0.610 0.025 30.00)",
+          "oklch(0.725 0.021 30.00)",
+          "oklch(0.840 0.016 30.00)",
+          "oklch(0.950 0.009 30.00)"
         ]
       },
       "pending-surface": {
         "role": "semantic",
         "displayName": "Checking Band",
-        "canonical": "oklch(0.972 0.004 255)",
-        "hex": "#f4f6f8",
-        "cssVar": "--sx-pending-surface",
+        "canonical": "oklch(0.95 0.026 246)",
         "tonalRamp": [
-          "oklch(0.150 0.004 255)",
-          "oklch(0.264 0.004 255)",
-          "oklch(0.379 0.004 255)",
-          "oklch(0.493 0.004 255)",
-          "oklch(0.607 0.004 255)",
-          "oklch(0.721 0.004 255)",
-          "oklch(0.836 0.004 255)",
-          "oklch(0.950 0.004 255)"
+          "oklch(0.150 0.008 246.00)",
+          "oklch(0.265 0.015 246.00)",
+          "oklch(0.380 0.021 246.00)",
+          "oklch(0.495 0.025 246.00)",
+          "oklch(0.610 0.026 246.00)",
+          "oklch(0.725 0.022 246.00)",
+          "oklch(0.840 0.017 246.00)",
+          "oklch(0.950 0.009 246.00)"
         ]
       },
       "dark-pending-surface": {
         "role": "semantic",
-        "displayName": "Checking Band",
-        "canonical": "oklch(0.2 0.008 258)",
-        "hex": "#14161a",
-        "cssVar": "--sx-pending-surface",
+        "displayName": "Night Checking Band",
+        "canonical": "oklch(0.279 0.056 251)",
         "tonalRamp": [
-          "oklch(0.150 0.008 258)",
-          "oklch(0.264 0.008 258)",
-          "oklch(0.379 0.008 258)",
-          "oklch(0.493 0.008 258)",
-          "oklch(0.607 0.008 258)",
-          "oklch(0.721 0.008 258)",
-          "oklch(0.836 0.008 258)",
-          "oklch(0.950 0.008 258)"
-        ]
-      },
-      "danger": {
-        "role": "semantic",
-        "displayName": "UI Danger",
-        "canonical": "oklch(0.52 0.16 20)",
-        "hex": "#b23641",
-        "cssVar": "--sx-danger-fg",
-        "tonalRamp": [
-          "oklch(0.150 0.16 20)",
-          "oklch(0.264 0.16 20)",
-          "oklch(0.379 0.16 20)",
-          "oklch(0.493 0.16 20)",
-          "oklch(0.607 0.16 20)",
-          "oklch(0.721 0.16 20)",
-          "oklch(0.836 0.16 20)",
-          "oklch(0.950 0.16 20)"
-        ]
-      },
-      "dark-danger": {
-        "role": "semantic",
-        "displayName": "UI Danger",
-        "canonical": "oklch(0.74 0.12 20)",
-        "hex": "#ed8b8b",
-        "cssVar": "--sx-danger-fg",
-        "tonalRamp": [
-          "oklch(0.150 0.12 20)",
-          "oklch(0.264 0.12 20)",
-          "oklch(0.379 0.12 20)",
-          "oklch(0.493 0.12 20)",
-          "oklch(0.607 0.12 20)",
-          "oklch(0.721 0.12 20)",
-          "oklch(0.836 0.12 20)",
-          "oklch(0.950 0.12 20)"
-        ]
-      },
-      "danger-edge": {
-        "role": "semantic",
-        "displayName": "UI Danger Edge",
-        "canonical": "oklch(0.52 0.16 20)",
-        "hex": "#b23641",
-        "cssVar": "--sx-danger-border",
-        "tonalRamp": [
-          "oklch(0.150 0.16 20)",
-          "oklch(0.264 0.16 20)",
-          "oklch(0.379 0.16 20)",
-          "oklch(0.493 0.16 20)",
-          "oklch(0.607 0.16 20)",
-          "oklch(0.721 0.16 20)",
-          "oklch(0.836 0.16 20)",
-          "oklch(0.950 0.16 20)"
-        ]
-      },
-      "dark-danger-edge": {
-        "role": "semantic",
-        "displayName": "UI Danger Edge",
-        "canonical": "oklch(0.66 0.14 22)",
-        "hex": "#db6b6b",
-        "cssVar": "--sx-danger-border",
-        "tonalRamp": [
-          "oklch(0.150 0.14 22)",
-          "oklch(0.264 0.14 22)",
-          "oklch(0.379 0.14 22)",
-          "oklch(0.493 0.14 22)",
-          "oklch(0.607 0.14 22)",
-          "oklch(0.721 0.14 22)",
-          "oklch(0.836 0.14 22)",
-          "oklch(0.950 0.14 22)"
-        ]
-      },
-      "cell-flagged": {
-        "role": "semantic",
-        "displayName": "Cell: Flagged",
-        "canonical": "oklch(0.56 0.2 27)",
-        "hex": "#d02c2a",
-        "cssVar": "--sx-cell-flagged",
-        "tonalRamp": [
-          "oklch(0.150 0.2 27)",
-          "oklch(0.264 0.2 27)",
-          "oklch(0.379 0.2 27)",
-          "oklch(0.493 0.2 27)",
-          "oklch(0.607 0.2 27)",
-          "oklch(0.721 0.2 27)",
-          "oklch(0.836 0.2 27)",
-          "oklch(0.950 0.2 27)"
-        ]
-      },
-      "dark-cell-flagged": {
-        "role": "semantic",
-        "displayName": "Cell: Flagged",
-        "canonical": "oklch(0.68 0.18 25)",
-        "hex": "#f3625d",
-        "cssVar": "--sx-cell-flagged",
-        "tonalRamp": [
-          "oklch(0.150 0.18 25)",
-          "oklch(0.264 0.18 25)",
-          "oklch(0.379 0.18 25)",
-          "oklch(0.493 0.18 25)",
-          "oklch(0.607 0.18 25)",
-          "oklch(0.721 0.18 25)",
-          "oklch(0.836 0.18 25)",
-          "oklch(0.950 0.18 25)"
-        ]
-      },
-      "cell-caution": {
-        "role": "semantic",
-        "displayName": "Cell: Caution",
-        "canonical": "oklch(0.62 0.15 58)",
-        "hex": "#c76b00",
-        "cssVar": "--sx-cell-caution",
-        "tonalRamp": [
-          "oklch(0.150 0.15 58)",
-          "oklch(0.264 0.15 58)",
-          "oklch(0.379 0.15 58)",
-          "oklch(0.493 0.15 58)",
-          "oklch(0.607 0.15 58)",
-          "oklch(0.721 0.15 58)",
-          "oklch(0.836 0.15 58)",
-          "oklch(0.950 0.15 58)"
-        ]
-      },
-      "dark-cell-caution": {
-        "role": "semantic",
-        "displayName": "Cell: Caution",
-        "canonical": "oklch(0.78 0.14 72)",
-        "hex": "#eea743",
-        "cssVar": "--sx-cell-caution",
-        "tonalRamp": [
-          "oklch(0.150 0.14 72)",
-          "oklch(0.264 0.14 72)",
-          "oklch(0.379 0.14 72)",
-          "oklch(0.493 0.14 72)",
-          "oklch(0.607 0.14 72)",
-          "oklch(0.721 0.14 72)",
-          "oklch(0.836 0.14 72)",
-          "oklch(0.950 0.14 72)"
-        ]
-      },
-      "cell-failed": {
-        "role": "semantic",
-        "displayName": "Cell: Failed",
-        "canonical": "oklch(0.55 0.012 262)",
-        "hex": "#6e7279",
-        "cssVar": "--sx-cell-failed",
-        "tonalRamp": [
-          "oklch(0.150 0.012 262)",
-          "oklch(0.264 0.012 262)",
-          "oklch(0.379 0.012 262)",
-          "oklch(0.493 0.012 262)",
-          "oklch(0.607 0.012 262)",
-          "oklch(0.721 0.012 262)",
-          "oklch(0.836 0.012 262)",
-          "oklch(0.950 0.012 262)"
-        ]
-      },
-      "dark-cell-failed": {
-        "role": "semantic",
-        "displayName": "Cell: Failed",
-        "canonical": "oklch(0.62 0.012 260)",
-        "hex": "#82868e",
-        "cssVar": "--sx-cell-failed",
-        "tonalRamp": [
-          "oklch(0.150 0.012 260)",
-          "oklch(0.264 0.012 260)",
-          "oklch(0.379 0.012 260)",
-          "oklch(0.493 0.012 260)",
-          "oklch(0.607 0.012 260)",
-          "oklch(0.721 0.012 260)",
-          "oklch(0.836 0.012 260)",
-          "oklch(0.950 0.012 260)"
-        ]
-      },
-      "cell-limited": {
-        "role": "semantic",
-        "displayName": "Cell: Partial",
-        "canonical": "oklch(0.58 0.035 250)",
-        "hex": "#6b7c8f",
-        "cssVar": "--sx-cell-limited",
-        "tonalRamp": [
-          "oklch(0.150 0.035 250)",
-          "oklch(0.264 0.035 250)",
-          "oklch(0.379 0.035 250)",
-          "oklch(0.493 0.035 250)",
-          "oklch(0.607 0.035 250)",
-          "oklch(0.721 0.035 250)",
-          "oklch(0.836 0.035 250)",
-          "oklch(0.950 0.035 250)"
-        ]
-      },
-      "dark-cell-limited": {
-        "role": "semantic",
-        "displayName": "Cell: Partial",
-        "canonical": "oklch(0.62 0.035 250)",
-        "hex": "#77889b",
-        "cssVar": "--sx-cell-limited",
-        "tonalRamp": [
-          "oklch(0.150 0.035 250)",
-          "oklch(0.264 0.035 250)",
-          "oklch(0.379 0.035 250)",
-          "oklch(0.493 0.035 250)",
-          "oklch(0.607 0.035 250)",
-          "oklch(0.721 0.035 250)",
-          "oklch(0.836 0.035 250)",
-          "oklch(0.950 0.035 250)"
-        ]
-      },
-      "cell-clear": {
-        "role": "semantic",
-        "displayName": "Cell: Found Nothing",
-        "canonical": "oklch(0.6 0.008 262)",
-        "hex": "#7e8085",
-        "cssVar": "--sx-cell-clear",
-        "tonalRamp": [
-          "oklch(0.150 0.008 262)",
-          "oklch(0.264 0.008 262)",
-          "oklch(0.379 0.008 262)",
-          "oklch(0.493 0.008 262)",
-          "oklch(0.607 0.008 262)",
-          "oklch(0.721 0.008 262)",
-          "oklch(0.836 0.008 262)",
-          "oklch(0.950 0.008 262)"
-        ]
-      },
-      "dark-cell-clear": {
-        "role": "semantic",
-        "displayName": "Cell: Found Nothing",
-        "canonical": "oklch(0.6 0.01 260)",
-        "hex": "#7d8086",
-        "cssVar": "--sx-cell-clear",
-        "tonalRamp": [
-          "oklch(0.150 0.01 260)",
-          "oklch(0.264 0.01 260)",
-          "oklch(0.379 0.01 260)",
-          "oklch(0.493 0.01 260)",
-          "oklch(0.607 0.01 260)",
-          "oklch(0.721 0.01 260)",
-          "oklch(0.836 0.01 260)",
-          "oklch(0.950 0.01 260)"
-        ]
-      },
-      "cell-na": {
-        "role": "semantic",
-        "displayName": "Cell: Didn't Apply",
-        "canonical": "oklch(0.62 0.008 262)",
-        "hex": "#83868b",
-        "cssVar": "--sx-cell-na",
-        "tonalRamp": [
-          "oklch(0.150 0.008 262)",
-          "oklch(0.264 0.008 262)",
-          "oklch(0.379 0.008 262)",
-          "oklch(0.493 0.008 262)",
-          "oklch(0.607 0.008 262)",
-          "oklch(0.721 0.008 262)",
-          "oklch(0.836 0.008 262)",
-          "oklch(0.950 0.008 262)"
-        ]
-      },
-      "dark-cell-na": {
-        "role": "semantic",
-        "displayName": "Cell: Didn't Apply",
-        "canonical": "oklch(0.56 0.012 260)",
-        "hex": "#70757c",
-        "cssVar": "--sx-cell-na",
-        "tonalRamp": [
-          "oklch(0.150 0.012 260)",
-          "oklch(0.264 0.012 260)",
-          "oklch(0.379 0.012 260)",
-          "oklch(0.493 0.012 260)",
-          "oklch(0.607 0.012 260)",
-          "oklch(0.721 0.012 260)",
-          "oklch(0.836 0.012 260)",
-          "oklch(0.950 0.012 260)"
+          "oklch(0.150 0.017 251.00)",
+          "oklch(0.265 0.031 251.00)",
+          "oklch(0.380 0.045 251.00)",
+          "oklch(0.495 0.054 251.00)",
+          "oklch(0.610 0.056 251.00)",
+          "oklch(0.725 0.048 251.00)",
+          "oklch(0.840 0.036 251.00)",
+          "oklch(0.950 0.020 251.00)"
         ]
       },
       "cell-track": {
         "role": "semantic",
-        "displayName": "Cell Track",
-        "canonical": "oklch(0.945 0.004 255)",
-        "hex": "#ebedef",
-        "cssVar": "--sx-cell-track",
+        "displayName": "Evidence Track",
+        "canonical": "oklch(0.928 0.018 249)",
         "tonalRamp": [
-          "oklch(0.150 0.004 255)",
-          "oklch(0.264 0.004 255)",
-          "oklch(0.379 0.004 255)",
-          "oklch(0.493 0.004 255)",
-          "oklch(0.607 0.004 255)",
-          "oklch(0.721 0.004 255)",
-          "oklch(0.836 0.004 255)",
-          "oklch(0.950 0.004 255)"
+          "oklch(0.150 0.005 249.00)",
+          "oklch(0.265 0.010 249.00)",
+          "oklch(0.380 0.014 249.00)",
+          "oklch(0.495 0.017 249.00)",
+          "oklch(0.610 0.018 249.00)",
+          "oklch(0.725 0.015 249.00)",
+          "oklch(0.840 0.012 249.00)",
+          "oklch(0.950 0.006 249.00)"
         ]
       },
       "dark-cell-track": {
         "role": "semantic",
-        "displayName": "Cell Track",
-        "canonical": "oklch(0.27 0.01 258)",
-        "hex": "#23272b",
-        "cssVar": "--sx-cell-track",
+        "displayName": "Night Evidence Track",
+        "canonical": "oklch(0.337 0.051 253)",
         "tonalRamp": [
-          "oklch(0.150 0.01 258)",
-          "oklch(0.264 0.01 258)",
-          "oklch(0.379 0.01 258)",
-          "oklch(0.493 0.01 258)",
-          "oklch(0.607 0.01 258)",
-          "oklch(0.721 0.01 258)",
-          "oklch(0.836 0.01 258)",
-          "oklch(0.950 0.01 258)"
+          "oklch(0.150 0.015 253.00)",
+          "oklch(0.265 0.029 253.00)",
+          "oklch(0.380 0.041 253.00)",
+          "oklch(0.495 0.049 253.00)",
+          "oklch(0.610 0.051 253.00)",
+          "oklch(0.725 0.043 253.00)",
+          "oklch(0.840 0.033 253.00)",
+          "oklch(0.950 0.018 253.00)"
+        ]
+      },
+      "cell-flagged": {
+        "role": "semantic",
+        "displayName": "Evidence Flagged",
+        "canonical": "oklch(0.56 0.2 27)",
+        "tonalRamp": [
+          "oklch(0.150 0.060 27.00)",
+          "oklch(0.265 0.112 27.00)",
+          "oklch(0.380 0.160 27.00)",
+          "oklch(0.495 0.194 27.00)",
+          "oklch(0.610 0.200 27.00)",
+          "oklch(0.725 0.170 27.00)",
+          "oklch(0.840 0.130 27.00)",
+          "oklch(0.950 0.070 27.00)"
+        ]
+      },
+      "dark-cell-flagged": {
+        "role": "semantic",
+        "displayName": "Night Evidence Flagged",
+        "canonical": "oklch(0.68 0.18 25)",
+        "tonalRamp": [
+          "oklch(0.150 0.054 25.00)",
+          "oklch(0.265 0.101 25.00)",
+          "oklch(0.380 0.144 25.00)",
+          "oklch(0.495 0.175 25.00)",
+          "oklch(0.610 0.180 25.00)",
+          "oklch(0.725 0.153 25.00)",
+          "oklch(0.840 0.117 25.00)",
+          "oklch(0.950 0.063 25.00)"
+        ]
+      },
+      "cell-caution": {
+        "role": "semantic",
+        "displayName": "Evidence Warning",
+        "canonical": "oklch(0.62 0.15 58)",
+        "tonalRamp": [
+          "oklch(0.150 0.045 58.00)",
+          "oklch(0.265 0.084 58.00)",
+          "oklch(0.380 0.120 58.00)",
+          "oklch(0.495 0.145 58.00)",
+          "oklch(0.610 0.150 58.00)",
+          "oklch(0.725 0.128 58.00)",
+          "oklch(0.840 0.098 58.00)",
+          "oklch(0.950 0.052 58.00)"
+        ]
+      },
+      "dark-cell-caution": {
+        "role": "semantic",
+        "displayName": "Night Evidence Warning",
+        "canonical": "oklch(0.78 0.14 72)",
+        "tonalRamp": [
+          "oklch(0.150 0.042 72.00)",
+          "oklch(0.265 0.078 72.00)",
+          "oklch(0.380 0.112 72.00)",
+          "oklch(0.495 0.136 72.00)",
+          "oklch(0.610 0.140 72.00)",
+          "oklch(0.725 0.119 72.00)",
+          "oklch(0.840 0.091 72.00)",
+          "oklch(0.950 0.049 72.00)"
+        ]
+      },
+      "cell-limited": {
+        "role": "semantic",
+        "displayName": "Evidence Partial Answer",
+        "canonical": "oklch(0.58 0.035 250)",
+        "tonalRamp": [
+          "oklch(0.150 0.011 250.00)",
+          "oklch(0.265 0.020 250.00)",
+          "oklch(0.380 0.028 250.00)",
+          "oklch(0.495 0.034 250.00)",
+          "oklch(0.610 0.035 250.00)",
+          "oklch(0.725 0.030 250.00)",
+          "oklch(0.840 0.023 250.00)",
+          "oklch(0.950 0.012 250.00)"
+        ]
+      },
+      "dark-cell-limited": {
+        "role": "semantic",
+        "displayName": "Night Evidence Partial Answer",
+        "canonical": "oklch(0.62 0.035 250)",
+        "tonalRamp": [
+          "oklch(0.150 0.011 250.00)",
+          "oklch(0.265 0.020 250.00)",
+          "oklch(0.380 0.028 250.00)",
+          "oklch(0.495 0.034 250.00)",
+          "oklch(0.610 0.035 250.00)",
+          "oklch(0.725 0.030 250.00)",
+          "oklch(0.840 0.023 250.00)",
+          "oklch(0.950 0.012 250.00)"
+        ]
+      },
+      "cell-clear": {
+        "role": "semantic",
+        "displayName": "Evidence Found Nothing",
+        "canonical": "oklch(0.57 0.036 258)",
+        "tonalRamp": [
+          "oklch(0.150 0.011 258.00)",
+          "oklch(0.265 0.020 258.00)",
+          "oklch(0.380 0.029 258.00)",
+          "oklch(0.495 0.035 258.00)",
+          "oklch(0.610 0.036 258.00)",
+          "oklch(0.725 0.031 258.00)",
+          "oklch(0.840 0.023 258.00)",
+          "oklch(0.950 0.013 258.00)"
+        ]
+      },
+      "dark-cell-clear": {
+        "role": "semantic",
+        "displayName": "Night Evidence Found Nothing",
+        "canonical": "oklch(0.693 0.052 249)",
+        "tonalRamp": [
+          "oklch(0.150 0.016 249.00)",
+          "oklch(0.265 0.029 249.00)",
+          "oklch(0.380 0.042 249.00)",
+          "oklch(0.495 0.050 249.00)",
+          "oklch(0.610 0.052 249.00)",
+          "oklch(0.725 0.044 249.00)",
+          "oklch(0.840 0.034 249.00)",
+          "oklch(0.950 0.018 249.00)"
+        ]
+      },
+      "cell-failed": {
+        "role": "semantic",
+        "displayName": "Evidence Could Not Run",
+        "canonical": "oklch(0.55 0.012 262)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 262.00)",
+          "oklch(0.265 0.007 262.00)",
+          "oklch(0.380 0.010 262.00)",
+          "oklch(0.495 0.012 262.00)",
+          "oklch(0.610 0.012 262.00)",
+          "oklch(0.725 0.010 262.00)",
+          "oklch(0.840 0.008 262.00)",
+          "oklch(0.950 0.004 262.00)"
+        ]
+      },
+      "dark-cell-failed": {
+        "role": "semantic",
+        "displayName": "Night Evidence Could Not Run",
+        "canonical": "oklch(0.62 0.012 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 260.00)",
+          "oklch(0.265 0.007 260.00)",
+          "oklch(0.380 0.010 260.00)",
+          "oklch(0.495 0.012 260.00)",
+          "oklch(0.610 0.012 260.00)",
+          "oklch(0.725 0.010 260.00)",
+          "oklch(0.840 0.008 260.00)",
+          "oklch(0.950 0.004 260.00)"
+        ]
+      },
+      "cell-na": {
+        "role": "semantic",
+        "displayName": "Evidence Did Not Apply",
+        "canonical": "oklch(0.596 0.042 254)",
+        "tonalRamp": [
+          "oklch(0.150 0.013 254.00)",
+          "oklch(0.265 0.024 254.00)",
+          "oklch(0.380 0.034 254.00)",
+          "oklch(0.495 0.041 254.00)",
+          "oklch(0.610 0.042 254.00)",
+          "oklch(0.725 0.036 254.00)",
+          "oklch(0.840 0.027 254.00)",
+          "oklch(0.950 0.015 254.00)"
+        ]
+      },
+      "dark-cell-na": {
+        "role": "semantic",
+        "displayName": "Night Evidence Did Not Apply",
+        "canonical": "oklch(0.654 0.056 251)",
+        "tonalRamp": [
+          "oklch(0.150 0.017 251.00)",
+          "oklch(0.265 0.031 251.00)",
+          "oklch(0.380 0.045 251.00)",
+          "oklch(0.495 0.054 251.00)",
+          "oklch(0.610 0.056 251.00)",
+          "oklch(0.725 0.048 251.00)",
+          "oklch(0.840 0.036 251.00)",
+          "oklch(0.950 0.020 251.00)"
+        ]
+      },
+      "card-bg": {
+        "role": "neutral",
+        "displayName": "Share Card Ground",
+        "canonical": "#f6fbff",
+        "tonalRamp": [
+          "oklch(0.150 0.002 241.66)",
+          "oklch(0.265 0.004 241.66)",
+          "oklch(0.380 0.006 241.66)",
+          "oklch(0.495 0.007 241.66)",
+          "oklch(0.610 0.008 241.66)",
+          "oklch(0.725 0.006 241.66)",
+          "oklch(0.840 0.005 241.66)",
+          "oklch(0.950 0.003 241.66)"
+        ]
+      },
+      "card-ink": {
+        "role": "neutral",
+        "displayName": "Share Card Ink",
+        "canonical": "#0f2948",
+        "tonalRamp": [
+          "oklch(0.150 0.020 254.48)",
+          "oklch(0.265 0.037 254.48)",
+          "oklch(0.380 0.053 254.48)",
+          "oklch(0.495 0.064 254.48)",
+          "oklch(0.610 0.066 254.48)",
+          "oklch(0.725 0.056 254.48)",
+          "oklch(0.840 0.043 254.48)",
+          "oklch(0.950 0.023 254.48)"
+        ]
+      },
+      "card-muted": {
+        "role": "neutral",
+        "displayName": "Share Card Muted Ink",
+        "canonical": "#335070",
+        "tonalRamp": [
+          "oklch(0.150 0.019 251.80)",
+          "oklch(0.265 0.036 251.80)",
+          "oklch(0.380 0.051 251.80)",
+          "oklch(0.495 0.062 251.80)",
+          "oklch(0.610 0.064 251.80)",
+          "oklch(0.725 0.054 251.80)",
+          "oklch(0.840 0.042 251.80)",
+          "oklch(0.950 0.022 251.80)"
+        ]
+      },
+      "card-soft": {
+        "role": "neutral",
+        "displayName": "Share Card Soft Ink",
+        "canonical": "#4e647c",
+        "tonalRamp": [
+          "oklch(0.150 0.014 250.98)",
+          "oklch(0.265 0.026 250.98)",
+          "oklch(0.380 0.037 250.98)",
+          "oklch(0.495 0.045 250.98)",
+          "oklch(0.610 0.047 250.98)",
+          "oklch(0.725 0.040 250.98)",
+          "oklch(0.840 0.030 250.98)",
+          "oklch(0.950 0.016 250.98)"
+        ]
+      },
+      "card-track": {
+        "role": "neutral",
+        "displayName": "Share Card Evidence Track",
+        "canonical": "#dee9f3",
+        "tonalRamp": [
+          "oklch(0.150 0.005 245.39)",
+          "oklch(0.265 0.010 245.39)",
+          "oklch(0.380 0.014 245.39)",
+          "oklch(0.495 0.017 245.39)",
+          "oklch(0.610 0.018 245.39)",
+          "oklch(0.725 0.015 245.39)",
+          "oklch(0.840 0.012 245.39)",
+          "oklch(0.950 0.006 245.39)"
+        ]
+      },
+      "card-malicious-surface": {
+        "role": "semantic",
+        "displayName": "Share Card Malicious Band",
+        "canonical": "#ffe8e4",
+        "tonalRamp": [
+          "oklch(0.150 0.008 29.42)",
+          "oklch(0.265 0.014 29.42)",
+          "oklch(0.380 0.021 29.42)",
+          "oklch(0.495 0.025 29.42)",
+          "oklch(0.610 0.026 29.42)",
+          "oklch(0.725 0.022 29.42)",
+          "oklch(0.840 0.017 29.42)",
+          "oklch(0.950 0.009 29.42)"
+        ]
+      },
+      "card-malicious-ink": {
+        "role": "semantic",
+        "displayName": "Share Card Malicious Ink",
+        "canonical": "#a71024",
+        "tonalRamp": [
+          "oklch(0.150 0.054 23.01)",
+          "oklch(0.265 0.101 23.01)",
+          "oklch(0.380 0.144 23.01)",
+          "oklch(0.495 0.174 23.01)",
+          "oklch(0.610 0.180 23.01)",
+          "oklch(0.725 0.153 23.01)",
+          "oklch(0.840 0.117 23.01)",
+          "oklch(0.950 0.063 23.01)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
-        "displayName": "Display",
-        "purpose": "The home headline, Newsreader 600; 46-88px fluid."
+        "displayName": "Opening Question",
+        "purpose": "Wide scanner headline with smaller sizes at narrower breakpoints."
       },
       "verdict": {
         "displayName": "Verdict",
-        "purpose": "The verdict word in the band from 48rem; the largest type on any result."
+        "purpose": "Wide cap for the container-sized verdict word."
       },
       "verdict-sm": {
-        "displayName": "Verdict (phone)",
-        "purpose": "The verdict word below 48rem."
+        "displayName": "Small Verdict",
+        "purpose": "Cap for the container-sized verdict below 768px."
       },
       "score": {
         "displayName": "Score",
-        "purpose": "The threat score numeral in the serif, tabular; '/100' beside it in band ink."
+        "purpose": "Wide score numerals in the verdict band."
       },
       "domain": {
-        "displayName": "Registered Domain",
-        "purpose": "P11's line: the registered domain in the serif directly under the verdict word."
+        "displayName": "Domain",
+        "purpose": "Registered domain under the verdict at 40rem and above."
       },
       "headline": {
-        "displayName": "Headline",
-        "purpose": "'Check another link' and an unverified share's band heading."
+        "displayName": "Claim Heading",
+        "purpose": "Settled neutral share heading at 40rem and above."
       },
       "title": {
-        "displayName": "Title",
-        "purpose": "Evidence, History, Batch results, and public-page sections."
+        "displayName": "Section Title",
+        "purpose": "Evidence, Batch and History titles at 40rem and above."
       },
-      "imperative": {
-        "displayName": "Imperative",
-        "purpose": "The one instruction in the band, Newsreader 400."
+      "question": {
+        "displayName": "Evidence Question",
+        "purpose": "Summary questions at 40rem and above."
       },
       "owner": {
         "displayName": "Owner Sentence",
-        "purpose": "'This link belongs to …', serif with domains in mono."
+        "purpose": "Site ownership sentence at 40rem and above."
       },
-      "question": {
-        "displayName": "Question",
-        "purpose": "A Summary question heading."
-      },
-      "answer": {
-        "displayName": "Answer",
-        "purpose": "A Summary answer and its why clause at reading size."
+      "imperative": {
+        "displayName": "Instruction",
+        "purpose": "Verdict instruction at 40rem and above."
       },
       "lead": {
-        "displayName": "Lead",
-        "purpose": "The supporting line under a headline, in Muted Ink."
+        "displayName": "Reading Lead",
+        "purpose": "Base size for a public page introduction."
+      },
+      "answer": {
+        "displayName": "Evidence Answer",
+        "purpose": "Summary answers at 40rem and above."
       },
       "link": {
-        "displayName": "Link",
-        "purpose": "The link taken apart, in mono at reading size."
+        "displayName": "Report Address",
+        "purpose": "Link parts at 40rem and above."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Interface sentences, buttons, tabs, Full findings, public prose."
+        "purpose": "Controls and interface copy."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Default and outline button labels."
+      },
+      "button-primary": {
+        "displayName": "Primary Button",
+        "purpose": "Filled action labels."
       },
       "meta": {
-        "displayName": "Meta",
-        "purpose": "Nav, captions under the link, sources lines, cell names, the legend."
+        "displayName": "Metadata",
+        "purpose": "Navigation, guidance and secondary labels."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Timestamps."
+        "purpose": "Supporting text and small labels."
       },
       "evidence-data": {
         "displayName": "Evidence Data",
-        "purpose": "Mono key/value entries in an opened row's plate."
+        "purpose": "Technical values and compact history row times."
+      },
+      "card-headline": {
+        "displayName": "Share Card Headline",
+        "purpose": "Default share card question on two fixed lines."
+      },
+      "card-verdict": {
+        "displayName": "Share Card Verdict",
+        "purpose": "Result share card verdict."
+      },
+      "card-instruction": {
+        "displayName": "Share Card Instruction",
+        "purpose": "Result instruction in the renderer's embedded sans."
+      },
+      "card-domain-mono": {
+        "displayName": "Share Card Domain Data",
+        "purpose": "Width-fitted domains inside a look-alike card sentence."
       }
     },
-    "shadows": [],
+    "shadows": [
+      {
+        "name": "selected-segment",
+        "value": "0 2px 5px oklch(0.24 0.08 253 / 12%)",
+        "purpose": "Selected mode or evidence view segment."
+      },
+      {
+        "name": "scanner-control",
+        "value": "0 2px 5px oklch(0.26 0.1 253 / 8%), 0 12px 36px oklch(0.3 0.1 253 / 12%)",
+        "purpose": "Daylight input and batch composer."
+      },
+      {
+        "name": "scanner-control-night",
+        "value": "inset 0 0 0 1px var(--sx-control)",
+        "purpose": "Night input and batch composer."
+      },
+      {
+        "name": "scanner-control-compact",
+        "value": "inset 0 0 0 1px var(--sx-border)",
+        "purpose": "Compact single report input."
+      }
+    ],
     "motion": [
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.23, 1, 0.32, 1)",
-        "purpose": "Controls and entrances (--sx-ease)."
+        "purpose": "Control hover, press and check arrival."
       },
       {
         "name": "ease-out-expo",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "The authored moment (--sx-ease-expo)."
+        "purpose": "Verdict text and waterline arrival."
       },
       {
-        "name": "rule-draw",
-        "value": "scaleX 0 -> 1, 240ms var(--sx-ease-expo)",
-        "purpose": "The band's top rule draws left to right when a verdict lands; drawn in place under reduced motion."
+        "name": "control-transition",
+        "value": "160ms",
+        "purpose": "Button and link feedback."
       },
       {
-        "name": "verdict-rise",
-        "value": "opacity 0 -> 1, translate 4px -> 0, 240ms var(--sx-ease-expo)",
-        "purpose": "The verdict word rises as it fades in (@starting-style)."
-      },
-      {
-        "name": "band-surface",
-        "value": "background-color 280ms var(--sx-ease)",
-        "purpose": "The band's surface crosses from Checking to the verdict."
-      },
-      {
-        "name": "cell-fill",
-        "value": "transform 260ms var(--sx-ease)",
-        "purpose": "A strip cell's fill grows from the left as its check lands (progress)."
-      },
-      {
-        "name": "live",
-        "value": "opacity 1 -> 0.45, 1.2s ease-in-out infinite",
-        "purpose": "The one loop: a still-running cell breathes."
-      },
-      {
-        "name": "press",
-        "value": "scale 0.97, 160ms var(--sx-ease)",
-        "purpose": "Buttons press."
-      },
-      {
-        "name": "plate",
-        "value": "background-color 160ms var(--sx-ease)",
-        "purpose": "Hover plates on cells and rows; the plate behind a cited question."
+        "name": "verdict-arrival",
+        "value": "240ms",
+        "purpose": "Verdict text and line drawing arrival."
       }
     ],
     "breakpoints": [
       {
-        "name": "sm",
-        "value": "40rem",
-        "purpose": "Wider gutters (24px) and band padding, the link's parts inline over brackets, the strip as a 4 x 2 grid, display steps."
+        "name": "compact-phone",
+        "value": "22rem"
       },
       {
-        "name": "verdict-full",
-        "value": "768px",
-        "purpose": "The verdict's full 84px cap. A px width (48rem at the default text size), so a larger text size never switches it back to the phone cap."
+        "name": "evidence-one-column",
+        "value": "19.99rem"
+      },
+      {
+        "name": "sm",
+        "value": "40rem"
       },
       {
         "name": "md",
-        "value": "48rem",
-        "purpose": "The score (or Cancel, or Try again) takes its right column beside the verdict; a band with nothing there gives its word the full width."
+        "value": "48rem"
+      },
+      {
+        "name": "verdict-full-type",
+        "value": "768px"
       },
       {
         "name": "lg",
-        "value": "64rem",
-        "purpose": "The strip becomes one row of eight; Summary questions and Full rows hang on a 19rem rail."
+        "value": "64rem"
+      },
+      {
+        "name": "wide-harbor",
+        "value": "70rem"
       }
     ]
   },
   "components": [
     {
-      "name": "Primary Button (Analyze)",
+      "name": "Primary button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Ink, never the accent; the ready action beside the URL field, never disabled at rest.",
-      "html": "<button class=\"ds-btn-primary\">Analyze</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 56px; min-width: 144px; padding: 0 28px; border: 1px solid var(--sx-button); border-radius: 4px; background: var(--sx-button); color: var(--sx-button-fg); font: 600 16px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; transition: scale 160ms cubic-bezier(0.23,1,0.32,1), background-color 160ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: var(--sx-button-hover); border-color: var(--sx-button-hover); } .ds-btn-primary:active { scale: 0.97; } .ds-btn-primary:focus-visible { outline: 2px solid var(--sx-focus-ring); outline-offset: 2px; }"
+      "description": "The filled action starts the first scan.",
+      "html": "<button type=\"button\" class=\"ds-button ds-primary\">Analyze <svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5\"/></svg></button>",
+      "css": ".ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-primary{background:var(--sx-button, oklch(0.523 0.212 261));border-color:var(--sx-button, oklch(0.523 0.212 261));color:var(--sx-button-fg, oklch(1 0 0));font-weight:600}.ds-primary:not(:disabled):hover{background:var(--sx-button-hover, oklch(0.445 0.187 261));border-color:var(--sx-button-hover, oklch(0.445 0.187 261))}.ds-primary:is(:disabled,[aria-disabled=true]){background:var(--sx-subtle, oklch(0.95 0.021 246));border-color:var(--sx-border, oklch(0.874 0.026 244));color:var(--sx-text-soft, oklch(0.495 0.046 251));cursor:not-allowed}"
     },
     {
-      "name": "Outline Button",
+      "name": "Outline button",
       "kind": "button",
       "refersTo": "button-outline",
-      "description": "Result actions: Download result (JSON), Share, Re-scan.",
-      "html": "<button class=\"ds-btn-outline\">Share</button>",
-      "css": ".ds-btn-outline { height: 48px; padding: 0 20px; border: 1px solid var(--sx-control); border-radius: 4px; background: var(--sx-surface); color: var(--sx-text); font: 500 16px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; } .ds-btn-outline:hover { background: var(--sx-subtle); border-color: var(--sx-control-hover); }"
+      "description": "An outlined action is used once a report is present.",
+      "html": "<button type=\"button\" class=\"ds-button ds-outline\">Re-scan</button>",
+      "css": ".ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-outline{background:var(--sx-surface, oklch(1 0 0));border-color:var(--sx-control, oklch(0.6 0.049 250));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-outline:hover{background:var(--sx-subtle, oklch(0.95 0.021 246));border-color:var(--sx-control-hover, oklch(0.48 0.082 255))}.ds-outline:disabled{opacity:0.6;cursor:not-allowed}"
     },
     {
-      "name": "Ghost Button",
+      "name": "Ghost button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Paste, exports, Clear/Undo, Cancel scan, batch Open.",
-      "html": "<button class=\"ds-btn-ghost\">Paste</button>",
-      "css": ".ds-btn-ghost { height: 44px; padding: 0 14px; border: 0; border-radius: 4px; background: transparent; color: var(--sx-text-muted); font: 500 16px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; } .ds-btn-ghost:hover { background: var(--sx-subtle); color: var(--sx-text); }"
+      "description": "A lighter button opens a batch report.",
+      "html": "<button type=\"button\" class=\"ds-button ds-ghost\">View report</button>",
+      "css": ".ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-ghost{background:transparent;color:var(--sx-accent, oklch(0.456 0.181 260));min-height:2.75rem;padding:0.375rem 0.875rem}.ds-ghost:hover{background:var(--sx-subtle, oklch(0.95 0.021 246))}.ds-ghost:disabled{opacity:0.6;cursor:not-allowed}"
     },
     {
-      "name": "URL Field",
+      "name": "Single link field",
       "kind": "input",
-      "refersTo": "input-url",
-      "description": "Mono at body size, 56px; focus turns the edge Focus Blue.",
-      "html": "<input class=\"ds-input\" placeholder=\"Paste a link\">",
-      "css": ".ds-input { height: 56px; width: 100%; padding: 0 16px; border: 1px solid var(--sx-control); border-radius: 4px; background: var(--sx-surface); color: var(--sx-text); font: 400 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; caret-color: var(--sx-accent); } .ds-input::placeholder { color: var(--sx-text-soft); } .ds-input:focus-visible { outline: 2px solid var(--sx-focus-ring); outline-offset: 0; border-color: var(--sx-focus-ring); }"
+      "refersTo": "scanner-input",
+      "description": "The field and Analyze stay together as one control.",
+      "html": "<div class=\"ds-field\"><div class=\"ds-address\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2\"/></svg><input aria-label=\"URL to analyze\" placeholder=\"Paste a link to check\" inputmode=\"url\"></div><button type=\"button\" class=\"ds-button ds-primary\">Analyze <svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5\"/></svg></button></div>",
+      "css": ".ds-field{display:flex;box-sizing:border-box;width:100%;max-width:47.5rem;gap:0.625rem;padding:9px;background:var(--sx-surface, oklch(1 0 0));border-radius:calc(0.6875rem + 9px);box-shadow:0 2px 5px oklch(0.26 0.1 253 / 8%), 0 12px 36px oklch(0.3 0.1 253 / 12%)}:host-context(.dark) .ds-field{box-shadow:inset 0 0 0 1px var(--sx-control, oklch(0.6 0.049 250))}.ds-address{display:flex;flex:1;align-items:center;min-width:0;padding-left:0.875rem;color:var(--sx-text-muted, oklch(0.424 0.064 252))}.ds-address svg{width:1.4375rem;height:1.4375rem;flex:none}.ds-address input{flex:1;min-width:0;border:0;background:transparent;padding-inline:0.875rem;color:var(--sx-text, oklch(0.28 0.066 254));font:400 1.125rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-address input::placeholder{color:var(--sx-text-soft, oklch(0.495 0.046 251));opacity:1}.ds-address input:focus-visible{outline:none}.ds-field:has(input:focus-visible){outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-field:has([aria-invalid=true]){outline:2px solid var(--sx-danger-border, oklch(0.505 0.16 20))}.ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));min-height:3.25rem;padding-inline:1.5rem}@media (max-width:39.99rem){.ds-field{flex-direction:column;gap:0.5rem}.ds-address{padding-left:0.5rem}.ds-address input{font-size:1rem;padding-inline:0.625rem}}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-primary{background:var(--sx-button, oklch(0.523 0.212 261));border-color:var(--sx-button, oklch(0.523 0.212 261));color:var(--sx-button-fg, oklch(1 0 0));font-weight:600}.ds-primary:not(:disabled):hover{background:var(--sx-button-hover, oklch(0.445 0.187 261));border-color:var(--sx-button-hover, oklch(0.445 0.187 261))}.ds-primary:is(:disabled,[aria-disabled=true]){background:var(--sx-subtle, oklch(0.95 0.021 246));border-color:var(--sx-border, oklch(0.874 0.026 244));color:var(--sx-text-soft, oklch(0.495 0.046 251));cursor:not-allowed}"
     },
     {
-      "name": "Scan Mode Tabs",
-      "kind": "tabs",
-      "refersTo": "tab-trigger",
-      "description": "Text triggers on a hairline baseline; the active one inked with a 2px ink underline.",
-      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab\" aria-selected=\"true\">Single</button><button class=\"ds-tab\">Batch <span>up to 10 links</span></button></div>",
-      "css": ".ds-tabs { display: flex; gap: 30px; border-bottom: 1px solid var(--sx-border); } .ds-tab { height: 44px; min-width: 44px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--sx-text-soft); font: 500 16px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-tab span { font-weight: 400; margin-left: 6px; } .ds-tab[aria-selected=true] { color: var(--sx-text); border-bottom-color: var(--sx-text); }"
+      "name": "Scanner modes",
+      "kind": "custom",
+      "refersTo": "mode-tabs",
+      "description": "A segmented control selects between Single and Batch.",
+      "html": "<div class=\"ds-modes\" role=\"tablist\" aria-label=\"Scan mode\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-mode\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2\"/></svg> Single</button><button type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\" class=\"ds-mode\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3 10 5-10 5L2 8zM2 12.5l10 5 10-5M2 17l10 5 10-5\"/></svg> Batch</button></div>",
+      "css": ".ds-modes{display:inline-flex;max-width:100%;padding:4px;border-radius:1rem;background:color-mix(in oklch,var(--sx-accent, oklch(0.456 0.181 260)) 9%,var(--sx-bg, oklch(0.985 0.007 245)))}.ds-mode{display:inline-flex;min-width:0;min-height:2.75rem;flex:1;gap:0.5rem;align-items:center;justify-content:center;padding:0.375rem 1.25rem;border:0;border-radius:0.75rem;background:none;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;cursor:pointer}.ds-mode[aria-selected=true]{background:var(--sx-surface, oklch(1 0 0));color:var(--sx-accent, oklch(0.456 0.181 260));box-shadow:0 2px 5px oklch(0.24 0.08 253 / 12%)}:host-context(.dark) .ds-modes{background:var(--sx-surface, oklch(1 0 0))}:host-context(.dark) .ds-mode[aria-selected=true]{background:var(--sx-selection, oklch(0.897 0.053 247));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-mode:is(:hover,:active){color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-mode:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}"
     },
     {
-      "name": "Header",
-      "kind": "navigation",
-      "refersTo": "header",
-      "description": "The folded-strip mark beside the serif wordmark; About, Privacy, theme.",
-      "html": "<header class=\"ds-header\"><span class=\"ds-wordmark\">Scrutinix</span><nav><a>About</a><a>Privacy</a></nav></header>",
-      "css": ".ds-header { display: flex; align-items: center; justify-content: space-between; height: 72px; border-bottom: 1px solid var(--sx-border); } .ds-wordmark { font: 600 23px/1 var(--font-display, Newsreader, Georgia, serif); letter-spacing: -0.012em; color: var(--sx-text); } .ds-header a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font: 500 15px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-text-muted); }"
+      "name": "Primary navigation",
+      "kind": "nav",
+      "refersTo": "navigation-link",
+      "description": "The lighthouse and wordmark sit opposite the reading routes.",
+      "html": "<header class=\"ds-header\"><a class=\"ds-wordmark\" href=\"/\" aria-label=\"Scrutinix home\"><svg aria-hidden=\"true\" width=\"38\" height=\"38\" viewBox=\"0 0 40 40\" fill=\"currentColor\"><path d=\"M18.5 4V2a1.5 1.5 0 0 1 3 0v2l7 5v1H11.5V9zM13.5 11.5h3v6h7v-6h3v6h3v3h-19v-3h3zM13.5 22H26l.5 3.5-14 5zM12 34l15-5.5 1.5 7H31v3H9v-3h2.7zM1 10l9 3v2L1 17zm38 0-9 3v2l9 2z\"/></svg> Scrutinix</a><nav class=\"ds-nav\" aria-label=\"Primary\"><a href=\"/about\" aria-current=\"page\">About</a><a href=\"/privacy\">Privacy</a></nav></header>",
+      "css": ".ds-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.25rem 0.75rem;min-height:4rem;color:var(--sx-text, oklch(0.28 0.066 254))}.ds-wordmark{display:inline-flex;gap:7px;align-items:center;min-height:44px;color:inherit;font:600 1.875rem/1 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.028em;text-decoration:none}.ds-wordmark svg{color:var(--sx-accent, oklch(0.456 0.181 260));width:1.27em;height:1.27em}.ds-nav{display:flex;gap:0.125rem;font:500 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-nav a{display:inline-flex;box-sizing:border-box;min-width:44px;min-height:44px;align-items:center;justify-content:center;padding:0 8px;border-radius:var(--radius, 0.6875rem);color:var(--sx-text, oklch(0.28 0.066 254));text-decoration:none}.ds-nav a[aria-current=page]{background:var(--sx-selection, oklch(0.897 0.053 247));color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-nav a:is(:hover,:active){color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-header a:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}@media (max-width:39.99rem){.ds-wordmark{font-size:1.4375rem;gap:4px}}"
     },
     {
-      "name": "Verdict Band (Malicious)",
+      "name": "Registered domain",
+      "kind": "custom",
+      "refersTo": "registered-domain",
+      "description": "Gold and a heavy rule identify the site in the link breakdown.",
+      "html": "<div class=\"ds-anatomy\"><span class=\"ds-domain\">scrutinix.test</span><span class=\"ds-caption\">Registered domain</span></div>",
+      "css": ".ds-anatomy{display:inline-flex;flex-direction:column;font:400 1.1875rem/1.3 ui-monospace, SFMono-Regular, \"SF Mono\", \"Cascadia Mono\", Menlo, Consolas, \"Liberation Mono\", monospace;color:var(--sx-text, oklch(0.28 0.066 254))}.ds-domain{align-self:flex-start;max-width:100%;overflow-wrap:anywhere;border-radius:0.2em;background:var(--sx-lamp, oklch(0.923 0.092 87));font-weight:700}.ds-caption{margin-top:0.5rem;border-top:2px solid var(--sx-text, oklch(0.28 0.066 254));padding-top:0.25rem;font:600 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}"
+    },
+    {
+      "name": "Verdict band",
       "kind": "card",
       "refersTo": "verdict-band-malicious",
-      "description": "Squared, the only tinted container, under a heavy rule that draws when the verdict lands; the registered domain in the serif under the verdict word.",
-      "html": "<section class=\"ds-band\"><h2>Malicious</h2><p class=\"ds-band-domain\">secure-login.xyz</p><p class=\"ds-band-imp\">Don’t open this link.</p><p class=\"ds-band-conf\"><b>Moderate confidence</b> · <a>How scoring works</a></p></section>",
-      "css": ".ds-band { position: relative; padding: 36px 44px 24px; background: var(--sx-malicious-surface); color: var(--sx-text); } .ds-band::before { content: ''; position: absolute; inset: 0 0 auto; height: 5px; background: var(--sx-malicious); transform-origin: left; animation: ds-draw 240ms cubic-bezier(0.16,1,0.3,1) both; } @keyframes ds-draw { from { transform: scaleX(0); } } .ds-band h2 { font: 600 84px/0.95 var(--font-display, Newsreader, Georgia, serif); letter-spacing: -0.03em; margin: 0; } .ds-band-domain { margin: 12px 0 0; font: 600 44px/1.05 var(--font-display, Newsreader, Georgia, serif); letter-spacing: -0.02em; } .ds-band-imp { margin: 16px 0 0; font: 400 26px/1.32 var(--font-display, Newsreader, Georgia, serif); } .ds-band-conf { margin: 24px 0 0; padding-top: 14px; border-top: 1px solid var(--sx-malicious-edge); font: 400 16px/1.5 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-malicious-ink); } .ds-band-conf b { color: var(--sx-text); } .ds-band-conf a { color: var(--sx-accent); text-decoration: underline; text-underline-offset: 3px; }"
+      "description": "The report leads with a named verdict, a domain and plain guidance.",
+      "html": "<section class=\"ds-band\" aria-label=\"Scan result: Malicious\"><h2 tabindex=\"-1\" class=\"ds-verdict\">Malicious</h2><p class=\"ds-band-domain\">scrutinix.test</p><p class=\"ds-guidance\">Don't open this link.</p><div class=\"ds-confidence\"><span>Moderate confidence</span><a href=\"#sx-evidence-heading\">View evidence</a><a href=\"/about#scoring\">How scoring works</a><a href=\"#sx-download\">Download or share</a></div></section>",
+      "css": ".ds-band{box-sizing:border-box;container-type:inline-size;border-radius:1.375rem;padding:1.5rem 20px 1.125rem;background:var(--sx-malicious-surface, oklch(0.953 0.031 27));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-verdict{margin:0;font:600 clamp(2rem,16.4cqi,3.75rem)/0.95 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.03em;overflow-wrap:anywhere;color:var(--sx-malicious-fg, oklch(0.466 0.18 23))}.ds-band-domain{margin:0.5rem 0 0;font:600 1.625rem/1.1 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.02em;overflow-wrap:anywhere}.ds-guidance{margin:0.625rem 0 0;font:500 1.125rem/1.45 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-confidence{display:flex;flex-wrap:wrap;align-items:center;column-gap:1.25rem;margin-top:1.25rem;border-top:1px solid var(--sx-malicious-edge, oklch(0.88 0.05 22));padding-top:0.75rem;font:600 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-confidence a{display:inline-flex;align-items:center;min-height:44px;font-weight:400;color:var(--sx-accent, oklch(0.456 0.181 260));text-underline-offset:3px}.ds-confidence a:is(:hover,:active){text-decoration-color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-band :focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}@media (min-width:40rem){.ds-band{padding:2.125rem 36px 1.25rem}.ds-band-domain{font-size:2.25rem;line-height:1.05}.ds-guidance{font-size:1.25rem}}@media (min-width:768px){.ds-verdict{font-size:clamp(2rem,16.4cqi,4.5rem)}}@container(max-width:30rem){.ds-confidence{justify-content:space-between;column-gap:0.625rem}}"
     },
     {
-      "name": "Link Taken Apart",
+      "name": "Evidence citation",
+      "kind": "chip",
+      "refersTo": "evidence-citation",
+      "description": "A numbered tag connects the source name to its check in the strip.",
+      "html": "<span class=\"ds-citation\">From <span aria-hidden=\"true\" class=\"ds-tag\">1</span> VirusTotal</span>",
+      "css": ".ds-citation{color:var(--sx-text-muted, oklch(0.424 0.064 252));font:400 0.9375rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-citation .ds-tag{margin-right:0.4375rem}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Evidence strip",
       "kind": "custom",
-      "refersTo": "link-anatomy",
-      "description": "Mono at reading size; a hairline bracket naming each part, a heavy one on the registered domain.",
-      "html": "<p class=\"ds-anat\"><span>https://</span><span class=\"ds-part\"><span>paypal.com.</span><span class=\"ds-cap\">A label anyone can add</span></span><span class=\"ds-part ds-owner\"><span>secure-login.xyz</span><span class=\"ds-cap\">Registered domain</span></span><span class=\"ds-part\"><span>/verify</span><span class=\"ds-cap\">A page on that domain</span></span></p>",
-      "css": ".ds-anat { display: flex; flex-wrap: wrap; align-items: flex-start; font: 400 27px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--sx-text-soft); } .ds-part { display: inline-flex; flex-direction: column; } .ds-owner > span:first-child { font-weight: 700; color: var(--sx-text); } .ds-cap { contain: inline-size; min-width: 5.5rem; margin: 14px 4px 0; padding-top: 10px; border-top: 1px solid var(--sx-text-soft); font: 400 15px/1.35 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-text-muted); } .ds-owner .ds-cap { border-top: 2px solid var(--sx-text); font-weight: 600; color: var(--sx-text); }"
-    },
-    {
-      "name": "Numbered Strip (Evidence Index)",
-      "kind": "custom",
-      "refersTo": "strip-cell",
-      "description": "Eight cells in fixed order, numbered 1-8, each a control leading to the question that cites it; shape carries every state.",
-      "html": "<div class=\"ds-strip\"><button class=\"ds-cell\"><span class=\"ds-bar ds-flag\"></span><span><i>1</i>VirusTotal</span></button><button class=\"ds-cell\"><span class=\"ds-bar ds-clear\"></span><span><i>2</i>Link pattern</span></button></div>",
-      "css": ".ds-strip { display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 10px; } .ds-cell { display: flex; flex-direction: column; gap: 10px; padding: 6px; border: 0; background: none; text-align: left; font: 400 15px/1.3 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-text-soft); } .ds-bar { position: relative; height: 28px; border-radius: 2px; background: var(--sx-cell-track); } .ds-flag { background: var(--sx-cell-flagged); } .ds-clear::after { content: ''; position: absolute; inset: calc(50% - 1.7px) 24%; border-radius: 1px; background: var(--sx-cell-clear); } .ds-cell i { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 7px; border: 1px solid var(--sx-border); border-radius: 3px; font: 500 12.5px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; font-style: normal; color: var(--sx-text-muted); }"
-    },
-    {
-      "name": "Summary Question",
-      "kind": "custom",
-      "refersTo": "summary-question",
-      "description": "A question and its 'From' citation in a 19rem rail, the answer at reading size beside it.",
-      "html": "<div class=\"ds-qa\"><div><h4>Has it been reported?</h4><p class=\"ds-from\">From <i>1</i>VirusTotal · <i>3</i>Safe Browsing</p></div><div class=\"ds-ans\"><p>7 of 70 VirusTotal engines flag it as malicious.</p><p class=\"ds-why\">Direct threat reports are a reason to stay away.</p></div></div>",
-      "css": ".ds-qa { display: grid; grid-template-columns: 19rem minmax(0,1fr); column-gap: 48px; padding: 20px 0; border-bottom: 1px solid var(--sx-border); } .ds-qa h4 { margin: 0; font: 600 22px/1.3 var(--font-display, Newsreader, Georgia, serif); color: var(--sx-text); } .ds-from { margin-top: 10px; font: 400 15px/1.5 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-text-muted); } .ds-ans { max-width: 44rem; font: 400 21px/1.5 var(--font-display, Newsreader, Georgia, serif); color: var(--sx-text); } .ds-why { color: var(--sx-text-muted); }"
-    },
-    {
-      "name": "History Row",
-      "kind": "list-item",
-      "refersTo": "history-row",
-      "description": "Glyph, verdict word in its -fg colour, the compact link (owner never truncated), time.",
-      "html": "<button class=\"ds-hrow\"><span class=\"ds-hverdict\">Malicious</span><span class=\"ds-hlink\">malicious.<b>scrutinix.test</b>/login</span><time>13:42</time></button>",
-      "css": ".ds-hrow { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 3px; background: none; text-align: left; } .ds-hrow:hover { background: var(--sx-subtle); } .ds-hverdict { width: 96px; font: 600 16px/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: var(--sx-malicious-fg); } .ds-hlink { flex: 1; font: 400 15px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--sx-text-soft); } .ds-hlink b { color: var(--sx-text); } .ds-hrow time { font: 400 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--sx-text-soft); }"
+      "refersTo": "evidence-cell",
+      "description": "Each number connects the check to the report. Its mark and reading explain what the check found.",
+      "html": "<div class=\"ds-strip\" role=\"toolbar\" aria-label=\"Checks\"><button type=\"button\" class=\"ds-check\" aria-label=\"VirusTotal: Flagged\"><span class=\"ds-tag\" aria-hidden=\"true\">1</span><span class=\"ds-cell-name\">VirusTotal</span><span class=\"ds-cell\" data-state=\"malicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Flagged</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Link pattern: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">2</span><span class=\"ds-cell-name\">Link pattern</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Safe Browsing: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">3</span><span class=\"ds-cell-name\">Safe Browsing</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Threat feeds: Partial\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">4</span><span class=\"ds-cell-name\">Threat feeds</span><span class=\"ds-cell\" data-state=\"neutral\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Partial</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Certificate: Didn't apply\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">5</span><span class=\"ds-cell-name\">Certificate</span><span class=\"ds-cell\" data-state=\"skipped\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Didn't apply</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Registration: Warning sign\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">6</span><span class=\"ds-cell-name\">Registration</span><span class=\"ds-cell\" data-state=\"suspicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Warning sign</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"DNS: Couldn't run\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">7</span><span class=\"ds-cell-name\">DNS</span><span class=\"ds-cell\" data-state=\"error\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Couldn't run</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Redirects: Checking\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">8</span><span class=\"ds-cell-name\">Redirects</span><span class=\"ds-cell\" data-state=\"pending\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Checking</span></button></div>",
+      "css": ".ds-strip{display:grid;padding-inline:5px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:.125rem .75rem}.ds-check{display:grid;grid-template-columns:1.25rem minmax(0,1fr);align-items:center;align-content:start;gap:.1875rem .4375rem;box-sizing:border-box;min-height:2.75rem;min-width:0;padding:.375rem 5px;margin-inline:-5px;border:0;border-radius:.375rem;background:none;color:var(--sx-text,oklch(0.28 0.066 254));text-align:left;font:500 .875rem/1.25 system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;cursor:pointer}.ds-check:is(:hover,:focus-visible,:active){background:var(--sx-subtle,oklch(0.95 0.021 246))}.ds-check:is(:hover,:focus-visible) .ds-cell-name{text-decoration:underline;text-underline-offset:3px}.ds-check:focus-visible{outline:2px solid var(--sx-focus-ring,oklch(0.503 0.205 261));outline-offset:2px}.ds-cell{position:relative;display:block;width:100%;height:.75rem;align-self:start;margin-top:.1328125rem;overflow:hidden;border-radius:2px;background:var(--sx-cell-track,oklch(0.928 0.018 249))}.ds-cell[data-state=malicious]{background:var(--sx-cell-flagged, oklch(0.56 0.2 27))}.ds-cell[data-state=suspicious]{background:repeating-linear-gradient(-45deg,var(--sx-cell-caution, oklch(0.62 0.15 58)) 0 2.4px,transparent 2.4px 6.5px),var(--sx-cell-track, oklch(0.928 0.018 249))}.ds-cell:is([data-state=clear],[data-state=neutral])::after{content:'';position:absolute;border-radius:1px}.ds-cell[data-state=clear]::after{inset:calc(50% - max(1px,6%)) 24%;background:var(--sx-cell-clear, oklch(0.57 0.036 258))}.ds-cell[data-state=neutral]::after{inset:20% 30%;background:var(--sx-cell-limited, oklch(0.58 0.035 250))}.ds-cell[data-state=error]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sx-cell-failed, oklch(0.55 0.012 262))}.ds-cell[data-state=skipped]{background:transparent;outline:1px dashed var(--sx-cell-na, oklch(0.596 0.042 254));outline-offset:-1px}.ds-cell-name{text-wrap:balance;overflow-wrap:anywhere}.ds-reading,.ds-check::after{grid-area:2 / 2;align-self:start;font-size:.8125rem;font-weight:400;color:var(--sx-text-muted,oklch(0.424 0.064 252));overflow-wrap:anywhere}.ds-check::after{content:\"Warning sign\";font-weight:600;visibility:hidden}.ds-cell[data-state=malicious]+.ds-reading{color:var(--sx-malicious-fg,oklch(0.466 0.18 23));font-weight:600}.ds-cell[data-state=suspicious]+.ds-reading{color:var(--sx-suspicious-fg,oklch(0.49 0.12 55));font-weight:600}@media(max-width:19.99rem){.ds-strip{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}@media(min-width:40rem){.ds-strip{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-flow:row;gap:.75rem}}@media(min-width:64rem){.ds-strip{column-gap:.625rem;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.125fr) repeat(5,minmax(0,1fr))}}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
     }
   ],
   "narrative": {
-    "northStar": "The Fact-Check",
-    "overview": "The link is the claim under review, and the page reports on it the way a careful fact-check does: a plain question, a rated answer, every source named, with no newspaper props. Serif tells the story (Newsreader, two static cuts), the system sans runs the interface, the system mono carries the link. Light is a cool, crisp near-white sheet with blue-black ink; dark is a deep cool ground with warm paper ink. Buttons are ink; one editor's blue marks only links, focus, the caret, and selection. Verdict hues appear only where a verdict is stated.\n\nOne 71rem column: the question 'Is this link what it says it is?', one supporting line, and the form; then the squared verdict band under its heavy rule (the registered domain in the serif under the verdict word), the link taken apart, the Evidence (the numbered strip as its index, then five questions on a rail or the eight Full rows), the actions, and history.\n\n**Provenance.** Chosen 2026-10-24 by the owner after a 16-draft blind bake-off: P09 editorial as the base, P11's registered-domain line, P09's link taken apart and numbered citations, layer 2B's HTTPS question set; the headline is the one copy change.",
+    "northStar": "The harbor lookout",
+    "overview": "Scrutinix opens on a quiet blue harbor with a lighthouse on the shore. The question, address field and Analyze button sit together above the water. In daylight the sky is pale and cool. At night the shore deepens to navy and the lighthouse is lit. The same lighthouse silhouette identifies the site in the header, app icon and share previews.\n\nOnce checking starts, the view becomes a report. The verdict and the registered domain lead, with the instruction alongside the evidence that supports it. The wide result band can carry a small drawing of the shoreline. About and Privacy carry the sky into their introductions and settle into a flat reading surface.",
     "keyCharacteristics": [
-      "One 71rem column; form, history, and batch at 47.5rem; answers at 44rem.",
-      "Newsreader for the story; system sans for the interface; system mono for the link and data.",
-      "A squared verdict band, the only tinted container, under a heavy rule that draws when the verdict lands.",
-      "The registered domain in the serif directly under the verdict word.",
-      "Ink buttons; the accent never fills a control.",
-      "The strip's cells numbered 1-8 and cited by every Summary answer.",
-      "Shape before hue in the strip; found-nothing is a gray dash."
+      "Cool light and dark palettes with clear blue actions and focus.",
+      "Newsreader for the headline, verdict and headings, with system faces for controls and data.",
+      "A gold highlight on the registered domain in an address.",
+      "One centered reading order, with numbered evidence and plainly named states."
     ],
     "rules": [
-      "The Verdict-Only Hue Rule",
-      "The Ink Button Rule",
-      "The Gray-Means-Nothing Rule",
-      "The Danger Is Not a Verdict Rule",
-      "The Tinted Secondary Rule",
-      "The Guarded Pair Rule",
-      "The One Display Moment Rule",
-      "The Mono Is Data Rule",
-      "The Two Cuts Rule",
-      "The No-Reflow Rule",
-      "The One Tinted Surface Rule",
-      "The Shape Before Hue Rule"
+      {
+        "name": "The Registered Domain Rule",
+        "body": "Apply gold to the part of the address that names the site. Keep its bold weight, heavier rule and Registered domain caption in the breakdown.",
+        "section": "colors"
+      },
+      {
+        "name": "The Evidence Shapes Rule",
+        "body": "Keep each check state recognizable by shape and text. Check that verdict text keeps 4.5:1 against its surface and each strip mark keeps 3:1 against the surface behind it in both themes.",
+        "section": "colors"
+      }
     ],
     "dos": [
-      "Keep the order headline, form, band, the link taken apart, Evidence, actions, history.",
-      "State each fact once; the band only names the domain, the anatomy says the sentence.",
-      "Cite checks by the strip's numbers, with names alongside and names alone for assistive technology.",
-      "Design light and dark separately."
+      "Do give the verdict and its plain-language action the first reading position in a report.",
+      "Do use the labeled registered-domain highlight, check shapes and accessible state names together.",
+      "Do keep the 2px focus outline and 44px minimum targets in the primary keyboard and touch paths. Check both themes, enlarged text, reduced motion and forced colors.",
+      "Do use visible privacy guidance before submission and keep the browser-only address preview available before a scan."
     ],
     "donts": [
-      "No newspaper costume: mastheads, columns, datelines, small caps, newsprint.",
-      "No accent-filled buttons.",
-      "No rounded band, no second tinted container.",
-      "No third font cut or face.",
-      "No 'independent' checks; no 'who owns it'."
+      "Don't let the illustration sit behind results or compete with a field, disclosure or history list.",
+      "Don't turn absent evidence, a pending address check or an unverifiable share into a Safe verdict.",
+      "Don't add a second score visualization or repeat the signal count where the strip already conveys it."
     ]
   }
 }

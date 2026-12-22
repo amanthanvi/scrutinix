@@ -18,11 +18,11 @@ import { cn } from "@/lib/utils";
 
 /**
  * Shared parts of a history or batch row, so both lists state a result
- * the same way: the verdict word (a look-alike or unconfirmed Safe takes
- * the neutral tone, as its band does, never a reassuring green) and the
+ * the same way: the verdict word (a look-alike takes the warning tone, an
+ * unconfirmed address stays neutral) and the
  * compact link anatomy.
  *
- * Row layout: below `sm` the row wraps to two lines - glyph, verdict, and
+ * Row layout: below `sm` the row wraps to two lines - verdict and
  * the trailing item on the first; the link alone on the full-width second
  * line - so a phone never squeezes the owner out. From `sm` up it is one
  * line with a verdict column at least 7rem wide, wider only when a wide
@@ -35,7 +35,7 @@ export const ROW_LAYOUT =
 export const ROW_LINK =
   "order-last basis-full sm:order-none sm:basis-auto sm:flex-1";
 
-/** The trailing item (time, Open) sits right on the phone's first line. */
+/** The trailing item (time or chevron) sits right on the phone's first line. */
 export const ROW_TRAILING = "ml-auto shrink-0 sm:ml-0";
 
 /**
@@ -72,10 +72,12 @@ export function RowVerdict({
     );
   }
   const addressUnchecked = anatomyStatus === "failed";
-  const neutral = verdict
-    ? isLookAlikeSafe({ verdict, impersonates }) ||
-      isUncheckedSafe({ verdict, impersonates, addressUnchecked })
-    : false;
+  const tone =
+    verdict && isLookAlikeSafe({ verdict, impersonates })
+      ? "suspicious"
+      : verdict && isUncheckedSafe({ verdict, impersonates, addressUnchecked })
+        ? "unknown"
+        : verdict;
   return (
     <span
       className={cn(
@@ -83,9 +85,7 @@ export function RowVerdict({
         !verdict && "font-medium",
       )}
       style={{
-        color: !verdict
-          ? "var(--sx-text-soft)"
-          : verdictFg(neutral ? "unknown" : verdict),
+        color: tone ? verdictFg(tone) : "var(--sx-text-soft)",
       }}
     >
       {verdict
