@@ -12,7 +12,7 @@ import {
   ANY_BAND,
   bandSays,
   clampScore,
-  destinationHost,
+  destinationNotice,
   getConfidenceReasons,
   getCoverageCaveat,
   getScoreBandText,
@@ -34,23 +34,27 @@ import {
   heuristicCriticalSignals,
 } from "@/tests/fixtures/scenario-signals";
 
-describe("destinationHost", () => {
+describe("destinationNotice", () => {
   it("only names a confirmed change of host", async () => {
     const signals = await fixtureSignals("long-hop.scrutinix.test");
     const url = "https://long-hop.scrutinix.test/";
     const data = signals.redirectChain.data!;
     const destination = new URL(data.finalUrl).hostname;
-    expect(destinationHost({ url, signals })).toBe(destination);
-    expect(destinationHost({ url: data.finalUrl, signals })).toBeNull();
-    expect(destinationHost({ url })).toBeNull();
+    expect(destinationNotice({ url, signals })?.join("")).toBe(
+      `Ends at ${destination}. Threat lists check the original link.`,
+    );
+    expect(destinationNotice({ url: data.finalUrl, signals })).toBeNull();
+    expect(destinationNotice({ url })).toBeNull();
     expect(
       getVerdictAnnouncement({ ...buildResult("safe"), url, signals }),
     ).toContain("Ends at " + destination);
     data.reachable = false;
-    expect(destinationHost({ url, signals })).toBeNull();
+    expect(destinationNotice({ url, signals })).toBeNull();
     data.reachable = true;
     data.hops.pop();
-    expect(destinationHost({ url, signals })).toBeNull();
+    expect(destinationNotice({ url, signals })?.join("")).toBe(
+      "We couldn't confirm the final destination.",
+    );
   });
 });
 
@@ -264,7 +268,7 @@ describe("what a band can say", () => {
     ]);
   });
 
-  it("lists every score band and confidence label", () => {
+  it("lists every score band", () => {
     const bands = new Set(
       Array.from({ length: 101 }, (_, score) => getScoreBandText(score)),
     );
@@ -273,11 +277,6 @@ describe("what a band can say", () => {
       "Suspicious band 25–54",
       "Malicious band 55–79",
       "Critical band 80–100",
-    ]);
-    expect(bandSays().confidenceLabels).toEqual([
-      "High confidence",
-      "Moderate confidence",
-      "Low confidence",
     ]);
   });
 });

@@ -21,6 +21,7 @@ interface BatchTableProps {
   isStreaming: boolean;
   results: AnalysisResult[];
   draftEdited: boolean;
+  error?: string;
   onSelectResult: (result: AnalysisResult, index: number) => void;
   onReturn?: (node: HTMLButtonElement | null, index: number) => void;
 }
@@ -36,6 +37,7 @@ export function BatchTable({
   isStreaming,
   results,
   draftEdited,
+  error,
   onSelectResult,
   onReturn,
 }: BatchTableProps) {
@@ -62,6 +64,11 @@ export function BatchTable({
           {results.length}/{items.length}
         </p>
       </div>
+      {error ? (
+        <p role="alert" className="text-body mb-3 text-[var(--sx-danger-fg)]">
+          {error}
+        </p>
+      ) : null}
       {draftEdited ? (
         <p className="text-meta mb-3 font-medium text-[var(--sx-text-muted)]">
           These results are for the submitted list. Your edits haven’t been

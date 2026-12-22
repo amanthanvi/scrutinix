@@ -5,7 +5,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
 import type { LinkParserStatus } from "@/hooks/use-link-anatomy";
-import { capitalize, SCAN_NOTICE } from "@/lib/domain/copy";
+import { ScanNotice, linkWarning } from "@/components/scrutinix/input-panels";
+import { capitalize } from "@/lib/domain/copy";
 import { SHARE_MAX_AGE_WORDS } from "@/lib/domain/signal-signature";
 import type {
   AnalysisResult,
@@ -17,8 +18,7 @@ import {
   bandSays,
   clampScore,
   type BandOutcomes,
-  destinationHost,
-  LIST_SCOPE,
+  destinationNotice,
   NOTHING_FLAGGED_SUMMARY,
   getConfidenceReasons,
   getCoverageCaveat,
@@ -352,9 +352,11 @@ function BandButton({
 function SharedScan({
   onClick,
   label,
+  url,
 }: {
   onClick: () => void;
   label: string;
+  url?: string;
 }) {
   return (
     <div className="sx-shared-scan">
@@ -363,9 +365,11 @@ function SharedScan({
         onClick={onClick}
         describedBy="sx-shared-notice"
       />
-      <p className={cn("text-meta", BAND_INK)} id="sx-shared-notice">
-        {SCAN_NOTICE}
-      </p>
+      <ScanNotice
+        id="sx-shared-notice"
+        className={cn("text-meta", BAND_INK)}
+        warning={url ? linkWarning(url) : undefined}
+      />
     </div>
   );
 }
@@ -402,6 +406,8 @@ interface VerdictBandProps {
   isStreaming: boolean;
   /** A shared snapshot Scrutinix signed (verified on the server). */
   sharedSnapshot: SharedSnapshot | null;
+  /** A recipient can scan the address even without a verified snapshot. */
+  sharedUrl?: string;
   /**
    * The page was opened from a shared link without a valid Scrutinix
    * signature: show the neutral "check it yourself" band, nothing from it.
@@ -441,6 +447,7 @@ export function VerdictBand({
   result,
   isStreaming,
   sharedSnapshot,
+  sharedUrl,
   unverifiedShare = false,
   expiredShare = false,
   completedSignals = 0,
@@ -520,7 +527,11 @@ export function VerdictBand({
             {`Verified Scrutinix result · checked ${formatSnapshotTime(sharedSnapshot.capturedAt)}. It may be out of date.`}
           </p>
           {onRunSharedScan ? (
-            <SharedScan onClick={onRunSharedScan} label="Run a fresh scan" />
+            <SharedScan
+              url={sharedSnapshot.url}
+              onClick={onRunSharedScan}
+              label="Run a fresh scan"
+            />
           ) : null}
         </div>
       </Band>
@@ -542,7 +553,11 @@ export function VerdictBand({
         imperative={expiredShare ? EXPIRED_SHARE_LINE : UNVERIFIED_SHARE_LINE}
       >
         {onRunSharedScan ? (
-          <SharedScan onClick={onRunSharedScan} label="Scan this link" />
+          <SharedScan
+            url={sharedUrl}
+            onClick={onRunSharedScan}
+            label="Scan this link"
+          />
         ) : null}
       </Band>
     );
@@ -575,7 +590,7 @@ export function VerdictBand({
     mismatch,
     addressUnchecked,
   });
-  const destination = destinationHost(result);
+  const [route, host, tail] = destinationNotice(result) ?? [];
   const caveat = getCoverageCaveat(result);
   // A specific coverage or redirect warning beats a generic Safe
   // summary. The individual findings take over when checks are open.
@@ -583,7 +598,7 @@ export function VerdictBand({
     result.verdict === "safe" &&
     (guidance.confidenceNote ||
       (caveat && !threatInfo?.hasPositiveEvidence) ||
-      (destination &&
+      (route &&
         threatInfo?.scoredSignals?.every((name) => name === "redirectChain")));
   const because =
     !explained &&
@@ -614,14 +629,16 @@ export function VerdictBand({
         ) : null
       }
     >
-      {mismatch && result.verdict !== "safe" ? (
+      {mismatch && (result.verdict !== "safe" || impersonates) ? (
         <p className="sx-destination">
           {expectedSiteNote(mismatch)} Your comparison stays in this tab.
         </p>
       ) : null}
-      {destination ? (
+      {route ? (
         <p className="sx-band-line sx-destination sx-route">
-          Ends at <bdi>{destination}</bdi>. {LIST_SCOPE}
+          {route}
+          {host ? <bdi>{host}</bdi> : null}
+          {tail}
         </p>
       ) : null}
       {because ? <p className="sx-band-line sx-reason">{because}</p> : null}

@@ -41,17 +41,25 @@ const EXAMPLE = "https://paypal.com.example.org/login";
 const EXAMPLE_NOTICE =
   "Example link filled in. Review the address below or press Analyze to check it.";
 
-function ScanNotice({
+export function linkWarning(url: string) {
+  return mayBeOneTimeLink(url) ? "This may be a one-time link." : undefined;
+}
+
+export function ScanNotice({
   hidden,
   warning,
   children,
+  id = "sx-scan-notice",
+  className = "sx-public-explanation",
 }: {
+  id?: string;
+  className?: string;
   hidden?: boolean;
   warning?: string;
   children?: ReactNode;
 }) {
   return (
-    <p hidden={hidden} id="sx-scan-notice" className="sx-public-explanation">
+    <p hidden={hidden} id={id} className={className}>
       {warning ? (
         <strong role="status" className="sx-private-warning">
           {warning} A scan could use it up.
@@ -417,9 +425,7 @@ export function SingleInput({
           ) : null}
           <PublicLinksNote
             filled={Boolean(url.trim())}
-            warning={
-              mayBeOneTimeLink(url) ? "This may be a one-time link." : undefined
-            }
+            warning={linkWarning(url)}
           />
         </div>
       ) : null}

@@ -268,7 +268,8 @@ tests/
   structure checks are each described from their own label (agreement
   only when the labels match; the combined reading is its own sentence).
   A redirect chain that stopped partway keeps the hops it saw and leaves
-  the destination unconfirmed; "couldn't reach" means nothing answered.
+  the destination unconfirmed. A page that forwards again also leaves
+  the destination unconfirmed. Show the warning beside the verdict.
   Unscored page findings (one hard-to-read sign, under three frames) are
   not raised. Ages of what was seen, in Summary and Full rows alike, count
   from the result's check time (`evidenceTimeOf`: `checkedAt`, else
@@ -379,7 +380,8 @@ tests/
   (`shareHeadline`). The payload signs `basis` too: the four facts the
   instruction is worded from (`getVerdictBasis`,
   `lib/domain/verdict-basis.ts`: confidence label, nothing scored, partial
-  coverage, a confirmed reputation hit), never the wording, so
+  coverage or an unchecked redirect, a confirmed reputation hit), never
+  the wording, so
   `getSharedGuidance` gives the band, metadata, and card the instruction
   the sender's band showed ("Looks safe to open.", "… it's a known
   threat."; `tests/unit/share-parity.test.ts` checks every verdict). A

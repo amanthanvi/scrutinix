@@ -462,8 +462,10 @@ score band. No score or verdict changes.
 - [x] Center the verdict, instruction and main finding above one highlighted address. Keep ownership, coverage and destination warnings visible. Preserve direct access to Download, Share and Re-scan.
 - [x] Open 8 checks for the labeled threat score and confidence where applicable, numbered readings, Summary, Full and scoring details. Verified shares reveal only signed readings. Keep progress visible and restore the draft and open view on Back.
 - [x] The 390 × 844 Malicious fixture fits in one screen, down from 1,248px high in P42. All 52 measured layouts fit. Tested the transition with checks closed and open at 375px, 768px and 1280px. Restored space between the recipient's form and saved scans on shared links.
-- [x] Production build `6TRj93DCJV-PiY6veFkFL` passed trace and bundle checks with 195,314 gzip JS bytes and 46,864 font bytes. Across Chromium, Firefox and WebKit, 356 tests passed with seven WebKit skips for default text preferences. Three Lighthouse runs had median performance 96 and 100 for the other categories with zero opening layout shift.
-- [x] Passed lint, formatting, typecheck, audit, 262 contrast pairs, 847 unit tests, 60 integration tests, 188 DOM tests and 173 verification helper checks. The supervised local server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
+- [x] In review, preserved warnings for unchecked redirects, distinct expected sites and shared one-time links. Kept batch errors with the submitted list and left focus in a reopened editor when a re-scan finished.
+- [x] Isolated parallel Playwright workers after a Firefox test hit a shared quota on its only batch request. Production limits are unchanged.
+- [x] Production build `mjpLlWJcVHhtJ3bZsx3Ko` passed trace and bundle checks with 195,542 gzip JS bytes and 46,864 font bytes. Across Chromium, Firefox and WebKit, 362 tests passed with seven WebKit skips for default text preferences. Three Lighthouse runs had median performance 96 and 100 for the other categories with zero opening layout shift.
+- [x] Passed lint, formatting, typecheck, audit, 262 contrast pairs, 849 unit tests, 60 integration tests, 190 DOM tests and 173 verification helper checks. The supervised local server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
 
 ### P24 Resolve September dependency maintenance
 

@@ -195,7 +195,7 @@ const Results = memo(function Results({
     submittedSite &&
     submittedSite.url === linkUrl &&
     anatomy &&
-    !impersonates &&
+    submittedSite.site !== impersonates &&
     submittedSite.site !== anatomy.registeredDomain.toLowerCase()
       ? submittedSite.site
       : null;
@@ -247,14 +247,12 @@ const Results = memo(function Results({
   // band's heading: it reads "Checking" while the scan runs, and the same
   // node becomes the verdict when the result lands.
   const [bandFocusRequest, setBandFocusRequest] = useState(0);
-  const focusOnLandRef = useRef(false);
   useEffect(() => {
     if (bandFocusRequest === 0) return;
     document.getElementById(VERDICT_HEADING_ID)?.focus({ preventScroll: true });
   }, [bandFocusRequest]);
   /** Any control that starts a scan of the shown link and then unmounts. */
   const rescanFromBand = (url: string) => {
-    focusOnLandRef.current = true;
     setBandFocusRequest((previous) => previous + 1);
     void rescanUrl(url);
   };
@@ -268,28 +266,22 @@ const Results = memo(function Results({
         ?.focus({ preventScroll: true });
   }, [reportOnly, scan.state.isStreaming, active]);
 
-  // Every time a scan stops. With a result: return focus to the verdict if
-  // it was parked on the band (Re-scan) or fell to <body>, and bring the
-  // answer into view when it is off-screen - on a phone the band often
-  // starts below the fold. Without one (error, abort): the Checking band
-  // unmounted, so focus that fell to <body> goes back to the input; the
-  // stream error's role="alert" announces the failure. The one-shot
-  // Re-scan flag is always consumed, so it can never carry into the next
-  // ordinary scan and pull focus out of the input.
+  // If the focused control vanished, return to the answer (or the
+  // editor on failure). Leave focus and scroll alone if the reader
+  // moved elsewhere while waiting.
   const wasStreamingRef = useRef(false);
   useEffect(() => {
     const streaming = scan.state.isStreaming;
     const stopped = wasStreamingRef.current && !streaming;
     wasStreamingRef.current = streaming;
     if (!stopped) return;
-    const parked = focusOnLandRef.current;
-    focusOnLandRef.current = false;
     const lost =
       document.activeElement === document.body ||
       document.activeElement === null;
     const heading = document.getElementById(VERDICT_HEADING_ID);
     if (scan.state.result && heading && !folded) {
-      if (parked || lost) heading.focus({ preventScroll: true });
+      if (!lost && document.activeElement !== heading) return;
+      if (lost) heading.focus({ preventScroll: true });
       // Only when the band shows this scan: if the person opened a history
       // or batch result while it ran, a background finish must not pull the
       // page away from what they are reading.
@@ -434,6 +426,7 @@ const Results = memo(function Results({
           isStreaming={batch.state.isStreaming}
           results={batch.state.results}
           draftEdited={batchEdited}
+          error={batch.state.error?.message}
           onSelectResult={openStoredResult}
           onReturn={(button, index) => {
             // The batch may still be filling in. Address the original
@@ -564,6 +557,7 @@ const Results = memo(function Results({
               result={active}
               isStreaming={scan.state.isStreaming}
               sharedSnapshot={sharedSnapshot}
+              sharedUrl={shared?.url}
               unverifiedShare={shared !== null && sharedSnapshot === null}
               expiredShare={shared?.expired ?? false}
               completedSignals={done}
@@ -573,7 +567,6 @@ const Results = memo(function Results({
               evidenceShown={hasSignalActivity && checksOpen}
               onCancelScan={() => {
                 // Cancel unmounts with its band: hand focus back to the input.
-                focusOnLandRef.current = false;
                 flushSync(() => scan.cancelScan());
                 document.getElementById("sx-url-input")?.focus();
               }}

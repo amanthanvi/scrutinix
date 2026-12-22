@@ -532,6 +532,9 @@ function answerDestination({
     data.totalHops > 0 ? countOf(data.totalHops, "redirect") : null;
   const after = redirects ? ` after ${redirects}` : "";
 
+  const content = data.content ?? null;
+  const forwards = content?.metaRefreshTarget ?? null;
+  const arrival = forwards ? "It reaches" : "It ends on";
   let route: string;
   if (data.reachable && unopened) {
     // Every hop before the last was followed; the last one wasn't.
@@ -551,26 +554,25 @@ function answerDestination({
   } else if (endsElsewhere && registeredDomainOf) {
     const through =
       via.length > 0 ? `, passing through ${formatList(via)}` : "";
-    route = `It ends on ${end}, a different site${after ? `,${after}` : ""}${through}.`;
+    route = `${arrival} ${end}, a different site${after ? `,${after}` : ""}${through}.`;
   } else if (endsElsewhere) {
-    route = `It ends on ${end}${after}.`;
+    route = `${arrival} ${end}${after}.`;
   } else if (via.length > 0) {
     route = `It passes through ${formatList(via)} and comes back to this site${after}.`;
   } else if (redirects) {
-    route = `It stays on this site${after}.`;
+    route = forwards
+      ? `It reaches this site${after}.`
+      : `It stays on this site${after}.`;
   } else {
-    route = "This site, with no redirects.";
+    route = forwards ? "" : "This site, with no redirects.";
   }
 
   const downgraded = hops.some(redirectsOverHttp);
-  const content = data.content ?? null;
   const passwordHosts =
     content && content.passwordInputCount > 0
       ? (content.crossOriginPasswordFormHosts ?? [])
       : [];
-  const refreshSite = content?.metaRefreshTarget
-    ? siteOf(content.metaRefreshTarget)
-    : null;
+  const refreshSite = siteOf(forwards);
   const refreshesElsewhere = Boolean(refreshSite && end && refreshSite !== end);
   const hidden = [
     content && content.hiddenIframeCount > 0
@@ -594,8 +596,10 @@ function answerDestination({
     downgraded && "Part of the way uses plain HTTP, without encryption.",
     passwordHosts.length > 0 &&
       `Its page asks for a password and sends it to ${formatList(passwordHosts)}.`,
-    refreshesElsewhere &&
-      `The page then moves you on to ${refreshSite} by itself.`,
+    forwards &&
+      (refreshesElsewhere
+        ? `The page moves you on to ${refreshSite} by itself. We didn't check that destination.`
+        : "The page forwards to an address we didn't check."),
     hidden.length > 0 && `The page has ${formatList(hidden)}.`,
     frames && `The page embeds ${frames}.`,
   ]);

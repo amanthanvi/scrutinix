@@ -78,20 +78,49 @@ test("a pasted message stays local, even through Batch and Back from Privacy", a
   await page.getByRole("button", { name: "Paste", exact: true }).click();
   await expect(field).toHaveValue(link);
   await expect(compare).toHaveCount(0);
+  // A third site matters even when the address also imitates PayPal.
+  await page
+    .getByRole("button", { name: "Expecting a particular site?" })
+    .click();
+  await compare.fill(otherHost);
   expect(requests).toHaveLength(0);
   await check.click();
   const band = page.getByRole("region", { name: "Scan result: Look-alike" });
   await expect(band).toHaveAttribute("data-tone", "suspicious");
+  await expect(band).toContainText("You expected example.org.");
+  await expect(
+    page.locator('section[aria-label="Results"] [aria-live]'),
+  ).toContainText("You expected example.org.");
   const parts = page.getByRole("button", { name: "Link parts" });
   await parts.press("Enter");
   await expect(parts).toHaveAttribute("aria-expanded", "true");
   expect(requests).toHaveLength(1);
-  expect(requests[0]).not.toMatch(/message|expected-site|verify/);
+  expect(requests[0]).not.toMatch(/message|expected-site|example\.org|verify/);
   const saved = JSON.stringify(
     await page.context().storageState({ indexedDB: true }),
   );
-  expect(saved).not.toContain(otherHost);
+  expect(saved).not.toContain("example.org");
   expect(saved).not.toContain("message I received");
+});
+
+test("a re-scan leaves focus in the reopened editor before the first edit", async ({
+  page,
+}) => {
+  await holdScanStream(page);
+  await gotoApp(page);
+  await submitSingleScan(page, "https://safe.scrutinix.test/again");
+  await releaseScanLines(page, 9);
+  await page
+    .getByRole("button", { name: "Re-scan", exact: true })
+    .press("Enter");
+  await expect(page.getByLabel("Scanning URL")).toBeVisible();
+  await openEditor(page);
+  const field = page.locator("#sx-url-input");
+  await expect(field).toBeFocused();
+  await releaseScanLines(page, 9);
+  await expect(page.getByLabel("Scan result: Safe")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
 });
 
 test("a late result for a different address stays folded until requested", async ({

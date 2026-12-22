@@ -65,7 +65,8 @@ and ML scoring in one place.
   **8 checks** opens the findings and the threat score when available.
   **Summary** answers five questions. Open one for its numbered sources.
   **Full** lists each check with its details. If the link changes hosts,
-  the report names the final destination.
+  the report names the destination when confirmed. If a page forwards
+  you somewhere Scrutinix didn’t check, the report warns you up front.
 - Use **Check another link** to edit the address or switch to Batch.
   Editing a different address tucks away the earlier answer. Choose
   **Show report** to read it alongside the new draft. Open **History**
@@ -76,7 +77,8 @@ and ML scoring in one place.
 - Share links carry the snapshot in the link itself. A signed result displays
   for three days after the check. If the signature is missing, invalid or
   expired, the recipient can review the address and decide whether to scan it.
-  Opening a share never starts a scan.
+  Opening a share never starts a scan. The scan button warns when a visit
+  could use up a one-time link.
 - Use **On this page** in `/about` to jump to the scoring rules or in
   `/privacy` to see which services receive each part of a link.
 

@@ -1,5 +1,8 @@
 import { hostOf } from "@/lib/domain/url";
-import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
+import {
+  REDIRECT_STATUSES,
+  hasUnfollowedRedirect,
+} from "@/lib/domain/signal-severity";
 import { capitalize } from "@/lib/domain/copy";
 import { describeLimitedChecks, getLimitedChecks } from "@/lib/domain/coverage";
 import type {
@@ -392,11 +395,6 @@ export interface BandOutcomes {
 /** Before the link's address check has said anything: any band. */
 export const ANY_BAND: BandOutcomes = { lookAlike: true, unconfirmed: true };
 
-/** "High confidence", … */
-const CONFIDENCE_LABELS = (["high", "moderate", "low"] as const).map(
-  (label) => `${capitalize(label)} confidence`,
-);
-
 /**
  * Possible words, instructions and notes for the current address check.
  * Keep the ordinary scored outcomes and retry action (`beside`) separate
@@ -442,7 +440,6 @@ export function bandSays(outcomes: BandOutcomes = ANY_BAND) {
         ...(unconfirmed ? [CONFIDENCE_NOTE.unchecked] : []),
       ],
     },
-    confidenceLabels: CONFIDENCE_LABELS,
   };
 }
 
@@ -459,31 +456,40 @@ export function getScoreBandText(score: number): string {
   return "Safe band 0–24";
 }
 
-/**
- * The redirect probe can stop on a redirect it cannot follow. Never call
- * that last response a destination, even if earlier hops were reachable.
- * Shared snapshots have no chain, so make no claim about their destination.
- */
-export function destinationHost(
+const LIST_SCOPE = "Threat lists check the original link.";
+
+/** Name a destination only if the browser stops where the probe stopped.
+ * The report and its spoken announcement use the same account. */
+export function destinationNotice(
   result: Pick<GuidanceInput, "url" | "signals">,
-): string | null {
+): [lead: string, host?: string, tail?: string] | null {
   const chain = result.signals?.redirectChain;
   const data = chain?.data;
   if (
     !result.url ||
     chain?.status !== "success" ||
     !data?.reachable ||
-    data.terminalError ||
-    !data.totalHops
+    data.terminalError
   )
     return null;
-  const last = data.hops.at(-1);
-  if (!last || REDIRECT_STATUSES.has(last.status)) return null;
   const end = hostOf(data.finalUrl);
-  return end !== hostOf(result.url) ? end : null;
+  const changed = end && end !== hostOf(result.url);
+  if (hasUnfollowedRedirect(data)) {
+    const refresh = data.content?.metaRefreshTarget;
+    const next = refresh && hostOf(refresh);
+    if (!next) return ["We couldn't confirm the final destination."];
+    const reached = changed ? `Reached ${end}. ` : "";
+    return [
+      `${reached}The page forwards to `,
+      next,
+      ". We didn't check that destination.",
+    ];
+  }
+  const last = data.hops?.at(-1);
+  if (!data.totalHops || !last || REDIRECT_STATUSES.has(last.status))
+    return null;
+  return changed ? ["Ends at ", end, `. ${LIST_SCOPE}`] : null;
 }
-
-export const LIST_SCOPE = "Threat lists check the original link.";
 
 /**
  * What the polite live region says when a result is shown, e.g.
@@ -506,10 +512,10 @@ export function getVerdictAnnouncement(result: GuidanceInput): string {
       : isUncheckedSafe(result)
         ? ` ${CONFIDENCE_NOTE.unchecked}`
         : "";
-  const destination = destinationHost(result);
-  const route = destination ? ` Ends at ${destination}. ${LIST_SCOPE}` : "";
+  const destination = destinationNotice(result);
+  const route = destination ? ` ${destination.join("")}` : "";
   const comparison =
-    result.mismatch && result.verdict !== "safe"
+    result.mismatch && (result.verdict !== "safe" || result.impersonates)
       ? ` ${expectedSiteNote(result.mismatch)}`
       : "";
   return `${subject}: ${verdictWord(result)}${score}. ${guidance.imperative}${owner}${comparison}${route}`;

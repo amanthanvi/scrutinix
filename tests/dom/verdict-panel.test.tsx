@@ -10,7 +10,11 @@ import {
 } from "@/components/scrutinix/verdict-panel";
 import { createErrorAnalysisResult } from "@/lib/domain/analysis-result";
 import { spokenTextNodes } from "@/tests/dom/helpers/speech";
-import { bandSays } from "@/lib/domain/verdict-guidance";
+import {
+  bandSays,
+  getVerdictAnnouncement,
+} from "@/lib/domain/verdict-guidance";
+import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
 import {
   createPendingSignalResults,
   type AnalysisResult,
@@ -94,6 +98,41 @@ function renderPanel(
 }
 
 describe("VerdictBand", () => {
+  it("warns about an unopened redirect even when all reputation checks passed", async () => {
+    const signals = await fixtureSignals("example.com");
+    const chain = signals.redirectChain.data!;
+    chain.totalHops = 1;
+    chain.terminalStatus = 302;
+    chain.hops = [
+      { url: chain.finalUrl, status: 302, location: "mailto:mail@example.org" },
+    ];
+    const result = buildResult("safe", {}, { signals });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    expect(band.textContent).not.toContain("Looks safe to open.");
+    expect(band.textContent).toContain(
+      "We couldn't confirm the final destination.",
+    );
+    expect(getVerdictAnnouncement(result)).toContain(
+      "We couldn't confirm the final destination.",
+    );
+  });
+
+  it("distinguishes the page reached from its automatic forward", async () => {
+    const signals = await fixtureSignals("long-hop.scrutinix.test");
+    const chain = signals.redirectChain.data!;
+    chain.content!.metaRefreshTarget = "https://another.example/next";
+    const result = buildResult("safe", {}, { signals });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    expect(band.textContent).not.toContain("Ends at");
+    expect(band.textContent).toContain(new URL(chain.finalUrl).hostname);
+    expect(band.textContent).toContain("forwards to another.example");
+    expect(getVerdictAnnouncement(result)).toContain(
+      "forwards to another.example",
+    );
+  });
+
   it("keeps the address in the link breakdown and the score with the checks", () => {
     renderPanel(buildResult("malicious", { score: 73 }));
     const band = screen.getByRole("region", { name: "Scan result: Malicious" });

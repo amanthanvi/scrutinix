@@ -666,7 +666,7 @@ export const verdictBasisSchema = z.object({
   confidence: z.enum(["low", "moderate", "high"]),
   /** The engine scored nothing against the link; false when unknown. */
   clean: z.boolean(),
-  /** A check failed or only partly finished (`metadata.partialFailure`). */
+  /** A check was limited or the browser could follow an unchecked redirect. */
   partial: z.boolean(),
   /** A reputation source confirmed the threat (`hasConfirmedReputationHit`). */
   confirmed: z.boolean(),

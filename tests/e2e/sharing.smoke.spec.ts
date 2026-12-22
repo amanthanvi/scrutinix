@@ -280,6 +280,28 @@ const maliciousShare = {
   signature: Array(8).fill("malicious"),
 };
 
+test("shared scan actions warn about one-time links before any request", async ({
+  page,
+}) => {
+  const scans = recordScans(page);
+  const payload = encodeSharedPayload({
+    ...maliciousShare,
+    url: "https://safe.scrutinix.test/reset-password",
+    capturedAt: new Date().toISOString(),
+  });
+  for (const signature of [null, signSharedPayload(payload)]) {
+    await page.goto(sharedPath(payload, signature));
+    const action = page.getByRole("button", {
+      name: signature ? "Run a fresh scan" : "Scan this link",
+    });
+    await expect(action).toHaveAccessibleDescription(
+      /one-time link.*use it up.*outside services/,
+    );
+    await expect(page.getByText(/This may be a one-time link/)).toBeVisible();
+  }
+  expect(scans).toEqual([]);
+});
+
 test("a shared link opens recipient-first: the result, then Check another link @smoke", async ({
   page,
 }) => {

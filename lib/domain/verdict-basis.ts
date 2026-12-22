@@ -1,3 +1,4 @@
+import { hasUnfollowedRedirect } from "@/lib/domain/signal-severity";
 import { hasConfirmedReputationHit } from "@/lib/domain/reputation";
 import type {
   ScanMetadata,
@@ -32,10 +33,16 @@ export function getVerdictBasis(result: {
   signals?: SignalResults | null;
 }): VerdictBasis {
   const threatInfo = result.threatInfo;
+  const chain = result.signals?.redirectChain.data;
   return {
     confidence: threatInfo?.confidenceLabel ?? "low",
     clean: Boolean(threatInfo && !threatInfo.hasPositiveEvidence),
-    partial: Boolean(result.metadata?.partialFailure),
+    // A successful HTTP response can still send the browser somewhere
+    // unchecked. Keep the advice provisional in the report and its share.
+    partial: Boolean(
+      result.metadata?.partialFailure ||
+      (chain && hasUnfollowedRedirect(chain)),
+    ),
     confirmed: result.signals
       ? hasConfirmedReputationHit(
           result.signals,

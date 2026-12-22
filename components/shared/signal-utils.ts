@@ -175,6 +175,9 @@ export function getSignalSummary(
           : "The site didn't respond when we tried to open it.";
       }
 
+      if (d.content?.metaRefreshTarget) {
+        return "The page forwards to an address we didn't check.";
+      }
       return d.totalHops === 0
         ? "Resolved without redirects."
         : `${countOf(d.totalHops, "redirect")} to ${d.finalUrl}.`;

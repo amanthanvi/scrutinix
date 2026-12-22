@@ -582,9 +582,14 @@ test("errors follow their own tab and a history report takes you back to its sav
   await page.route("**/api/analyze", (route) =>
     route.fulfill({ status: 503, body: "" }),
   );
-  await page.route("**/api/analyze/batch", (route) =>
-    route.fulfill({ status: 429, body: "" }),
-  );
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/analyze/batch", async (route) => {
+    await held;
+    await route.fulfill({ status: 429, body: "" });
+  });
   await submitSingleScan(page, "https://example.org");
   const console = page.getByRole("region", { name: "Scan console" });
   await expect(console.getByRole("alert")).toContainText("503");
@@ -594,7 +599,15 @@ test("errors follow their own tab and a history report takes you back to its sav
     .getByRole("textbox", { name: "URLs to analyze, one per line" })
     .fill("example.org");
   await page.getByRole("button", { name: "Start batch" }).click();
-  await expect(console.getByRole("alert")).toContainText("429");
+  await page.getByRole("button", { name: "Edit 1 link", exact: true }).click();
+  const draft = page.locator("#sx-batch-input");
+  await draft.fill("another.example.org");
+  release();
+  const results = page.getByRole("region", { name: "Batch scan results" });
+  await expect(results.getByRole("alert")).toContainText("429");
+  await expect(draft).toHaveValue("another.example.org");
+  await expect(draft).toBeFocused();
+  await expect(console.getByRole("alert")).toHaveCount(0);
   await page.getByRole("tab", { name: "Single" }).click();
   await expect(console.getByRole("alert")).toContainText("503");
   await submitSingleScan(page, "localhost");

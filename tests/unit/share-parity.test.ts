@@ -139,6 +139,25 @@ const variants: Variant[] = [
     build: async () => resultFrom(await fixtureSignals("example.com")),
   },
   {
+    name: "Safe with an unconfirmed destination",
+    verdict: "safe",
+    imperative: "Probably safe — still check who sent it.",
+    build: async () => {
+      const signals = await fixtureSignals("example.com");
+      const chain = signals.redirectChain.data!;
+      chain.totalHops = 1;
+      chain.terminalStatus = 302;
+      chain.hops = [
+        {
+          url: chain.finalUrl,
+          status: 302,
+          location: "mailto:mail@example.org",
+        },
+      ];
+      return resultFrom(signals);
+    },
+  },
+  {
     name: "Safe with minor warning signs",
     verdict: "safe",
     imperative: "Probably safe — still check who sent it.",

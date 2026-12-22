@@ -782,6 +782,27 @@ describe("Where does it lead?", () => {
     ).toBe("It stays on this site after 2 redirects.");
   });
 
+  it("distinguishes a page that forwards again from a final destination", () => {
+    const signals = cleanSignals();
+    const content = page({ metaRefreshTarget: "https://elsewhere.example/" });
+    signals.redirectChain.data = chain(
+      [
+        ["https://example.com/", 302, "https://middle.example/"],
+        ["https://middle.example/", 200],
+      ],
+      { content },
+    );
+    const answer = byId(ask(signals), "destination").answer;
+    expect(answer).toContain("It reaches middle.example");
+    expect(answer).toContain("moves you on to elsewhere.example");
+    signals.redirectChain.data = chain([["https://example.com/", 200]], {
+      content,
+    });
+    expect(byId(ask(signals), "destination").answer).not.toContain(
+      "no redirects",
+    );
+  });
+
   it("says when it couldn't follow the link", () => {
     const signals = cleanSignals();
     signals.redirectChain = {

@@ -137,12 +137,15 @@ let clientCounter = 0;
  * Give each test its own rate-limit identity. The suite runs more scans
  * than one client may start per minute (lib/server/rate-limit.ts), so the
  * limit stays as shipped and each test presents a distinct documentation
- * address (198.51.100.0/24) through the x-real-ip header the limiter trusts.
+ * address through the x-real-ip header the limiter trusts. Keep the
+ * worker and counter in separate IPv6 groups so parallel runs can't
+ * collide as they did when we added the process ID to the counter.
  */
 export async function isolateRateLimit(page: Page) {
+  const worker = base.info().workerIndex.toString(16);
   clientCounter += 1;
   await page.setExtraHTTPHeaders({
-    "x-real-ip": `198.51.100.${(process.pid + clientCounter) % 250}`,
+    "x-real-ip": `2001:db8:${worker}::${clientCounter.toString(16)}`,
   });
 }
 

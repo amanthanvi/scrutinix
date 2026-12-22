@@ -50,14 +50,6 @@ const BatchInput = dynamic(() => loadBatchInput(), {
 
 const PRESS_ANALYZE = "Press Analyze to check it.";
 
-function StreamError({ message }: { message: string }) {
-  return (
-    <p role="alert" className="text-body mt-4 text-[var(--sx-danger-fg)]">
-      {message}
-    </p>
-  );
-}
-
 export function ScanForm() {
   const {
     active,
@@ -256,10 +248,9 @@ export function ScanForm() {
       />
 
       {activeTab === "single" && !active && !formError && scan.state.error ? (
-        <StreamError message={scan.state.error.message} />
-      ) : null}
-      {activeTab === "batch" && !batchEdited && batch.state.error ? (
-        <StreamError message={batch.state.error.message} />
+        <p role="alert" className="text-body mt-4 text-[var(--sx-danger-fg)]">
+          {scan.state.error.message}
+        </p>
       ) : null}
     </section>
   );
