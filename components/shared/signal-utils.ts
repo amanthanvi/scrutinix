@@ -14,7 +14,7 @@ import {
   humanizeToken,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
-import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
+import { pageForward, REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
 import type {
   DNSData,
   GoogleSafeBrowsingData,
@@ -175,7 +175,7 @@ export function getSignalSummary(
           : "The site didn't respond when we tried to open it.";
       }
 
-      if (d.content?.metaRefreshTarget) {
+      if (pageForward(d)) {
         return "The page forwards to an address we didn't check.";
       }
       return d.totalHops === 0

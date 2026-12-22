@@ -25,6 +25,7 @@ import {
   MANY_FRAMES,
   NEW_DOMAIN_DAYS,
   OBFUSCATION_HINTS,
+  pageForward,
   REDIRECT_STATUSES,
   YOUNG_DOMAIN_DAYS,
 } from "@/lib/domain/signal-severity";
@@ -533,7 +534,7 @@ function answerDestination({
   const after = redirects ? ` after ${redirects}` : "";
 
   const content = data.content ?? null;
-  const forwards = content?.metaRefreshTarget ?? null;
+  const forwards = pageForward(data);
   const arrival = forwards ? "It reaches" : "It ends on";
   let route: string;
   if (data.reachable && unopened) {

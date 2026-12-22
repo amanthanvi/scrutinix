@@ -139,6 +139,17 @@ const variants: Variant[] = [
     build: async () => resultFrom(await fixtureSignals("example.com")),
   },
   {
+    name: "Safe when the checked page reloads itself",
+    verdict: "safe",
+    imperative: "Looks safe to open.",
+    build: async () => {
+      const signals = await fixtureSignals("example.com");
+      const chain = signals.redirectChain.data!;
+      chain.content!.metaRefreshTarget = chain.finalUrl;
+      return resultFrom(signals);
+    },
+  },
+  {
     name: "Safe with an unconfirmed destination",
     verdict: "safe",
     imperative: "Probably safe — still check who sent it.",

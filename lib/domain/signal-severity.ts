@@ -45,12 +45,17 @@ export const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
   301, 302, 303, 307, 308,
 ]);
 
+/** Both URLs are absolute. Reloading the inspected page adds no destination. */
+export function pageForward(data: SignalPayloadMap["redirectChain"]) {
+  const target = data.content?.metaRefreshTarget;
+  return target && target !== data.finalUrl ? target : null;
+}
+
 /** A browser would continue beyond the response the scanner inspected. */
 export function hasUnfollowedRedirect(data: SignalPayloadMap["redirectChain"]) {
   const last = data.hops?.at(-1);
   return Boolean(
-    (last?.location && REDIRECT_STATUSES.has(last.status)) ||
-    data.content?.metaRefreshTarget,
+    (last?.location && REDIRECT_STATUSES.has(last.status)) || pageForward(data),
   );
 }
 

@@ -103,6 +103,33 @@ test("a pasted message stays local, even through Batch and Back from Privacy", a
   expect(saved).not.toContain("message I received");
 });
 
+test("a re-scan leaves the reader at the checks when they scroll away", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 540 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await holdScanStream(page);
+  await gotoApp(page);
+  await submitSingleScan(page, "https://safe.scrutinix.test/reading");
+  await releaseScanLines(page, 9);
+  await openChecks(page);
+  await page
+    .getByRole("button", { name: "Re-scan", exact: true })
+    .press("Enter");
+  await releaseScanLines(page, 8);
+  const heading = page.locator("#sx-verdict-heading");
+  await expect(heading).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 420));
+  await expect(heading).not.toBeInViewport();
+  await expect(heading).toBeFocused();
+  const top = await page.evaluate(() => window.scrollY);
+  await releaseScanLines(page, 1);
+  await expect(page.getByLabel("Scan result: Safe")).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expect(heading).not.toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(top);
+});
+
 test("a re-scan leaves focus in the reopened editor before the first edit", async ({
   page,
 }) => {

@@ -2,6 +2,7 @@ import { hostOf } from "@/lib/domain/url";
 import {
   REDIRECT_STATUSES,
   hasUnfollowedRedirect,
+  pageForward,
 } from "@/lib/domain/signal-severity";
 import { capitalize } from "@/lib/domain/copy";
 import { describeLimitedChecks, getLimitedChecks } from "@/lib/domain/coverage";
@@ -465,24 +466,25 @@ export function destinationNotice(
 ): [lead: string, host?: string, tail?: string] | null {
   const chain = result.signals?.redirectChain;
   const data = chain?.data;
-  if (
-    !result.url ||
-    chain?.status !== "success" ||
-    !data?.reachable ||
-    data.terminalError
-  )
-    return null;
+  if (!result.url || chain?.status !== "success" || !data) return null;
+  // The next request may have timed out after an observed redirect.
+  // finalUrl can then name a site the scanner never reached.
+  if (!data.reachable || data.terminalError) {
+    return hasUnfollowedRedirect(data)
+      ? ["We couldn't confirm the final destination."]
+      : null;
+  }
   const end = hostOf(data.finalUrl);
   const changed = end && end !== hostOf(result.url);
   if (hasUnfollowedRedirect(data)) {
-    const refresh = data.content?.metaRefreshTarget;
+    const refresh = pageForward(data);
     const next = refresh && hostOf(refresh);
     if (!next) return ["We couldn't confirm the final destination."];
     const reached = changed ? `Reached ${end}. ` : "";
     return [
       `${reached}The page forwards to `,
       next,
-      ". We didn't check that destination.",
+      `. We didn't check that destination.${changed ? ` ${LIST_SCOPE}` : ""}`,
     ];
   }
   const last = data.hops?.at(-1);
@@ -654,6 +656,7 @@ export function getCoverageCaveat(
       Pick<AnalysisResult["metadata"], "checkedAt" | "completedAt">
     > | null;
   },
+  destinationShown = false,
 ): string | null {
   if (result.verdict === "error" || isLegacySignalRecord(result.signals)) {
     return null;
@@ -663,8 +666,12 @@ export function getCoverageCaveat(
     result.signals,
     evidenceTimeOf(result.metadata ?? {}) ?? Date.now(),
   ).filter(
-    // Unknown's summary already says the site didn't respond.
-    (check) => !(result.verdict === "unknown" && check.kind === "unreachable"),
+    // Unknown's summary or the destination warning already explains this.
+    (check) =>
+      !(
+        check.kind === "unreachable" &&
+        (result.verdict === "unknown" || destinationShown)
+      ),
   );
 
   return describeLimitedChecks(checks);

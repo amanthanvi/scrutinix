@@ -269,12 +269,17 @@ const Results = memo(function Results({
   // If the focused control vanished, return to the answer (or the
   // editor on failure). Leave focus and scroll alone if the reader
   // moved elsewhere while waiting.
-  const wasStreamingRef = useRef(false);
+  const scanStartScroll = useRef<number | null>(null);
   useEffect(() => {
-    const streaming = scan.state.isStreaming;
-    const stopped = wasStreamingRef.current && !streaming;
-    wasStreamingRef.current = streaming;
-    if (!stopped) return;
+    // Wheel and touch scrolling can leave focus on the verdict heading.
+    // Remember the position once, before any streamed updates arrive.
+    if (scan.state.isStreaming) {
+      scanStartScroll.current ??= window.scrollY;
+      return;
+    }
+    const start = scanStartScroll.current;
+    scanStartScroll.current = null;
+    if (start === null) return;
     const lost =
       document.activeElement === document.body ||
       document.activeElement === null;
@@ -285,7 +290,8 @@ const Results = memo(function Results({
       // Only when the band shows this scan: if the person opened a history
       // or batch result while it ran, a background finish must not pull the
       // page away from what they are reading.
-      if (active === scan.state.result) bringVerdictIntoView(heading);
+      if (active === scan.state.result && window.scrollY === start)
+        bringVerdictIntoView(heading);
       return;
     }
     if (lost) document.getElementById("sx-url-input")?.focus();

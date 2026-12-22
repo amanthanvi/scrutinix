@@ -118,6 +118,27 @@ describe("VerdictBand", () => {
     );
   });
 
+  it("keeps an unfinished redirect distinct from an unanswered first request", async () => {
+    const signals = await fixtureSignals("example.com");
+    const chain = signals.redirectChain.data!;
+    chain.finalUrl = "https://next.example/";
+    chain.hops = [
+      { url: "https://example.com/", status: 302, location: chain.finalUrl },
+    ];
+    chain.totalHops = 1;
+    chain.terminalStatus = 302;
+    chain.reachable = false;
+    chain.terminalError = "Timed out.";
+    chain.content = null;
+    const result = buildResult("safe", {}, { signals, partialFailure: true });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    const warning = "We couldn't confirm the final destination.";
+    expect(band.textContent).toContain(warning);
+    expect(band.textContent).not.toContain("couldn't reach the site");
+    expect(getVerdictAnnouncement(result)).toContain(warning);
+  });
+
   it("distinguishes the page reached from its automatic forward", async () => {
     const signals = await fixtureSignals("long-hop.scrutinix.test");
     const chain = signals.redirectChain.data!;
@@ -128,6 +149,7 @@ describe("VerdictBand", () => {
     expect(band.textContent).not.toContain("Ends at");
     expect(band.textContent).toContain(new URL(chain.finalUrl).hostname);
     expect(band.textContent).toContain("forwards to another.example");
+    expect(band.textContent).toContain("Threat lists check the original link.");
     expect(getVerdictAnnouncement(result)).toContain(
       "forwards to another.example",
     );

@@ -591,7 +591,7 @@ export function VerdictBand({
     addressUnchecked,
   });
   const [route, host, tail] = destinationNotice(result) ?? [];
-  const caveat = getCoverageCaveat(result);
+  const caveat = getCoverageCaveat(result, Boolean(route));
   // A specific coverage or redirect warning beats a generic Safe
   // summary. The individual findings take over when checks are open.
   const explained =

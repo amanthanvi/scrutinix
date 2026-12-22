@@ -466,6 +466,8 @@ score band. No score or verdict changes.
 - [x] Isolated parallel Playwright workers after a Firefox test hit a shared quota on its only batch request. Production limits are unchanged.
 - [x] Production build `mjpLlWJcVHhtJ3bZsx3Ko` passed trace and bundle checks with 195,542 gzip JS bytes and 46,864 font bytes. Across Chromium, Firefox and WebKit, 362 tests passed with seven WebKit skips for default text preferences. Three Lighthouse runs had median performance 96 and 100 for the other categories with zero opening layout shift.
 - [x] Passed lint, formatting, typecheck, audit, 262 contrast pairs, 849 unit tests, 60 integration tests, 190 DOM tests and 173 verification helper checks. The supervised local server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
+- [x] Reproduced and fixed three follow-up cases. A timeout after a redirect now leaves one destination warning, an automatic forward keeps the original-link scope, and a reload of the exact page adds no warning. A re-scan preserves the reader’s scroll position when they move to the checks.
+- [x] Build `dly2YWdCR7XjbL3DDyT2Z` passed trace and bundle checks with 195,614 gzip JS bytes and 46,864 font bytes. All 12 focused browser cases and 365 tests across three engines passed, with the same seven WebKit skips. Passed lint, formatting, typecheck, audit, 262 contrast pairs, 850 unit tests, 60 integration tests, 191 DOM tests and 173 verification helper checks.
 
 ### P24 Resolve September dependency maintenance
 

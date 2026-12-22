@@ -268,8 +268,9 @@ tests/
   structure checks are each described from their own label (agreement
   only when the labels match; the combined reading is its own sentence).
   A redirect chain that stopped partway keeps the hops it saw and leaves
-  the destination unconfirmed. A page that forwards again also leaves
-  the destination unconfirmed. Show the warning beside the verdict.
+  the destination unconfirmed. Show this warning beside the verdict
+  even after a timeout. A page forwarding elsewhere also triggers it.
+  A reload of the same URL does not.
   Unscored page findings (one hard-to-read sign, under three frames) are
   not raised. Ages of what was seen, in Summary and Full rows alike, count
   from the result's check time (`evidenceTimeOf`: `checkedAt`, else
