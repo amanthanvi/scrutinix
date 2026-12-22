@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
 import type { LinkParserStatus } from "@/hooks/use-link-anatomy";
@@ -246,6 +246,7 @@ export function VerdictScore({
   VerdictBandProps,
   "result" | "impersonates" | "mismatch" | "addressCheck"
 >) {
+  const labelId = useId();
   if (
     !result?.threatInfo ||
     (result.verdict === "safe" && addressCheck === "pending")
@@ -262,11 +263,13 @@ export function VerdictScore({
   return (
     <div className="sx-score">
       <span>
-        <span aria-hidden="true">Threat score </span>
+        <span id={labelId} aria-hidden="true">
+          Threat score{" "}
+        </span>
         <span
           role="meter"
           title={getScoreBandText(score)}
-          aria-label="Threat score"
+          aria-labelledby={labelId}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={score}

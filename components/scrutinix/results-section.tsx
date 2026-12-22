@@ -2,7 +2,14 @@
 
 import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
-import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { getToast } from "@/components/ui/lazy-toaster";
 
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
@@ -256,6 +263,28 @@ const Results = memo(function Results({
     setBandFocusRequest((previous) => previous + 1);
     void rescanUrl(url);
   };
+
+  const { cancelScan } = scan;
+  const cancelFromReport = useCallback(() => {
+    // The band unmounts and the editor reopens before focus returns.
+    flushSync(cancelScan);
+    document.getElementById("sx-url-input")?.focus();
+  }, [cancelScan]);
+
+  // Only handle Escape inside the running report. The editor and Batch
+  // have their own shortcuts, including when the editor is reopened.
+  useEffect(() => {
+    if (activeTab !== "single" || !scan.state.isStreaming || active) return;
+    const report = document.getElementById("sx-report");
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing)
+        return;
+      event.preventDefault();
+      cancelFromReport();
+    }
+    report?.addEventListener("keydown", escape);
+    return () => report?.removeEventListener("keydown", escape);
+  }, [activeTab, scan.state.isStreaming, active, cancelFromReport]);
 
   // The editor folds on submission. Keep keyboard focus in the report,
   // including while a slow check can still be cancelled.
@@ -511,7 +540,7 @@ const Results = memo(function Results({
                     type="button"
                     size="sm"
                     id="sx-download"
-                    title="Download result (JSON)"
+                    showTooltip
                     aria-label="Download result (JSON)"
                     onClick={async () => {
                       if (!active) return;
@@ -528,7 +557,7 @@ const Results = memo(function Results({
                   <Button
                     type="button"
                     size="sm"
-                    title="Share"
+                    showTooltip
                     aria-label="Share"
                     onClick={() => active && void shareResult(active)}
                   >
@@ -538,7 +567,7 @@ const Results = memo(function Results({
                     <Button
                       type="button"
                       size="sm"
-                      title="Re-scan"
+                      showTooltip
                       aria-label="Re-scan"
                       onClick={() => active && rescanFromBand(active.url)}
                     >
@@ -571,11 +600,7 @@ const Results = memo(function Results({
               mismatch={mismatch}
               addressCheck={addressCheck}
               evidenceShown={hasSignalActivity && checksOpen}
-              onCancelScan={() => {
-                // Cancel unmounts with its band: hand focus back to the input.
-                flushSync(() => scan.cancelScan());
-                document.getElementById("sx-url-input")?.focus();
-              }}
+              onCancelScan={cancelFromReport}
               onRetry={active ? () => rescanFromBand(active.url) : undefined}
               onRunSharedScan={
                 shared ? () => rescanFromBand(shared.url) : undefined

@@ -468,6 +468,9 @@ score band. No score or verdict changes.
 - [x] Passed lint, formatting, typecheck, audit, 262 contrast pairs, 849 unit tests, 60 integration tests, 190 DOM tests and 173 verification helper checks. The supervised local server passed smoke and all 14 journeys. Cleanup stopped the server and restored generated types. Live providers and deployment remain untested.
 - [x] Reproduced and fixed three follow-up cases. A timeout after a redirect now leaves one destination warning, an automatic forward keeps the original-link scope, and a reload of the exact page adds no warning. A re-scan preserves the reader’s scroll position when they move to the checks.
 - [x] Build `dly2YWdCR7XjbL3DDyT2Z` passed trace and bundle checks with 195,614 gzip JS bytes and 46,864 font bytes. All 12 focused browser cases and 365 tests across three engines passed, with the same seven WebKit skips. Passed lint, formatting, typecheck, audit, 262 contrast pairs, 850 unit tests, 60 integration tests, 191 DOM tests and 173 verification helper checks.
+- [x] Fixed 3px of overflow in the About scoring table at 320px and 200% text with DejaVu Sans. All 28 Linux Chromium and Firefox layout checks passed.
+- [x] Escape from Checking cancels the scan and restores focus to the draft. Icon buttons keep hover hints without a second spoken label. Both regressions reproduced before the fix and passed in all three engines afterward.
+- [x] Build `udsiCSXEXuWtsnkuDVWdj` passed trace and bundle checks. Across three engines 371 tests passed with seven WebKit skips. All 26 Linux Chromium accessibility and reading-page tests passed, including both failing reflow cases.
 
 ### P24 Resolve September dependency maintenance
 

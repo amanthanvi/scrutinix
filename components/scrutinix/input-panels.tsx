@@ -19,7 +19,7 @@ import {
 import { announce, retract } from "@/components/ui/announcer";
 import { getToast } from "@/components/ui/lazy-toaster";
 
-import { Button } from "@/components/ui/button";
+import { Button, ButtonTooltip } from "@/components/ui/button";
 import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { Input } from "@/components/ui/input";
 import { linkFromMessage } from "@/lib/domain/share-launch";
@@ -84,14 +84,20 @@ function PublicLinksNote({
     <>
       <button
         type="button"
-        className="sx-public-note"
+        className="sx-public-note relative"
         aria-label="Public links only"
-        title={filled ? "Public links only" : undefined}
         aria-expanded={expanded}
         aria-controls={noteId}
         onClick={() => setExpanded(!expanded)}
       >
-        {filled ? <Info /> : "Public links only"}
+        {filled ? (
+          <>
+            <Info />
+            <ButtonTooltip text="Public links only" />
+          </>
+        ) : (
+          "Public links only"
+        )}
       </button>
       <ScanNotice hidden={!filled && !expanded} warning={warning}>
         <span id={noteId} hidden={!expanded}>
@@ -362,7 +368,7 @@ export function SingleInput({
               variant="ghost"
               size="icon"
               aria-label="Paste"
-              title="Paste"
+              showTooltip
               onClick={() => void pasteFromClipboard()}
               className="sx-paste"
             >

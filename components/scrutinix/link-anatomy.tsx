@@ -2,6 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 
+import { ButtonTooltip } from "@/components/ui/button";
 import { Chevron } from "@/components/ui/icons";
 import { countOf } from "@/lib/domain/copy";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
@@ -195,14 +196,16 @@ export function LinkAnatomyView({
           />
           <button
             type="button"
-            className="sx-parts-toggle"
+            className="sx-parts-toggle relative"
             aria-label="Link parts"
-            title={labelled ? "Hide link parts" : "Show link parts"}
             aria-controls={id}
             aria-expanded={labelled}
             onClick={() => setLabelledUrl(labelled ? null : url)}
           >
             <Chevron />
+            <ButtonTooltip
+              text={labelled ? "Hide link parts" : "Show link parts"}
+            />
           </button>
         </div>
       ) : (

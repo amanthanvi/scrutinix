@@ -27,11 +27,9 @@ export function ThemeToggle() {
       size="icon"
       onClick={mounted ? () => setTheme(isDark ? "light" : "dark") : undefined}
       aria-label={label}
-      className="relative rounded-full border-[var(--sx-border)] text-[var(--sx-text)] hover:bg-[var(--sx-surface)]"
+      showTooltip
+      className="rounded-full border-[var(--sx-border)] text-[var(--sx-text)] hover:bg-[var(--sx-surface)]"
     >
-      {/* The tooltip, over the whole button and hidden from assistive
-          technology: a title on the button was read again after its name. */}
-      <span aria-hidden="true" title={label} className="absolute inset-0" />
       {!mounted ? (
         <MoonStar className="size-[1.1875rem]" />
       ) : isDark ? (

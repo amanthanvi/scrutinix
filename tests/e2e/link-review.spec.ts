@@ -103,6 +103,28 @@ test("a pasted message stays local, even through Batch and Back from Privacy", a
   expect(saved).not.toContain("message I received");
 });
 
+test("Escape from Checking cancels a single scan and restores the draft @smoke", async ({
+  page,
+}) => {
+  await holdScanStream(page);
+  await gotoApp(page);
+  const url = "https://safe.scrutinix.test/cancel";
+  await submitSingleScan(page, url);
+  await releaseScanLines(page, 1);
+  await expect(page.getByLabel("Scanning URL")).toBeVisible();
+  await expect(page.locator("#sx-verdict-heading")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  const field = page.locator("#sx-url-input");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(url);
+  await expect(page.getByLabel("Scanning URL")).toBeHidden();
+  // The fixture can deliver the rest of the stream even after the abort.
+  await releaseScanLines(page, 8);
+  await expect(page.locator("#sx-verdict-heading")).toHaveCount(0);
+  await expect(field).toBeFocused();
+});
+
 test("a re-scan leaves the reader at the checks when they scroll away", async ({
   page,
 }) => {

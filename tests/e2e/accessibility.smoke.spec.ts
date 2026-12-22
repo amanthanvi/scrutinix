@@ -367,6 +367,37 @@ test("a result keeps its place when a reader's focus passes the Batch tab @smoke
   await expect(band).toBeVisible();
 });
 
+test("icon tooltips never repeat the button name @smoke", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => "" },
+    });
+  });
+  await gotoApp(page);
+  async function checkTooltip(name: string, title = name) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button).not.toHaveAttribute("title", /.*/);
+    await expect(button).toHaveAccessibleDescription("");
+    await expect(button.locator("[aria-hidden='true'][title]")).toHaveAttribute(
+      "title",
+      title,
+    );
+  }
+  await checkTooltip("Paste");
+  await page.locator("#sx-url-input").fill("https://safe.scrutinix.test/");
+  await checkTooltip("Public links only");
+  await page.getByRole("button", { name: "Analyze URL" }).click();
+  await expect(page.getByLabel("Scan result: Safe")).toBeVisible();
+  await checkTooltip("Download result (JSON)");
+  await checkTooltip("Share");
+  await checkTooltip("Re-scan");
+  await checkTooltip("Link parts", "Show link parts");
+  await page.getByRole("button", { name: "Link parts" }).click();
+  await checkTooltip("Link parts", "Hide link parts");
+});
+
 test("what a screen reader hears of a result @smoke", async ({ page }) => {
   await gotoApp(page);
   await submitSingleScan(page, "https://malicious.scrutinix.test/login");

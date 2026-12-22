@@ -80,7 +80,7 @@ describe("the link, taken apart on paste", () => {
     // spoke the bare link and never the part names.
     expect(linkLine().hasAttribute("title")).toBe(false);
     expect(
-      document.querySelector("#scan-console [title]:not(button)"),
+      document.querySelector("#scan-console [title]:not([aria-hidden='true'])"),
     ).toBeNull();
     // A part's name and text in one string: the drawn text is split into
     // boxes that would read as separate stops. Each opens with a comma and

@@ -2645,6 +2645,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Give long check names the line below the number if they need it. */
+  .sx-ledger-check > th {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+
   /* Out of sight, still read out. */
   .sx-ledger thead {
     position: absolute;
