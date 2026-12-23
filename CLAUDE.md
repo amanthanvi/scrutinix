@@ -548,6 +548,8 @@ or pulled with `vercel env pull`.
 `npm run check:bundle` measures browser requests after a production build.
 The limits in `package.json` are 200,000 gzip bytes of JavaScript and 48,000
 font bytes. The two Newsreader cuts total 46,864 bytes. History opens storage
-on arrival. A fresh visit loads the result validators on scanner focus or
-submission. A visit with saved scans also needs them to read history. Batch
-panels, the history list and notifications load when needed.
+on arrival. The scanner loads result validators on focus or submission.
+Hovering over or focusing a shared scan or retry button also starts that
+download. Only activation can send a link. Saved scans need the validators
+to read history. Batch panels, the history list and notifications load when
+needed. Focusing the Batch field loads the site parser.

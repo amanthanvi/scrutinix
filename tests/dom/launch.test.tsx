@@ -284,7 +284,7 @@ describe("a shared link replaced by a fresh scan", () => {
     });
     const shared = resolveSharedView(payload, null, Date.now());
     expect(shared).not.toBeNull();
-    stubScan(LINK);
+    const fetchMock = stubScan(LINK);
     const params = new URLSearchParams({
       shared: payload,
       sig: "x".repeat(43),
@@ -293,14 +293,20 @@ describe("a shared link replaced by a fresh scan", () => {
     window.history.replaceState(null, "", `/?${params.toString()}`);
     renderApp({ shared });
 
-    // Opening the shared view leaves the address alone.
+    // Hover and focus can load validators, but only activation sends a link.
+    const button = screen.getByRole("button", { name: "Scan this link" });
+    fireEvent.pointerEnter(button);
+    fireEvent.focus(button);
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(window.location.search).toContain("shared=");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Scan this link" }));
+      fireEvent.click(button);
     });
     await waitFor(() =>
       expect(screen.getByLabelText(/^scan result: /i)).toBeDefined(),
     );
     expect(window.location.search).toBe("?keep=1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

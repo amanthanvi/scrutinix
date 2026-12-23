@@ -5,6 +5,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
 import type { LinkParserStatus } from "@/hooks/use-link-anatomy";
+import { warmResultValidators } from "@/lib/client/result-validators";
 import { ScanNotice, linkWarning } from "@/components/scrutinix/input-panels";
 import { capitalize } from "@/lib/domain/copy";
 import { SHARE_MAX_AGE_WORDS } from "@/lib/domain/signal-signature";
@@ -340,6 +341,8 @@ function BandButton({
     <button
       type="button"
       onClick={onClick}
+      onPointerEnter={warmResultValidators}
+      onFocus={warmResultValidators}
       aria-describedby={describedBy}
       className={cn(
         BAND_BUTTON,

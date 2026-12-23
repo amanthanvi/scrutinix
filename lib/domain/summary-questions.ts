@@ -561,9 +561,12 @@ function answerDestination({
   } else if (via.length > 0) {
     route = `It passes through ${formatList(via)} and comes back to this site${after}.`;
   } else if (redirects) {
-    route = forwards
-      ? `It reaches this site${after}.`
-      : `It stays on this site${after}.`;
+    // Until the parser has checked the intermediate hops, we only
+    // know the destination. The link could have left the site and returned.
+    route =
+      forwards || !registeredDomainOf
+        ? `${arrival} this site${after}.`
+        : `It stays on this site${after}.`;
   } else {
     route = forwards ? "" : "This site, with no redirects.";
   }
