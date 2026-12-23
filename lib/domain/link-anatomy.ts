@@ -135,16 +135,7 @@ function findImpersonatedLogin(
   const labels = userinfo.toLowerCase().replace(/\.$/, "").split(".");
   if (labels.some((label) => !label)) return null;
 
-  for (let start = 0; start < labels.length; start += 1) {
-    for (let end = labels.length; end - start >= 2; end -= 1) {
-      const found = recognisedDomain(parse, labels.slice(start, end).join("."));
-      if (found && found !== registeredDomain) {
-        return found;
-      }
-    }
-  }
-
-  return null;
+  return findDomainInLabels(parse, labels, registeredDomain);
 }
 
 /**
@@ -175,27 +166,42 @@ const RECOGNISED_SUFFIXES = new Set([
 const BRAND_GATED_SUFFIXES = new Set(["int", "mil"]);
 
 /**
- * The domain spelled inside the subdomain, if any. Every contiguous run of
- * two or more labels is tested, longest first from each starting label, and
- * a run counts only when it is exactly a domain, so "www.paypal.com.signin"
- * (secure-login.xyz) and "paypal.com.malicious" (scrutinix.test) both
- * surface paypal.com. Paths are never searched: a
- * path naming a domain (/wiki/Example.com, /report.pdf) is ordinary.
+ * Find a domain spelled inside the subdomain. Both "www.paypal.com.signin"
+ * and "paypal.com.malicious" surface paypal.com. Paths are never searched.
+ * A path naming a domain (/wiki/Example.com, /report.pdf) is ordinary.
  */
 export function findImpersonatedDomain(
   parse: ParseHostname,
   subdomain: string,
   registeredDomain: string,
 ): string | null {
-  const labels = subdomain.split(".").filter(Boolean);
+  return findDomainInLabels(
+    parse,
+    subdomain.split(".").filter(Boolean),
+    registeredDomain,
+  );
+}
 
+function findDomainInLabels(
+  parse: ParseHostname,
+  labels: string[],
+  registeredDomain: string,
+): string | null {
   for (let start = 0; start < labels.length - 1; start += 1) {
-    for (let end = labels.length; end - start >= 2; end -= 1) {
-      const found = recognisedDomain(parse, labels.slice(start, end).join("."));
-      if (found && found !== registeredDomain) {
-        return found;
-      }
+    let candidate = labels[start]!;
+    // "www.us" in www.us.example.com is a host prefix and "en.us" a locale.
+    if (candidate.length < 3 || candidate === "www") continue;
+
+    // A login can be much longer than a hostname. tldts rejects names over
+    // 255 characters. Keep the longest match at the earliest starting label.
+    let match: string | null = null;
+    for (let end = start + 1; end < labels.length; end += 1) {
+      candidate += "." + labels[end]!;
+      if (candidate.length > 255) break;
+      const found = recognisedDomain(parse, candidate);
+      if (found && found !== registeredDomain) match = found;
     }
+    if (match) return match;
   }
 
   return null;
@@ -213,11 +219,6 @@ function recognisedDomain(
   if (parsed.domain !== candidate || !parsed.isIcann || !suffix || !name) {
     return null;
   }
-  // "www.us" in www.us.example.com is a host prefix; "en.us" a locale.
-  if (name.length < 3 || name === "www") {
-    return null;
-  }
-
   const recognised =
     RECOGNISED_SUFFIXES.has(suffix) ||
     suffix.includes(".") ||
