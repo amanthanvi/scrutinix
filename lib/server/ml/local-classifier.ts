@@ -5,13 +5,15 @@ import { HIGH_RISK_KEYWORDS } from "@/lib/domain/lure-words";
 import { PublicError } from "@/lib/domain/public-error";
 import type { ClassificationFinding } from "@/lib/domain/types";
 import { withTimeout } from "@/lib/server/http";
+import tokenizerConfig from "@/lib/server/ml/model/tokenizer_config.json";
+import tokenizerModel from "@/lib/server/ml/model/tokenizer.json";
 
 /**
  * Bundled URL classifier: CrabInHoney/urlbert-tiny-v4-phishing-classifier
  * (Apache-2.0, 3.69M params), exported to int8 ONNX in-repo - see
  * lib/server/ml/model/README.md for provenance and verification. Runs fully
- * offline via @huggingface/transformers: no API key, no network, ~150ms
- * cold init and single-digit-ms inference.
+ * offline with ONNX Runtime and Hugging Face tokenizers. No API key or
+ * network access is needed.
  *
  * The classifier is one ensemble member (classifyConsensus). How it reads a
  * link and the bar it must clear come from an offline evaluation on
@@ -19,7 +21,7 @@ import { withTimeout } from "@/lib/server/http";
  * flagged about a third of popular sites and nearly every official short
  * link.
  */
-const MODEL_DIR = "model";
+const MODEL_PATH = "lib/server/ml/model/onnx/model_quantized.onnx";
 const MODEL_NAME = "urlbert-tiny-v4-phishing-q8";
 
 const INIT_TIMEOUT_MS = 10_000;
@@ -36,35 +38,47 @@ const INFERENCE_TIMEOUT_MS = 2_000;
  */
 export const PATTERN_MODEL_BAR = 6.44;
 
-/** config.json ships generic LABEL_n ids; this is the documented mapping. */
-const CLASS_NAMES: Record<string, string> = {
-  LABEL_0: "benign",
-  LABEL_1: "phishing",
-};
-
-interface Prediction {
-  label: string;
-  score: number;
-}
-
-type UrlClassifier = (
-  input: string,
-  options: { top_k: number },
-) => Promise<Prediction[] | Prediction[][]>;
+type UrlClassifier = (text: string) => Promise<number>;
 
 declare global {
   var __sxUrlClassifier: Promise<UrlClassifier> | null | undefined;
 }
 
 async function initClassifier(): Promise<UrlClassifier> {
-  const { env, pipeline } = await import("@huggingface/transformers");
-  env.allowRemoteModels = false;
-  env.localModelPath = path.join(process.cwd(), "lib", "server", "ml");
+  const [{ InferenceSession, Tensor }, { Tokenizer }] = await Promise.all([
+    import("onnxruntime-node"),
+    import("@huggingface/tokenizers"),
+  ]);
+  const tokenizer = new Tokenizer(tokenizerModel, tokenizerConfig);
+  const session = await InferenceSession.create(
+    path.join(process.cwd(), MODEL_PATH),
+    {
+      // A session-wide pool wastes CPU on this small, single-link model.
+      intraOpNumThreads: 1,
+    },
+  );
 
-  const classifier = await pipeline("text-classification", MODEL_DIR, {
-    dtype: "q8",
-  });
-  return classifier as unknown as UrlClassifier;
+  // Match the original text-classification pipeline. Encode a single writing
+  // with special tokens, truncate on the right, and never pad to a fixed size.
+  function tensor(values: number[]) {
+    const data = BigInt64Array.from(
+      values.slice(0, tokenizerConfig.model_max_length),
+      BigInt,
+    );
+    return new Tensor("int64", data, [1, data.length]);
+  }
+  return async (text) => {
+    const encoded = tokenizer.encode(text, {
+      add_special_tokens: true,
+      return_token_type_ids: true,
+    });
+    const { logits } = await session.run({
+      input_ids: tensor(encoded.ids),
+      attention_mask: tensor(encoded.attention_mask),
+      token_type_ids: tensor(encoded.token_type_ids),
+    });
+    return phishingLogOdds(logits?.data);
+  };
 }
 
 export function resetLocalClassifierForTests() {
@@ -255,25 +269,26 @@ export function modelWritings(url: string): [string, string] {
 }
 
 /** The model's log-odds of phishing over benign for one writing. */
-async function phishingLogOdds(
-  classifier: UrlClassifier,
-  text: string,
-): Promise<number> {
-  const output = await classifier(text, { top_k: 2 });
-  const predictions = (
-    Array.isArray(output[0]) ? output[0] : output
-  ) as Prediction[];
-  const scoreOf = (name: string) =>
-    predictions.find((item) => CLASS_NAMES[item.label] === name)?.score;
-  const phishing = scoreOf("phishing");
-  const benign = scoreOf("benign");
-
-  if (phishing === undefined || benign === undefined) {
+function phishingLogOdds(logits: unknown): number {
+  if (
+    !(logits instanceof Float32Array) ||
+    logits.length !== 2 ||
+    !logits.every(Number.isFinite)
+  ) {
     throw new PublicError(
       "lookup_failed",
       "The local URL classifier returned no predictions.",
     );
   }
+
+  // Preserve Float32 rounding at both steps of softmax, including near the
+  // evaluation bar. See the model README for the two class indices.
+  const max = Math.max(...logits);
+  const exps = logits.map((value) => Math.exp(value - max));
+  const sum = exps[0]! + exps[1]!;
+  const probabilities = exps.map((value) => value / sum);
+  const benign = probabilities[0]!;
+  const phishing = probabilities[1]!;
 
   // Softmax keeps the smaller class's probability precise even when the
   // larger one rounds to 1, so this stays finite in practice; the clamp
@@ -307,9 +322,7 @@ export async function classifyUrlLocally(
   const [written, bare] = modelWritings(url);
   const reading = await withTimeout(
     (async () =>
-      ((await phishingLogOdds(classifier, written)) +
-        (await phishingLogOdds(classifier, bare))) /
-      2)(),
+      ((await classifier(written)) + (await classifier(bare))) / 2)(),
     INFERENCE_TIMEOUT_MS,
     "Local URL classifier inference",
   );

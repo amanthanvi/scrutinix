@@ -166,8 +166,9 @@ tests/
 - **Abort plumbing**: request abort, stream cancel, and scan budget signals
   reach network-bound providers. Local ML and Node DNS use internal timeouts.
 - **Local ML**: `lib/server/ml/` runs a bundled quantized ONNX classifier via
-  `@huggingface/transformers`; lexical heuristics are the second ensemble
-  member. No hosted inference call is required. User-facing copy names the
+  `onnxruntime-node` and `@huggingface/tokenizers`. Each writing gets its own
+  unpadded inference on one CPU thread. Lexical heuristics are the second
+  ensemble member. No hosted inference call is required. User-facing copy names the
   two members "link pattern model" and "structure checks" everywhere
   (details rows, consensus notes, verdict reasons). The model reads only
   the host and path (no query; no fragment, which scans drop anyway,
@@ -503,7 +504,7 @@ tests/
 
 - Node 24 LTS, Next.js 16, React 19, TypeScript 5.9 (strict + noUncheckedIndexedAccess)
 - Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), native mode buttons, inline SVG icons, Zod 4, idb, sonner,
-  next-themes, local `@huggingface/transformers`
+  next-themes, local `onnxruntime-node` and `@huggingface/tokenizers`
 - ESLint 10 with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
 - Vitest, MSW, fake-indexeddb, Playwright, axe-core, Lighthouse
 

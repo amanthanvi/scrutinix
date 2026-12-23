@@ -3,8 +3,15 @@
 Int8 ONNX export of
 [`CrabInHoney/urlbert-tiny-v4-phishing-classifier`](https://huggingface.co/CrabInHoney/urlbert-tiny-v4-phishing-classifier)
 (Apache-2.0, 3.69M parameters, BERT-tiny architecture trained on URL strings).
-Loaded offline by `lib/server/ml/local-classifier.ts` via
-`@huggingface/transformers` — no API key, no network access at inference time.
+`lib/server/ml/local-classifier.ts` runs it offline with `onnxruntime-node`
+and `@huggingface/tokenizers`. Inference uses one CPU thread. In local measurements,
+the default thread pool used substantially more CPU time for this small
+model, with little effect on median latency.
+
+Each of the two writings is encoded with special tokens, then truncated on
+the right to 64 tokens. Run them separately at their actual lengths. Padding
+or batching changes the quantized activations. Keep both stages of the
+softmax in Float32 to preserve the readings used to set the bar.
 
 ## Labels
 

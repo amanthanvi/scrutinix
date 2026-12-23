@@ -12,7 +12,7 @@
 - Provider decision:
   - Keep the public `whois` signal name, but back it with RDAP-style domain registration data where raw WHOIS is unreliable.
   - Treat OpenPhish as a cached community feed, not a per-request live lookup.
-  - Run the ML classifier locally: a quantized ONNX transformer bundled under `lib/server/ml/` (urlbert-tiny-v4, Apache-2.0) via `@huggingface/transformers`, paired with the lexical heuristic scorer. The earlier hosted Hugging Face inference path was removed after the router endpoint proved unreliable in production.
+  - Run the ML classifier locally: a quantized ONNX transformer bundled under `lib/server/ml/` (urlbert-tiny-v4, Apache-2.0) via `onnxruntime-node` and `@huggingface/tokenizers`, paired with the lexical heuristic scorer. Run the two writings separately, with one CPU thread per inference. Keep the original variable-length inputs and Float32 softmax so the evaluation bar retains its meaning. The earlier hosted Hugging Face inference path was removed after the router endpoint proved unreliable in production.
   - Prefer Upstash-backed rate limiting when configured, but degrade to process-local in-memory limits rather than fail closed when Redis credentials are absent.
   - Accept either `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` or Vercel KV `KV_REST_API_URL` / `KV_REST_API_TOKEN` for shared Redis configuration.
   - URLhaus authorization must use the documented `Auth-Key` header.
