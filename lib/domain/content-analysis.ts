@@ -71,13 +71,14 @@ function extractFormFindings(
   while ((form = formPattern.exec(html)) !== null) {
     const action = extractAttribute(form[0], "action");
     const destinations = action?.trim() ? [action] : [];
+    const owns = formOwnerTest(html, form);
     for (const control of submitControls) {
-      if (formOwnsElement(html, form, control)) {
+      if (owns(control)) {
         destinations.push(control.formAction);
       }
     }
 
-    const ownsPassword = formOwnsPasswordInput(html, form, passwordInputs);
+    const ownsPassword = passwordInputs.some(owns);
     for (const destination of destinations) {
       let target: URL;
       try {
@@ -107,19 +108,17 @@ function extractFormFindings(
   };
 }
 
-interface PasswordInput {
+interface FormControl {
   index: number;
   ownerId: string | null;
 }
 
-interface SubmitControl {
-  index: number;
-  ownerId: string | null;
+interface SubmitControl extends FormControl {
   formAction: string;
 }
 
-function extractPasswordInputs(html: string): PasswordInput[] {
-  const inputs: PasswordInput[] = [];
+function extractPasswordInputs(html: string): FormControl[] {
+  const inputs: FormControl[] = [];
   const inputPattern = /<input\b[^>]*>/gi;
   let input: RegExpExecArray | null;
 
@@ -180,19 +179,8 @@ function isSubmitControl(tag: string, tagName: string): boolean {
   return !hasAttribute(tag, "command") && !hasAttribute(tag, "commandfor");
 }
 
-function formOwnsPasswordInput(
-  html: string,
-  form: RegExpExecArray,
-  passwordInputs: PasswordInput[],
-): boolean {
-  return passwordInputs.some((input) => formOwnsElement(html, form, input));
-}
-
-function formOwnsElement(
-  html: string,
-  form: RegExpExecArray,
-  element: Pick<PasswordInput, "index" | "ownerId">,
-): boolean {
+// Find the form's boundaries once, even on pages with many submit controls.
+function formOwnerTest(html: string, form: RegExpExecArray) {
   const formId = extractAttribute(form[0], "id");
   const contentStart = form.index + form[0].length;
   const closingFormPattern = /<\/form\s*>/gi;
@@ -200,10 +188,12 @@ function formOwnsElement(
   const closingForm = closingFormPattern.exec(html);
   const contentEnd = closingForm?.index ?? html.length;
 
-  if (element.ownerId !== null) {
-    return Boolean(formId) && element.ownerId === formId;
-  }
-  return element.index >= contentStart && element.index < contentEnd;
+  return (element: FormControl) => {
+    if (element.ownerId !== null) {
+      return Boolean(formId) && element.ownerId === formId;
+    }
+    return element.index >= contentStart && element.index < contentEnd;
+  };
 }
 
 function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
