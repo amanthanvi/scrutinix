@@ -313,8 +313,13 @@ describe("lists, rows, and cells", () => {
 });
 
 describe("history", () => {
-  function History() {
-    const [entries, setEntries] = useState<HistoryEntry[]>(saved);
+  function History({ write }: { write?: () => Promise<void> }) {
+    const [entries, setEntries] = useState<HistoryEntry[]>(() => [
+      {
+        ...resultFrom("safe", cleanSignals(), "https://example.com/"),
+        savedAt: new Date().toISOString(),
+      },
+    ]);
     const [cleared, setCleared] = useState<HistoryEntry[]>([]);
     return (
       <>
@@ -326,12 +331,14 @@ describe("history", () => {
           historyQuery=""
           onHistoryQueryChange={() => {}}
           onSelect={() => {}}
-          onClear={() => {
+          onClear={async () => {
+            if (write) await write();
             setCleared(entries);
             setEntries([]);
           }}
           canUndoClear={cleared.length > 0}
-          onUndoClear={() => {
+          onUndoClear={async () => {
+            if (write) await write();
             setEntries(cleared);
             setCleared([]);
           }}
@@ -340,15 +347,46 @@ describe("history", () => {
       </>
     );
   }
-  let saved: HistoryEntry[] = [];
+
+  it("ignores repeated writes and keeps focus where the user moved it", async () => {
+    let release!: () => void;
+    const write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    render(
+      <>
+        <input aria-label="New link" />
+        <History write={write} />
+      </>,
+    );
+    const input = screen.getByRole("textbox", { name: "New link" });
+    const clear = screen.getByRole("button", { name: "Clear all history" });
+    clear.focus();
+    // A second confirm used to replace the snapshot with an empty one.
+    for (let i = 0; i < 4; i++) fireEvent.click(clear);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(clear.getAttribute("aria-busy")).toBe("true");
+    input.focus();
+    await act(async () => release());
+    const undo = await screen.findByRole("button", {
+      name: "Undo clear history",
+    });
+    expect(document.activeElement).toBe(input);
+    undo.focus();
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    input.focus();
+    await act(async () => release());
+    expect(screen.getByRole("listitem")).toBeTruthy();
+    expect(document.activeElement).toBe(input);
+  });
 
   it("says what Clear and Undo did, and keeps focus on the button that reverses it", async () => {
-    saved = [
-      {
-        ...resultFrom("safe", cleanSignals(), "https://example.com/"),
-        savedAt: new Date().toISOString(),
-      },
-    ];
     render(<History />);
     const status = screen.getByRole("status");
     expect(

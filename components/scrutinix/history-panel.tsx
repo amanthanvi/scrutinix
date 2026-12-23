@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 
 import { announce } from "@/components/ui/announcer";
 import { useHistoryPosition } from "@/components/scrutinix/scanner-visit";
@@ -31,9 +38,9 @@ interface HistoryListProps {
 
 interface HistoryPanelProps extends HistoryListProps {
   afterReport?: boolean;
-  onClear: () => void;
+  onClear: () => void | Promise<void>;
   canUndoClear: boolean;
-  onUndoClear: () => void;
+  onUndoClear: () => void | Promise<void>;
 }
 
 // One page fits a full batch. Filtering and exports use the whole list.
@@ -264,6 +271,9 @@ export const HistoryPanel = memo(function HistoryPanel({
   const collapsible = afterReport && !canUndoClear;
   const showList = !collapsible || expanded;
   const [confirmClear, setConfirmClear] = useState(false);
+  // A second Clear queued before the first finishes would replace the
+  // Undo snapshot with an empty one. Keep focus while the write settles.
+  const [updating, startUpdate] = useTransition();
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -274,27 +284,32 @@ export const HistoryPanel = memo(function HistoryPanel({
     };
   }, []);
 
-  // Confirm clear and Undo each remove the button pressed. Once the change
-  // lands, say what happened and put focus on the button that reverses it,
-  // rather than let it fall to the page.
-  const pressedRef = useRef(false);
+  // A successful write removes the button that triggered it. A failed
+  // write leaves it in place and must not announce a later scan as Undo.
+  const pressedRef = useRef<"clear" | "undo" | null>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!pressedRef.current) return;
-    pressedRef.current = false;
+    if (updating || !pressedRef.current) return;
+    const cleared = pressedRef.current === "clear";
+    pressedRef.current = null;
+    if (cleared !== canUndoClear) return;
     announce(canUndoClear ? CLEARED : "History restored.");
-    (canUndoClear ? undoRef : clearRef).current?.focus();
-  }, [canUndoClear]);
+    // A large write can finish after the user has started another scan.
+    if (!document.activeElement || document.activeElement === document.body) {
+      (canUndoClear ? undoRef : clearRef).current?.focus();
+    }
+  }, [canUndoClear, updating]);
 
   const handleClear = () => {
+    if (updating) return;
     if (confirmClear) {
       if (clearTimerRef.current) {
         clearTimeout(clearTimerRef.current);
         clearTimerRef.current = null;
       }
-      pressedRef.current = true;
-      onClear();
+      pressedRef.current = "clear";
+      startUpdate(onClear);
       setConfirmClear(false);
       return;
     }
@@ -361,9 +376,12 @@ export const HistoryPanel = memo(function HistoryPanel({
             <Button
               ref={undoRef}
               type="button"
+              aria-busy={updating || undefined}
+              aria-disabled={updating || undefined}
               onClick={() => {
-                pressedRef.current = true;
-                onUndoClear();
+                if (updating) return;
+                pressedRef.current = "undo";
+                startUpdate(onUndoClear);
               }}
               variant="ghost"
               size="sm"
@@ -376,6 +394,8 @@ export const HistoryPanel = memo(function HistoryPanel({
             <Button
               ref={clearRef}
               type="button"
+              aria-busy={updating || undefined}
+              aria-disabled={updating || undefined}
               onClick={handleClear}
               variant="ghost"
               size="sm"
