@@ -230,11 +230,17 @@ test("a failed history download can be retried without clearing unseen scans", a
   page,
 }) => {
   await seedHistory(page, [legacyHistoryEntry]);
-  // Only block the result validators. The page and its scanner still hydrate.
+  // Lose both downloads. A single retry after recovery must restore the list.
   const chunks = "**/_next/static/chunks/**/*.js";
+  const requested = new Set<string>();
   await page.route(chunks, async (route) => {
     const response = await route.fetch();
     const body = await response.text();
+    if (body.includes("kitakyushu")) requested.add("parser");
+    if (body.includes("Filter scan history")) {
+      requested.add("panel");
+      return route.abort();
+    }
     if (body.includes("Scan completion result is invalid."))
       return route.abort();
     await route.fulfill({ response, body });
@@ -243,7 +249,10 @@ test("a failed history download can be retried without clearing unseen scans", a
   const history = page.getByRole("region", { name: "Scan history" });
   const retry = history.getByRole("button", { name: "Retry history" });
   await expect(retry).toBeVisible();
+  // Both downloads start without waiting for successful validation.
+  await expect.poll(() => requested).toEqual(new Set(["parser", "panel"]));
 
+  await page.waitForLoadState("networkidle");
   await page.unroute(chunks);
   await submitSingleScan(page, "https://malicious.scrutinix.test/");
   await expect(

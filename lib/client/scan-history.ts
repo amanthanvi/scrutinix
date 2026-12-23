@@ -184,11 +184,16 @@ async function migrateLegacyHistory(
   await deleteDB(LEGACY_DATABASE_NAME, { blocked: onBlocked });
 }
 
-export async function loadHistory(onBlocked: () => void) {
+export async function loadHistory(
+  onBlocked: () => void,
+  onStoredRows?: () => void,
+) {
   const db = await getDatabase(onBlocked);
   // Never expose Clear or Export while an import could still bring rows back.
   await migrateLegacyHistory(db, onBlocked);
-  const entries = await readEntries(await db.getAll(STORE));
+  const values = await db.getAll(STORE);
+  if (values.length) onStoredRows?.();
+  const entries = await readEntries(values);
 
   // Older results lack the check list used by the evidence strip. Load
   // the verdict engine and Public Suffix List only if reconstruction is needed.
