@@ -68,6 +68,37 @@ describe("analyzePageContent", () => {
     expect(findings.crossOriginPasswordFormHosts).toEqual([]);
   });
 
+  it("checks ownership separately when forms share a destination", () => {
+    const findings = analyzePageContent(
+      '<form id="first" action="https://shop.other/order"></form>' +
+        '<form id="second"><input type="password"></form>' +
+        '<button form="second" formaction="https://shop.other/order">Buy</button>' +
+        '<button form="first" formaction="https://mail.other/signup">Subscribe</button>',
+      FINAL_URL,
+    );
+    expect(findings.crossOriginFormHosts).toEqual(["shop.other", "mail.other"]);
+    expect(findings.crossOriginPasswordFormHosts).toEqual(["shop.other"]);
+  });
+
+  it("keeps the first closing boundary of each form in a partial page", () => {
+    const findings = analyzePageContent(
+      '<form action="https://first.other"><form action="https://second.other">' +
+        '<input type=password></FORM ><form action="https://third.other">' +
+        '<button formaction="https://fourth.other">Continue</button>',
+      FINAL_URL,
+    );
+    expect(findings.crossOriginFormHosts).toEqual([
+      "first.other",
+      "second.other",
+      "third.other",
+      "fourth.other",
+    ]);
+    expect(findings.crossOriginPasswordFormHosts).toEqual([
+      "first.other",
+      "second.other",
+    ]);
+  });
+
   it("honors explicit password-input form ownership", () => {
     const findings = analyzePageContent(
       `

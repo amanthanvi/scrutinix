@@ -60,17 +60,33 @@ function extractFormFindings(
   }
 
   const documentBaseUrl = extractDocumentBaseUrl(html, pageUrl);
+  // Reuse the destination, never another form’s password evidence.
+  const resolved = new Map<string, string | null>();
   const hosts = new Set<string>();
   const passwordHosts = new Set<string>();
   const passwordInputs = extractPasswordInputs(html);
   const submitControls = extractSubmitControls(html);
   const formPattern = /<form\b[^>]*>/gi;
+  const closePattern = /<\/form\s*>/gi;
+  let contentEnd = 0;
   let form: RegExpExecArray | null;
 
   while ((form = formPattern.exec(html)) !== null) {
     const action = extractAttribute(form[0], "action");
     const destinations = action?.trim() ? [action] : [];
-    const owns = formOwnerTest(html, form);
+
+    // Consecutive opening tags can share a close or the end of the capture.
+    const contentStart = formPattern.lastIndex;
+    if (contentEnd < contentStart) {
+      closePattern.lastIndex = contentStart;
+      contentEnd = closePattern.exec(html)?.index ?? html.length;
+    }
+    const formId = extractAttribute(form[0], "id");
+    const owns = (control: FormControl) =>
+      control.ownerId !== null
+        ? Boolean(formId) && control.ownerId === formId
+        : control.index >= contentStart && control.index < contentEnd;
+
     for (const control of submitControls) {
       if (owns(control)) {
         destinations.push(control.formAction);
@@ -79,24 +95,15 @@ function extractFormFindings(
 
     const ownsPassword = passwordInputs.some(owns);
     for (const destination of destinations) {
-      let target: URL;
-      try {
-        target = new URL(destination, documentBaseUrl);
-      } catch {
-        continue;
+      let host = resolved.get(destination);
+      if (host === undefined) {
+        host = otherSite(destination, documentBaseUrl, pageDomain);
+        resolved.set(destination, host);
       }
-
-      if (target.protocol !== "http:" && target.protocol !== "https:") {
-        continue;
-      }
-
-      if (getRegistrableDomain(target.hostname) !== pageDomain) {
-        if (hosts.size < MAX_FORM_HOSTS) {
-          hosts.add(target.hostname);
-        }
-        if (passwordHosts.size < MAX_FORM_HOSTS && ownsPassword) {
-          passwordHosts.add(target.hostname);
-        }
+      if (!host) continue;
+      if (hosts.size < MAX_FORM_HOSTS) hosts.add(host);
+      if (passwordHosts.size < MAX_FORM_HOSTS && ownsPassword) {
+        passwordHosts.add(host);
       }
     }
   }
@@ -105,6 +112,19 @@ function extractFormFindings(
     crossOriginFormHosts: [...hosts],
     crossOriginPasswordFormHosts: [...passwordHosts],
   };
+}
+
+function otherSite(destination: string, base: URL, pageDomain: string) {
+  let target: URL;
+  try {
+    target = new URL(destination, base);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== "http:" && target.protocol !== "https:") return null;
+  return getRegistrableDomain(target.hostname) !== pageDomain
+    ? target.hostname
+    : null;
 }
 
 interface FormControl {
@@ -186,23 +206,6 @@ function isSubmitControl(tag: string, tagName: string): boolean {
     return false;
   }
   return !hasAttribute(tag, "command") && !hasAttribute(tag, "commandfor");
-}
-
-// Find the form's boundaries once, even on pages with many submit controls.
-function formOwnerTest(html: string, form: RegExpExecArray) {
-  const formId = extractAttribute(form[0], "id");
-  const contentStart = form.index + form[0].length;
-  const closingFormPattern = /<\/form\s*>/gi;
-  closingFormPattern.lastIndex = contentStart;
-  const closingForm = closingFormPattern.exec(html);
-  const contentEnd = closingForm?.index ?? html.length;
-
-  return (element: FormControl) => {
-    if (element.ownerId !== null) {
-      return Boolean(formId) && element.ownerId === formId;
-    }
-    return element.index >= contentStart && element.index < contentEnd;
-  };
 }
 
 function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
