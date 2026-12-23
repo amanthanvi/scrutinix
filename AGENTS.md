@@ -17,7 +17,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 - Request boundary: Next.js `proxy.ts` handles rate limiting for `/api/analyze` routes and CSP nonces for documents. Do not reintroduce deprecated `middleware.ts`.
 - API surface:
   - `POST /api/analyze` streams NDJSON events for a single scan.
-  - `POST /api/analyze/batch` streams NDJSON events for batch scans.
+  - `POST /api/analyze/batch` streams NDJSON events for batch scans. Keep the full terminal array by default. With `?results=stream`, the app uses the indexed `url_complete` results and receives an empty array in `batch_complete`.
   - `createNdjsonResponse` requires a route-specific `terminalError` (`scan_error` or `batch_error`) for exceptions that escape the handler; it has no default. Clients keep the first terminal event and ignore anything after it.
 - Domain model:
   - Eight signals are always present in results: `virusTotal`, `mlEnsemble`, `googleSafeBrowsing`, `threatFeeds`, `ssl`, `whois`, `dns`, `redirectChain`.

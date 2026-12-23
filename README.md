@@ -61,6 +61,10 @@ and ML scoring in one place.
   rest of the run. Select a row to open its report without visiting the link.
   **Back to batch results** returns to the same row. You can edit the list
   or download completed results as CSV or JSON.
+  By default the API repeats the results in input order at the end. The app
+  uses `POST /api/analyze/batch?results=stream` to receive each result once,
+  in its indexed `url_complete` event. In that mode `batch_complete` ends
+  the stream with an empty `results` array.
 - The report shows what to do, why, and which site the link belongs to.
   **8 checks** opens the findings and the threat score when available.
   **Summary** answers five questions. Open one for its numbered sources.

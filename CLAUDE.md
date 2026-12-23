@@ -154,6 +154,10 @@ tests/
 - `use-ndjson-request.ts` loads the validators before the POST. Cancelling or
   leaving during that import sends nothing. The reader cancels the body after
   the first terminal event, even if the server keeps the connection open.
+- The batch hook requests `?results=stream` and keeps each `url_complete` by
+  input index. Its `batch_complete` has an empty `results` array. Keep the
+  default full array for other clients and accept it from older servers.
+  A gap after that fallback leaves the other results usable and shows an alert.
 - `lib/client/scan-history.ts` upgrades `scrutinix-v2` to version 2. It keeps
   the original spelling in the result and uses `by-url` to replace older
   spellings in one transaction per group of completions. A delayed write

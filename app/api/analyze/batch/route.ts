@@ -30,6 +30,10 @@ export async function POST(request: Request) {
 
   const targets = parsed.targets;
   const batchId = crypto.randomUUID();
+  // The app uses url_complete as it arrives. Keep the full final array
+  // for callers that read only the terminal event.
+  const streamOnly =
+    new URL(request.url).searchParams.get("results") === "stream";
 
   return createNdjsonResponse(
     async (writer, clientGone) => {
@@ -100,7 +104,7 @@ export async function POST(request: Request) {
 
         writer.send({
           type: "batch_complete",
-          results,
+          results: streamOnly ? [] : results,
         });
       } catch (error) {
         const failure = exposeClientError(error, {

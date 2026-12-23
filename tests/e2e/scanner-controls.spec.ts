@@ -545,7 +545,7 @@ test("cancelling a batch preserves the keyboard position, draft and stopped rows
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/analyze/batch", async (route) => {
+  await page.route("**/api/analyze/batch?results=stream", async (route) => {
     await held;
     await route.abort();
   });
@@ -586,7 +586,7 @@ test("errors follow their own tab and a history report takes you back to its sav
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/analyze/batch", async (route) => {
+  await page.route("**/api/analyze/batch?results=stream", async (route) => {
     await held;
     await route.fulfill({ status: 429, body: "" });
   });
@@ -843,7 +843,7 @@ test("leaving an unfinished batch stops pending checks and keeps the list on ret
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/analyze/batch", async (route) => {
+  await page.route("**/api/analyze/batch?results=stream", async (route) => {
     requests++;
     await held;
     await route.abort();

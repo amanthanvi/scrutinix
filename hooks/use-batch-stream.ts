@@ -38,7 +38,9 @@ export function useBatchStream(
     activeIndex: null,
   });
   const request = useNdjsonRequest({
-    endpoint: "/api/analyze/batch",
+    // We already keep every url_complete by index. Older servers can
+    // still send the full array at the end.
+    endpoint: "/api/analyze/batch?results=stream",
     requestLabel: "Batch request",
     streamFailureMessage: "The batch request stream failed unexpectedly.",
   });
@@ -99,24 +101,30 @@ export function useBatchStream(
             }
 
             if (event.type === "batch_complete") {
-              setState((previous) => ({
-                ...previous,
-                isStreaming: false,
-                activeIndex: null,
-                items: previous.items.map((item) => {
-                  const fromEvent = event.results[item.index];
-                  if (!fromEvent) {
-                    return item;
-                  }
-
-                  return {
-                    ...item,
-                    url: fromEvent.url,
-                    status: "complete",
-                    result: fromEvent,
-                  };
-                }),
-              }));
+              setState((previous) => {
+                const items = previous.items.map((item): BatchItem => {
+                  const result = event.results[item.index];
+                  return result
+                    ? { ...item, url: result.url, status: "complete", result }
+                    : item;
+                });
+                // A malformed line can be skipped. If even the final event
+                // leaves a gap, keep the other results and say what happened.
+                return {
+                  ...previous,
+                  isStreaming: false,
+                  activeIndex: null,
+                  items,
+                  error: items.some((item) => !item.result)
+                    ? {
+                        code: "stream_truncated",
+                        message:
+                          "Some results didn't arrive. Check the missing links again.",
+                        retryable: true,
+                      }
+                    : null,
+                };
+              });
             }
 
             if (event.type === "batch_error") {

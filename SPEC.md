@@ -349,11 +349,11 @@ Implementation note: wire format is newline-delimited JSON (`application/x-ndjso
 Request:  { urls: string[] }  // max 10
 Response: ReadableStream<BatchUpdate>
 
-BatchUpdate: { type: 'url_complete', url: string, result: AnalysisResult }
+BatchUpdate: { type: 'url_complete', index: number, url: string, result: AnalysisResult }
            | { type: 'batch_complete', results: AnalysisResult[] }
 ```
 
-Implementation note: batch streams also emit `batch_started`, `url_started`, and `batch_error`, with a concurrency limit of 3 URLs in flight.
+Batch streams also emit `batch_started`, `url_started`, and `batch_error`, with a concurrency limit of 3 URLs in flight. By default, `batch_complete.results` contains every result in input order. With `?results=stream`, each result travels once in its `url_complete` event and `batch_complete.results` is empty. Use the zero-based `index` to restore input order. The app requests this mode and also accepts a full array from older servers. If a result is missing after the terminal event, the app keeps the others, marks the missing row “No result” and asks the user to check the missing links again.
 
 Implementation note: every stream ends with one terminal event (`scan_complete`/`scan_error`, `batch_complete`/`batch_error`). If a handler throws after it already sent one, the stream backstop appends a second error event; clients keep the first terminal event and ignore the rest.
 
