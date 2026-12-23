@@ -300,7 +300,7 @@ interface SignalResult<T> {
 }
 ```
 
-**Evidence-only fields** (optional, `.optional().catch(undefined)`, so cached results, history, and shared payloads saved earlier still load; never scored):
+**Evidence-only fields** are optional and never scored. Use `z.catch(z.optional(schema), undefined)` so older cached results, history and shared payloads still load.
 
 ```typescript
 interface DNSData {

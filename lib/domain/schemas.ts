@@ -1,4 +1,4 @@
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import {
   MISSING_SIGNAL_DATA,
@@ -13,44 +13,45 @@ import { severities } from "@/lib/domain/signal-severity";
  * snapshots. Types are inferred from these schemas (see lib/domain/types.ts),
  * so a field exists exactly once.
  *
- * Tolerance contract: leaves recover with `.catch(default)` so a single
- * malformed field never rejects a stored result, while envelope gates
- * (event discriminators, required ids/urls) reject outright. Fields added
- * later MUST be `.optional().catch(undefined)` so older cached results,
- * stream events, and history entries keep parsing — that is the whole
- * versioning strategy.
+ * A malformed leaf recovers with z.catch(schema, fallback). Required
+ * envelope fields such as event types, ids and URLs reject outright.
+ * Add optional evidence with z.catch(z.optional(schema), undefined)
+ * so older cache entries, streams and history still parse.
  */
 
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
 const clampScore = (value: number) => Math.min(Math.max(value, 0), 100);
 const nonNegative = (value: number) => Math.max(0, value);
 
-const tolerantString = (fallback = "") => z.string().catch(fallback);
-const nullableString = z.string().nullable().catch(null);
-const tolerantBoolean = (fallback = false) => z.boolean().catch(fallback);
-const finiteNumber = (fallback = 0) => z.number().finite().catch(fallback);
-const nullableNumber = z.number().finite().nullable().catch(null);
-const nonNegativeNumber = finiteNumber().transform(nonNegative);
-const optionalString = z.string().optional().catch(undefined);
+const tolerantString = (fallback = "") => z.catch(z.string(), fallback);
+const nullableString = z.catch(z.nullable(z.string()), null);
+const tolerantBoolean = (fallback = false) => z.catch(z.boolean(), fallback);
+const finiteNumber = (fallback = 0) => z.catch(z.number(), fallback);
+const nullableNumber = z.catch(z.nullable(z.number()), null);
+const nonNegativeNumber = z.pipe(finiteNumber(), z.transform(nonNegative));
+const optionalString = z.catch(z.optional(z.string()), undefined);
+const optionalBoolean = z.catch(z.optional(z.boolean()), undefined);
 
-const stringArray = z
-  .array(z.unknown())
-  .catch([])
-  .transform((items) =>
+const unknownArray = z.catch(z.array(z.unknown()), []);
+
+const stringArray = z.pipe(
+  unknownArray,
+  z.transform((items) =>
     items.filter((item): item is string => typeof item === "string"),
-  );
+  ),
+);
 
 /** Array that drops invalid items instead of rejecting the whole array. */
-function lenientArray<Schema extends z.ZodType>(item: Schema) {
-  return z
-    .array(z.unknown())
-    .catch([])
-    .transform((items) =>
+function lenientArray<Schema extends z.ZodMiniType>(item: Schema) {
+  return z.pipe(
+    unknownArray,
+    z.transform((items) =>
       items.flatMap((candidate) => {
         const parsed = item.safeParse(candidate);
         return parsed.success ? [parsed.data as z.infer<Schema>] : [];
       }),
-    );
+    ),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,15 +70,16 @@ export const verdictSchema = z.enum([
 
 export type Verdict = z.infer<typeof verdictSchema>;
 
-const signalStatusSchema = z
-  .enum(["pending", "success", "error", "skipped"])
-  .catch("pending");
+const signalStatusSchema = z.catch(
+  z.enum(["pending", "success", "error", "skipped"]),
+  "pending",
+);
 
 export type SignalStatus = z.infer<typeof signalStatusSchema>;
 
 export const classificationFindingSchema = z.object({
-  label: z.enum(["benign", "risky", "malicious"]).catch("benign"),
-  score: finiteNumber(0).transform(clamp01),
+  label: z.catch(z.enum(["benign", "risky", "malicious"]), "benign"),
+  score: z.pipe(finiteNumber(0), z.transform(clamp01)),
   reasons: stringArray,
   model: tolerantString("unknown"),
 });
@@ -92,19 +94,19 @@ export const virusTotalDataSchema = z.object({
   timeout: finiteNumber(0),
   // A saved scan can contain dozens of engines. Sanitize the list in one
   // transform to avoid starting a separate Zod parse for each engine.
-  results: z
-    .array(z.unknown())
-    .catch([])
-    .transform((items) =>
+  results: z.pipe(
+    unknownArray,
+    z.transform((items) =>
       items.filter(isRecord).map(({ engine, category, result }) => ({
         engine: typeof engine === "string" ? engine : "Unknown engine",
         category: typeof category === "string" ? category : "unknown",
         result: typeof result === "string" ? result : null,
       })),
     ),
+  ),
   permalink: tolerantString(""),
   /** ISO timestamp of the VT analysis this verdict is based on. */
-  lastAnalysisDate: z.string().nullable().optional().catch(undefined),
+  lastAnalysisDate: z.catch(z.optional(z.nullable(z.string())), undefined),
 });
 
 export type VirusTotalData = z.infer<typeof virusTotalDataSchema>;
@@ -116,10 +118,10 @@ const defaultLexicalFinding: ClassificationFinding = {
   model: "lexical-heuristic",
 };
 
-export const mlSignalDataSchema = z.preprocess(
+export const mlSignalDataSchema = z.pipe(
   // Legacy alias: results stored before the local-model migration used
   // `hostedModel`; keep old history entries and cached results loading.
-  (value) => {
+  z.transform((value: unknown) => {
     if (isRecord(value) && value.transformerModel === undefined) {
       const { hostedModel, ...rest } = value;
       if (hostedModel !== undefined) {
@@ -127,23 +129,24 @@ export const mlSignalDataSchema = z.preprocess(
       }
     }
     return value;
-  },
-  z
-    .object({
-      transformerModel: classificationFindingSchema.nullable().catch(null),
-      lexicalModel: classificationFindingSchema.catch(defaultLexicalFinding),
-      consensusLabel: z
-        .enum(["benign", "risky", "malicious"])
-        .nullable()
-        .catch(null),
-      consensusScore: finiteNumber(0).transform(clamp01),
+  }),
+  z.pipe(
+    z.object({
+      transformerModel: z.catch(z.nullable(classificationFindingSchema), null),
+      lexicalModel: z.catch(classificationFindingSchema, defaultLexicalFinding),
+      consensusLabel: z.catch(
+        z.nullable(z.enum(["benign", "risky", "malicious"])),
+        null,
+      ),
+      consensusScore: z.pipe(finiteNumber(0), z.transform(clamp01)),
       reasons: stringArray,
       warnings: stringArray,
-    })
-    .transform((value) => ({
+    }),
+    z.transform((value) => ({
       ...value,
       consensusLabel: value.consensusLabel ?? value.lexicalModel.label,
     })),
+  ),
 );
 
 export type MLSignalData = z.infer<typeof mlSignalDataSchema>;
@@ -183,24 +186,24 @@ export const threatFeedsDataSchema = z.object({
        * also tolerates older free-form strings.
        */
       detail: tolerantString("listed"),
-      confidence: z.enum(["medium", "high"]).catch("medium"),
+      confidence: z.catch(z.enum(["medium", "high"]), "medium"),
       /** "url" = exact listing, "host" = hostname-level listing. */
-      matchType: z.enum(["url", "host"]).optional().catch(undefined),
+      matchType: z.catch(z.optional(z.enum(["url", "host"])), undefined),
       /** Host-level only because a different URL on the host is listed. */
-      listedElsewhereOnHost: z.boolean().optional().catch(undefined),
+      listedElsewhereOnHost: optionalBoolean,
       /**
        * ISO time the feed first listed this entry (URLhaus `date_added`,
        * ThreatFox `first_seen`). Unset for feeds that publish no dates
        * (OpenPhish, the DNSBLs). Evidence only: never scored.
        */
-      listedAt: z.iso.datetime().optional().catch(undefined),
+      listedAt: z.catch(z.optional(z.iso.datetime()), undefined),
     }),
   ),
   /** Informational notes (e.g. URLhaus responded but this exact URL is not listed). */
   observations: stringArray,
   warnings: stringArray,
   /** Host-level listings were set aside because the host is a shared platform. */
-  sharedPlatformListingsIgnored: z.boolean().optional().catch(undefined),
+  sharedPlatformListingsIgnored: optionalBoolean,
 });
 
 export type ThreatFeedsData = z.infer<typeof threatFeedsDataSchema>;
@@ -208,9 +211,10 @@ export type ThreatFeedsData = z.infer<typeof threatFeedsDataSchema>;
 export const sslDataSchema = z.object({
   protocol: nullableString,
   available: tolerantBoolean(false),
-  validationState: z
-    .enum(["trusted", "warning", "untrusted", "invalid", "unavailable"])
-    .catch("unavailable"),
+  validationState: z.catch(
+    z.enum(["trusted", "warning", "untrusted", "invalid", "unavailable"]),
+    "unavailable",
+  ),
   authorized: tolerantBoolean(false),
   authorizationError: nullableString,
   issuer: nullableString,
@@ -226,31 +230,31 @@ export const sslDataSchema = z.object({
    * refusal, or a known TLS error). Lost coverage: the result is partial,
    * so it shows its reference and is never cached.
    */
-  probeFailed: z.boolean().optional().catch(undefined),
+  probeFailed: optionalBoolean,
   /**
    * A plain-HTTP link whose redirects never reach HTTPS: no certificate is
    * in its path. An answer, not lost coverage; the cell reads "didn't
    * apply".
    */
-  noHttps: z.boolean().optional().catch(undefined),
+  noHttps: optionalBoolean,
   /**
    * An invalid or untrusted certificate's problem in plain words, set by
    * the probe (`describeCertificateProblem`, timeless): what the row and
    * the Summary say, so the browser never maps verification codes itself.
    */
-  problem: z.string().optional().catch(undefined),
+  problem: optionalString,
   /**
    * The registered domain the certificate was read from when it isn't the
    * link's own: an http:// link that moves to HTTPS on another site. Its
    * age is never paired with the link's domain age.
    */
-  otherSite: z.string().optional().catch(undefined),
+  otherSite: optionalString,
 });
 
 export type SSLData = z.infer<typeof sslDataSchema>;
 
 export const whoisDataSchema = z.object({
-  subjectType: z.enum(["domain", "network"]).catch("domain"),
+  subjectType: z.catch(z.enum(["domain", "network"]), "domain"),
   available: tolerantBoolean(false),
   registrar: nullableString,
   registeredAt: nullableString,
@@ -261,9 +265,9 @@ export const whoisDataSchema = z.object({
   handle: nullableString,
   rdapUrl: tolerantString(""),
   /** Registered domain the record describes, when the scan was a deeper subdomain. */
-  subdomainOf: z.string().optional().catch(undefined),
+  subdomainOf: optionalString,
   /** Path-tenanted platform: the registration describes the platform, not the publisher. */
-  sharedPlatform: z.boolean().optional().catch(undefined),
+  sharedPlatform: optionalBoolean,
   observations: stringArray,
 });
 
@@ -282,7 +286,7 @@ export type WhoisData = z.infer<typeof whoisDataSchema>;
  */
 export const hostingNetworkSchema = z.object({
   ip: z.string(),
-  asn: z.number().int().min(1).max(4_294_967_295).nullable(),
+  asn: z.nullable(z.int().check(z.gte(1), z.lte(4_294_967_295))),
   asName: nullableString,
   prefix: nullableString,
   registeredCountry: nullableString,
@@ -291,7 +295,7 @@ export const hostingNetworkSchema = z.object({
 export type HostingNetwork = z.infer<typeof hostingNetworkSchema>;
 
 export const dnsDataSchema = z.object({
-  subjectType: z.enum(["hostname", "ip"]).catch("hostname"),
+  subjectType: z.catch(z.enum(["hostname", "ip"]), "hostname"),
   addresses: stringArray,
   cnames: stringArray,
   mx: stringArray,
@@ -301,7 +305,7 @@ export const dnsDataSchema = z.object({
   anomalies: stringArray,
   observations: stringArray,
   /** Unset when the lookup failed or timed out, or for results saved before it existed. */
-  hosting: hostingNetworkSchema.optional().catch(undefined),
+  hosting: z.catch(z.optional(hostingNetworkSchema), undefined),
 });
 
 export type DNSData = z.infer<typeof dnsDataSchema>;
@@ -309,7 +313,7 @@ export type DNSData = z.infer<typeof dnsDataSchema>;
 export const pageContentFindingsSchema = z.object({
   title: nullableString,
   crossOriginFormHosts: stringArray,
-  crossOriginPasswordFormHosts: stringArray.optional().catch(undefined),
+  crossOriginPasswordFormHosts: z.catch(z.optional(stringArray), undefined),
   passwordInputCount: nonNegativeNumber,
   iframeCount: nonNegativeNumber,
   hiddenIframeCount: nonNegativeNumber,
@@ -330,12 +334,15 @@ export const redirectDataSchema = z.object({
     z.object({
       url: tolerantString(""),
       status: finiteNumber(0),
-      location: z.string().optional().catch(undefined),
+      location: optionalString,
     }),
   ),
   observations: stringArray,
   /** Lightweight analysis of the terminal page's HTML, when captured. */
-  content: pageContentFindingsSchema.nullable().optional().catch(undefined),
+  content: z.catch(
+    z.optional(z.nullable(pageContentFindingsSchema)),
+    undefined,
+  ),
 });
 
 export type RedirectData = z.infer<typeof redirectDataSchema>;
@@ -406,18 +413,21 @@ function parseSignalResult<K extends SignalName>(
 }
 
 const recordSchema = z.record(z.string(), z.unknown());
-const signalResultsSchema = recordSchema.transform((record): SignalResults => {
-  const results = {} as Record<SignalName, SignalResult<unknown>>;
-  for (const name of signalNames) {
-    results[name] = parseSignalResult(name, record[name]);
-  }
-  return results as SignalResults;
-});
+const signalResultsSchema = z.pipe(
+  recordSchema,
+  z.transform((record): SignalResults => {
+    const results = {} as Record<SignalName, SignalResult<unknown>>;
+    for (const name of signalNames) {
+      results[name] = parseSignalResult(name, record[name]);
+    }
+    return results as SignalResults;
+  }),
+);
 
 export const threatInfoSchema = z.object({
-  verdict: verdictSchema.catch("error"),
-  confidence: finiteNumber(0).transform(clamp01),
-  confidenceLabel: z.enum(["low", "moderate", "high"]).catch("low"),
+  verdict: z.catch(verdictSchema, "error"),
+  confidence: z.pipe(finiteNumber(0), z.transform(clamp01)),
+  confidenceLabel: z.catch(z.enum(["low", "moderate", "high"]), "low"),
   confidenceReasons: stringArray,
   hasPositiveEvidence: tolerantBoolean(false),
   /**
@@ -426,8 +436,8 @@ export const threatInfoSchema = z.object({
    * the verdict engine (`withScoredSignals`), and cached results re-derive
    * their whole assessment on read.
    */
-  scoredSignals: z.array(z.enum(signalNames)).optional().catch(undefined),
-  score: finiteNumber(0).transform(clampScore),
+  scoredSignals: z.catch(z.optional(z.array(z.enum(signalNames))), undefined),
+  score: z.pipe(finiteNumber(0), z.transform(clampScore)),
   summary: tolerantString(""),
   categories: stringArray,
   reasons: stringArray,
@@ -461,7 +471,10 @@ const scanMetadataSchema = z.object({
   checkedAt: optionalString,
   cacheHit: tolerantBoolean(),
   partialFailure: tolerantBoolean(),
-  signalCount: finiteNumber(signalNames.length).transform(nonNegative),
+  signalCount: z.pipe(
+    finiteNumber(signalNames.length),
+    z.transform(nonNegative),
+  ),
   durationMs: nonNegativeNumber,
 });
 
@@ -477,8 +490,13 @@ export const SHARE_SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * results from before signing and on anything the sanitizer rejects.
  */
 export const resultShareSchema = z.object({
-  payload: z.string().min(1).max(SHARED_PAYLOAD_MAX_LENGTH),
-  sig: z.string().regex(SHARE_SIGNATURE_PATTERN).optional().catch(undefined),
+  payload: z
+    .string()
+    .check(z.minLength(1), z.maxLength(SHARED_PAYLOAD_MAX_LENGTH)),
+  sig: z.catch(
+    z.optional(z.string().check(z.regex(SHARE_SIGNATURE_PATTERN))),
+    undefined,
+  ),
 });
 
 export type ResultShare = z.infer<typeof resultShareSchema>;
@@ -497,17 +515,17 @@ export interface AnalysisResult {
 export type HistoryEntry = AnalysisResult & { savedAt: string };
 
 // Date.parse alone can silently roll June 31 into July on some engines.
-export const historyTimeSchema = z.iso.datetime({ offset: true }).catch("");
+export const historyTimeSchema = z.catch(z.iso.datetime({ offset: true }), "");
 
 // Construct the schema once. Only the fallback time changes between rows.
 const analysisRecordSchema = z.object({
   id: tolerantString(),
-  url: z.string().trim().min(1),
-  verdict: verdictSchema.optional().catch(undefined),
+  url: z.string().check(z.trim(), z.minLength(1)),
+  verdict: z.catch(z.optional(verdictSchema), undefined),
   signals: signalResultsSchema,
-  threatInfo: threatInfoSchema.nullable().catch(null),
-  metadata: recordSchema.pipe(scanMetadataSchema),
-  share: resultShareSchema.optional().catch(undefined),
+  threatInfo: z.catch(z.nullable(threatInfoSchema), null),
+  metadata: z.pipe(recordSchema, scanMetadataSchema),
+  share: z.catch(z.optional(resultShareSchema), undefined),
 });
 
 export function parseAnalysisResult(
@@ -564,40 +582,45 @@ export function parseApiError(
 
 // Shaped events and their TypeScript types come from the same definitions.
 // Reject malformed completions, but keep the valid rows of a batch.
-const completedResult = z.unknown().transform((value, ctx) => {
-  const result = parseAnalysisResult(value);
-  if (result) return result;
-  ctx.addIssue({
-    code: "custom",
-    message: "Scan completion result is invalid.",
-  });
-  return z.NEVER;
-});
+const completedResult = z.pipe(
+  z.unknown(),
+  z.transform((value, ctx) => {
+    const result = parseAnalysisResult(value);
+    if (result) return result;
+    ctx.issues.push({
+      code: "custom",
+      input: value,
+      message: "Scan completion result is invalid.",
+    });
+    return z.NEVER;
+  }),
+);
 
 const eventError = (fallback: string) =>
-  z
-    .unknown()
-    .optional()
-    .transform((value) => parseApiError(value, fallback));
+  z.pipe(
+    z.optional(z.unknown()),
+    z.transform((value) => parseApiError(value, fallback)),
+  );
 
 export const analyzeEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("scan_started"),
-    scanId: z.string().min(1),
-    url: z.string().min(1),
+    scanId: z.string().check(z.minLength(1)),
+    url: z.string().check(z.minLength(1)),
     cached: tolerantBoolean(),
-    startedAt: z.string().min(1),
+    startedAt: z.string().check(z.minLength(1)),
   }),
-  z
-    .object({
+  z.pipe(
+    z.object({
       type: z.literal("signal_result"),
       name: z.enum(signalNames),
-      result: z.unknown().optional(),
-    })
-    .transform((event) => ({
+      result: z.optional(z.unknown()),
+    }),
+    z.transform((event) => ({
       ...event,
       result: parseSignalResult(event.name, event.result),
     })),
+  ),
   z.object({
     type: z.literal("scan_complete"),
     result: completedResult,
@@ -614,24 +637,25 @@ export const batchEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("batch_started"),
     total: nonNegativeNumber,
-    startedAt: z.string().min(1),
+    startedAt: z.string().check(z.minLength(1)),
   }),
   z.object({
     type: z.literal("url_started"),
     index: nonNegativeNumber,
-    url: z.string().min(1),
+    url: z.string().check(z.minLength(1)),
   }),
-  z
-    .object({
+  z.pipe(
+    z.object({
       type: z.literal("url_complete"),
       index: nonNegativeNumber,
       url: optionalString,
       result: completedResult,
-    })
-    .transform((event) => ({
+    }),
+    z.transform((event) => ({
       ...event,
       url: event.url ?? event.result.url,
     })),
+  ),
   z.object({
     type: z.literal("batch_complete"),
     results: lenientArray(completedResult),
@@ -655,7 +679,7 @@ export type BatchEvent = z.infer<typeof batchEventSchema>;
  */
 export const signalSignatureSchema = z
   .array(z.enum(severities))
-  .length(signalNames.length);
+  .check(z.length(signalNames.length));
 
 export type SignalSignature = z.infer<typeof signalSignatureSchema>;
 
@@ -681,15 +705,15 @@ export type VerdictBasis = z.infer<typeof verdictBasisSchema>;
 
 export const sharedSnapshotSchema = z.object({
   verdict: verdictSchema,
-  url: z.string().max(2048),
-  summary: z.string().max(600),
-  capturedAt: z.string().max(128),
+  url: z.string().check(z.maxLength(2048)),
+  summary: z.string().check(z.maxLength(600)),
+  capturedAt: z.string().check(z.maxLength(128)),
   // Added with the eight-cell strip; links shared before it still parse.
-  signature: signalSignatureSchema.optional().catch(undefined),
+  signature: z.catch(z.optional(signalSignatureSchema), undefined),
   // Added so a recipient's instruction matches the sender's. Links shared
   // before it (or with a malformed basis) still parse and keep the hedged
   // instruction.
-  basis: verdictBasisSchema.optional().catch(undefined),
+  basis: z.catch(z.optional(verdictBasisSchema), undefined),
 });
 
 export type SharedSnapshot = z.infer<typeof sharedSnapshotSchema>;

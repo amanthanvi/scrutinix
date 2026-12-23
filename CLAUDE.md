@@ -147,8 +147,8 @@ tests/
 
 ## Key Patterns
 
-- `lib/domain/schemas.ts` defines the schemas once and infers both event
-  types. `lib/domain/runtime-safety.ts` validates history, cache entries, stream
+- `lib/domain/schemas.ts` uses `zod/mini` to define the schemas and infer both
+  event types. `lib/domain/runtime-safety.ts` validates history, cache entries, stream
   events and shared snapshots. Keep eager client imports of schemas type-only.
   The ordered signal names and missing-data message live in `lib/domain/types.ts`.
 - `use-ndjson-request.ts` loads the validators before the POST. Cancelling or
