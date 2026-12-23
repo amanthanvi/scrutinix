@@ -293,6 +293,9 @@ describe("ResultsSection", () => {
     const checks = screen.getByRole("button", { name: "8 checks" });
     expect(checks.getAttribute("aria-expanded")).toBe("false");
     expect(checks.querySelectorAll("[data-severity]")).toHaveLength(8);
+    expect(document.getElementById("sx-check-index")?.childElementCount).toBe(
+      0,
+    );
     fireEvent.click(checks);
     expect(screen.getByRole("meter", { name: "Threat score" })).toBeTruthy();
     // Summary: five questions, each a heading under "Evidence", no rows.
@@ -319,6 +322,15 @@ describe("ResultsSection", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(checks);
+    expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
+    fireEvent.click(checks);
+    expect(
+      screen.getByRole("button", {
+        name: "Has it been reported?",
+        expanded: true,
+      }),
+    ).toBe(toggle);
     expect(reported?.textContent).toContain(
       "Sources: VirusTotal, Safe Browsing, Threat feeds",
     );
@@ -640,6 +652,7 @@ describe("ResultsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
     expect(await screen.findByText("Looks safe to open.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(screen.getAllByText("Not on any list we checked.")).toHaveLength(1);
     expect(screen.queryByText("No check flagged this link.")).toBeNull();
     expect(

@@ -786,6 +786,9 @@ function Checks({
   shared?: boolean;
   children: ReactNode;
 }) {
+  // Keep opened questions and Full rows intact when the reader folds
+  // the report. A scan whose checks were never opened needs neither.
+  const [opened, setOpened] = useState(open);
   return (
     <section aria-labelledby="sx-evidence-heading" className="sx-evidence">
       <h3
@@ -798,7 +801,10 @@ function Checks({
           className="sx-checks-toggle"
           aria-expanded={open}
           aria-controls="sx-check-index"
-          onClick={() => onChange(!open)}
+          onClick={() => {
+            setOpened(true);
+            onChange(!open);
+          }}
         >
           {SIGNAL_COUNT} checks
           <span className="sx-check-marks" aria-hidden="true">
@@ -815,7 +821,7 @@ function Checks({
         </button>
       </h3>
       <div id="sx-check-index" hidden={!open}>
-        {children}
+        {opened || open ? children : null}
       </div>
     </section>
   );
