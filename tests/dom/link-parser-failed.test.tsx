@@ -109,6 +109,8 @@ describe("when the link parser fails to load", () => {
     const savedAt = "2026-10-06T00:00:02.000Z";
     render(
       <HistoryPanel
+        exportingJson={false}
+        onExportingJsonChange={() => {}}
         entries={[
           { ...storedResult("safe", "https://example.com/"), savedAt },
           {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { retryableChunk } from "@/components/scrutinix/retryable-chunk";
@@ -52,6 +52,8 @@ export function HistorySection() {
     undoClearHistory,
   } = useScanHistory(prepareHistory);
   const [retrying, startRetry] = useTransition();
+  // Another tab can empty the store and unmount the panel during export.
+  const [exportingJson, setExportingJson] = useState(false);
 
   // A first scan can add rows without a read. This also retries a parser
   // preload that failed before validation finished.
@@ -105,6 +107,8 @@ export function HistorySection() {
       historyQuery={historyQuery}
       onHistoryQueryChange={setHistoryQuery}
       onSelect={openStoredResult}
+      exportingJson={exportingJson}
+      onExportingJsonChange={setExportingJson}
       onClear={clearHistory}
       canUndoClear={canUndoClear}
       onUndoClear={undoClearHistory}

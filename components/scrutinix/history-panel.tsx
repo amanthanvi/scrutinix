@@ -25,6 +25,8 @@ interface HistoryListProps {
   historyQuery: string;
   onHistoryQueryChange: (value: string) => void;
   onSelect: (entry: HistoryEntry) => void;
+  exportingJson: boolean;
+  onExportingJsonChange: (pending: boolean) => void;
 }
 
 interface HistoryPanelProps extends HistoryListProps {
@@ -130,6 +132,8 @@ function HistoryList({
   totalCount,
   historyQuery,
   onHistoryQueryChange,
+  exportingJson,
+  onExportingJsonChange,
 }: HistoryListProps) {
   const [page, setPage] = useHistoryPosition("page");
   const today = useSyncExternalStore(watchLocalDay, localDay, () => "");
@@ -227,6 +231,8 @@ function HistoryList({
           </ul>
           <ResultExports
             results={entries}
+            exportingJson={exportingJson}
+            onExportingJsonChange={onExportingJsonChange}
             source={historyQuery.trim() ? "filtered history" : "history"}
             label={
               historyQuery.trim()

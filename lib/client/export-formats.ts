@@ -1,4 +1,5 @@
 import type * as LinkParserModule from "@/lib/client/link-parser";
+import { yieldToBrowser } from "@/lib/client/yield-to-browser";
 import type { AnalysisResult } from "@/lib/domain/types";
 
 /**
@@ -69,4 +70,24 @@ export function resultsToCsv(
 
 export function resultsToJson(results: AnalysisResult[]) {
   return JSON.stringify(results, null, 2);
+}
+
+/** Keep large exports responsive without changing the saved JSON bytes. */
+export async function historyToJson(results: AnalysisResult[]) {
+  if (results.length <= 512) return resultsToJson(results);
+
+  const limit = 128;
+  const parts: BlobPart[] = ["[\n"];
+  for (let i = 0; i < results.length; i += limit) {
+    if (i) {
+      await yieldToBrowser();
+      parts.push(",\n");
+    }
+    // Remove each group's bracket lines. Encode now so the final Blob
+    // only combines bytes instead of encoding the whole file at once.
+    const group = resultsToJson(results.slice(i, i + limit));
+    parts.push(new Blob([group.slice(2, -2)]));
+  }
+  parts.push("\n]");
+  return new Blob(parts);
 }

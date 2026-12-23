@@ -72,6 +72,8 @@ describe("compact link anatomy in result rows", () => {
     };
     render(
       <HistoryPanel
+        exportingJson={false}
+        onExportingJsonChange={() => {}}
         entries={[entry]}
         totalCount={1}
         historyQuery=""
@@ -99,6 +101,8 @@ describe("compact link anatomy in result rows", () => {
     };
     const { container } = render(
       <HistoryPanel
+        exportingJson={false}
+        onExportingJsonChange={() => {}}
         entries={[entry]}
         totalCount={1}
         historyQuery=""

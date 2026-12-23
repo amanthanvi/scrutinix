@@ -319,6 +319,8 @@ describe("history", () => {
     return (
       <>
         <HistoryPanel
+          exportingJson={false}
+          onExportingJsonChange={() => {}}
           entries={entries}
           totalCount={entries.length}
           historyQuery=""

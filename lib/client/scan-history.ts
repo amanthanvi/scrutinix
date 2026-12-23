@@ -10,6 +10,7 @@ import {
   loadResultValidators,
   warmResultValidators,
 } from "@/lib/client/result-validators";
+import { yieldToBrowser } from "@/lib/client/yield-to-browser";
 import type { HistoryEntry } from "@/lib/domain/types";
 import { normalizeUrlInput } from "@/lib/domain/url";
 
@@ -121,16 +122,12 @@ async function readEntries(values: StoredEntry[]): Promise<HistoryEntry[]> {
   // The index holds the original timestamp. Sort by the recovered time,
   // with undated entries last, before choosing the latest scan per link.
   const rows: { entry: HistoryEntry; time: number; order: number }[] = [];
-  const { scheduler } = globalThis as {
-    scheduler?: { yield?: () => Promise<void> };
-  };
   let started = performance.now();
   for (const [index, value] of values.entries()) {
     // A large history can take several frames to validate. Let the browser
     // handle input between slices, without publishing a partial list.
     if (index && index % 64 === 0 && performance.now() - started >= 16) {
-      await (scheduler?.yield?.() ??
-        new Promise((resolve) => setTimeout(resolve, 0)));
+      await yieldToBrowser();
       started = performance.now();
     }
     const entry = sanitizeHistoryEntry(value);
