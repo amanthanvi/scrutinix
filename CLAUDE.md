@@ -423,9 +423,9 @@ tests/
   kind, never dumped.
 
 - **Links from outside**: nothing starts a scan on its own. `/?url=`
-  fills in the Single field (normalized on the server by
-  `resolvePrefill`), the anatomy on paste takes the link apart, and
-  Analyze takes focus (not the field, so a phone's keyboard doesn't cover
+  fills in the Single field. The server normalizes it with `resolvePrefill`
+  and renders the link's anatomy. Edits and expected-site comparisons use
+  the lazy browser parser. Analyze takes focus (not the field, so a phone's keyboard doesn't cover
   the link); it scans only when the person taps Analyze. An invalid or
   unscannable value prefills nothing, silently. The installed app's
   share target (`share_target` in `public/site.webmanifest` →

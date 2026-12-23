@@ -134,6 +134,50 @@ test("a /?url= link fills in the field and waits for Analyze @smoke", async ({
   expect(scans).toHaveLength(1);
 });
 
+test("a prefilled link names its owner before the parser arrives, until edited", async ({
+  page,
+}) => {
+  const scans = recordScans(page);
+  let parserRequested = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes("kitakyushu")) {
+      parserRequested = true;
+      await held;
+    }
+    await route.fulfill({ response, body });
+  });
+  const link = "https://paypal.com.safe.scrutinix.test/login";
+  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+  try {
+    await page.goto(`/?url=${encodeURIComponent(link)}`);
+    const field = await urlField(page);
+    await expect.poll(() => parserRequested).toBe(true);
+    await expect(ownerSentence(anatomy)).toContainText(
+      "This link belongs to scrutinix.test, not paypal.com.",
+    );
+    await expect(statusRegion(page)).toContainText(
+      "This link belongs to scrutinix.test, not paypal.com.",
+    );
+    await field.fill("https://other.example.org/");
+    await expect(anatomy).toHaveCount(0);
+    await expect(statusRegion(page)).toBeEmpty();
+  } finally {
+    release();
+  }
+  await expect(anatomy).toContainText("example.org");
+  await expect(ownerSentence(anatomy)).toHaveCount(0);
+  await expect(
+    anatomy.getByRole("button", { name: /Expecting/ }),
+  ).toBeEnabled();
+  expect(scans).toEqual([]);
+});
+
 test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke", async ({
   page,
 }) => {

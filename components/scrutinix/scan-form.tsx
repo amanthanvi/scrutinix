@@ -13,6 +13,7 @@ import { ScanModes } from "@/components/scrutinix/scan-modes";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { warmResultValidators } from "@/lib/client/result-validators";
+import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import { displayUrlOf } from "@/lib/domain/url";
 import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 
@@ -46,7 +47,11 @@ const BatchInput = retryableChunk(
 
 const PRESS_ANALYZE = "Press Analyze to check it.";
 
-export function ScanForm() {
+export function ScanForm({
+  prefillAnatomy,
+}: {
+  prefillAnatomy?: LinkAnatomy | null;
+}) {
   const {
     active,
     activeTab,
@@ -108,7 +113,8 @@ export function ScanForm() {
   // page moves focus away from Analyze. Only while the link still waits
   // untouched: once the visitor edits it, scans, or switches to Batch, an
   // arrival not yet said never is, and one already said is taken back.
-  const arrival = useLinkAnatomy(prefill);
+  const arrival = useLinkAnatomy(prefillAnatomy ? null : prefill);
+  const original = prefillAnatomy ?? arrival.anatomy;
   // What was said, exactly: a parser that recovers later changes
   // `arrivalMessage`, but only the words said can be taken back.
   const arrivalSaid = useRef<string | null>(null);
@@ -120,8 +126,8 @@ export function ScanForm() {
     activeTab === "single" &&
     singleUrl === prefill &&
     !shownUrl;
-  const owner = arrival.anatomy?.impersonates
-    ? ` ${ownershipSentence(arrival.anatomy.registeredDomain, arrival.anatomy.impersonates)}`
+  const owner = original?.impersonates
+    ? ` ${ownershipSentence(original.registeredDomain, original.impersonates)}`
     : "";
   const arrivalMessage = `${filledIn}${owner} ${PRESS_ANALYZE}`;
   useEffect(() => {
@@ -130,10 +136,10 @@ export function ScanForm() {
       arrivalSaid.current = "";
       return;
     }
-    if (arrival.status === "pending") return;
+    if (!original && arrival.status === "pending") return;
     arrivalSaid.current = arrivalMessage;
     announce(arrivalMessage);
-  }, [filledIn, arrivalWaits, arrival.status, arrivalMessage]);
+  }, [filledIn, arrivalWaits, original, arrival.status, arrivalMessage]);
   useEffect(() => {
     if (!arrivalWaits && arrivalSaid.current) retract(arrivalSaid.current);
   }, [arrivalWaits]);
@@ -214,7 +220,10 @@ export function ScanForm() {
             />
             {pasteUrl ? (
               <div className="sx-address-preview">
-                <InputAnatomy url={pasteUrl} />
+                <InputAnatomy
+                  url={pasteUrl}
+                  initial={pasteUrl === prefill ? prefillAnatomy : null}
+                />
               </div>
             ) : null}
           </>
