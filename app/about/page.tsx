@@ -2,24 +2,27 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 
+import { SectionLink } from "@/components/scrutinix/section-link";
 import {
   LIST_MEASURE,
   PROSE,
   PROSE_MEASURE,
   PublicPageShell,
-  SectionHeading,
+  type ReadingSection,
 } from "@/components/scrutinix/public-page-shell";
-import { SignalCell, cellNames } from "@/components/scrutinix/signal-cell";
-import { capitalize } from "@/lib/domain/copy";
+import {
+  SignalCell,
+  cellNames,
+  checkReadings,
+} from "@/components/scrutinix/signal-cell";
 import {
   CONFIDENCE,
   RULES,
   SCORE_BANDS,
   SCORING_TABLES,
-  type ScoringTable,
+  type ScoringRow,
 } from "@/lib/domain/methodology";
-import { severityWords } from "@/lib/domain/signal-signature";
-import { signalLabels, signalNames } from "@/lib/domain/types";
+import { signalLabels, signalNames, type SignalName } from "@/lib/domain/types";
 
 export const metadata: Metadata = {
   title: "About Scrutinix",
@@ -27,247 +30,331 @@ export const metadata: Metadata = {
     "The exact points, thresholds, and rules Scrutinix uses to turn eight checks into a verdict.",
 };
 
-const BAND_COLOR = {
-  safe: "var(--sx-safe-fg)",
-  suspicious: "var(--sx-suspicious-fg)",
-  malicious: "var(--sx-malicious-fg)",
-  critical: "var(--sx-critical-fg)",
-} as const;
-
-// The same words the strip's accessible names and titles use.
+// Use the same readings as the report.
 const cellLegend = (
   ["malicious", "suspicious", "clear", "neutral", "error", "skipped"] as const
 ).map((severity) => ({
   severity,
-  meaning: capitalize(severityWords[severity]),
+  meaning: checkReadings[severity],
 }));
 
-const DT = "font-medium text-[var(--sx-text)]";
+const DT = "font-semibold text-[var(--sx-text)]";
 const DD = "text-[var(--sx-text-muted)]";
-const TERMS = `${LIST_MEASURE} text-body grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 wrap-break-word sm:grid-cols-[10rem_minmax(0,1fr)]`;
-const BULLETS = `${PROSE_MEASURE} text-body flex list-disc flex-col gap-2.5 pl-5 text-[var(--sx-text-muted)] marker:text-[var(--sx-text-soft)]`;
+const TERMS = `${LIST_MEASURE} sx-terms grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-2 wrap-break-word sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-5`;
+const BULLETS = `${PROSE_MEASURE} flex list-disc flex-col gap-3 pl-5 text-[var(--sx-text-muted)] marker:text-[var(--sx-text-soft)]`;
 
-function ScoringTableView({ table }: { table: ScoringTable }) {
+interface LedgerGroup {
+  check?: SignalName;
+  rows: readonly ScoringRow[];
+}
+
+const scoringTables = SCORING_TABLES.map((table) => ({
+  ...table,
+  groups:
+    table.id === "discounts"
+      ? [{ rows: table.rows }]
+      : signalNames
+          .map((check) => ({
+            check,
+            rows: table.rows.filter((row) => row.check === check),
+          }))
+          .filter((group) => group.rows.length > 0),
+}));
+
+const confidenceSteps: LedgerGroup[] = [
+  {
+    rows: CONFIDENCE.steps.map(({ step, value }) => ({
+      id: step,
+      finding: step,
+      points: value,
+    })),
+  },
+];
+
+/** The figures a value opens with ("62", "12, 22, 32, or 42", "+8 / +4.4"). */
+const FIGURES = /^[+−]?[\d.]+%?(?:(?:, or |, | \/ )[+−]?[\d.]+)*/;
+
+// The ledger's parts are blocks and grids, which can cost a table its
+// semantics in some browsers, so each part names the role it already has.
+/* eslint-disable jsx-a11y-x/no-interactive-element-to-noninteractive-role, jsx-a11y-x/no-redundant-roles */
+
+/** One cell reading exactly as the method states it. The figures stand in
+ * their own column and what qualifies them goes under the finding. */
+function Points({ row }: { row: ScoringRow }) {
+  const figures = FIGURES.exec(row.points)?.[0] ?? row.points;
+  const [, separator, qualifier] =
+    /^(,? ?)(.*)$/.exec(row.points.slice(figures.length)) ?? [];
   return (
-    <div className="flex flex-col gap-3">
-      <table
-        id={`points-${table.id}`}
-        className={`${LIST_MEASURE} text-body w-full table-fixed border-collapse wrap-break-word`}
-      >
-        <caption className="text-body pb-3 text-left font-medium text-[var(--sx-text)]">
-          {table.caption}
-        </caption>
-        <thead>
-          <tr className="text-meta border-b border-[var(--sx-border)] text-left text-[var(--sx-text-soft)]">
-            <th scope="col" className="pb-2 font-normal">
-              Finding
-            </th>
-            <th scope="col" className="w-[38%] pb-2 pl-4 font-normal sm:w-56">
-              Points
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row) => (
-            <tr
-              key={row.id}
-              className="border-b border-[var(--sx-border)] align-baseline"
-            >
-              <th
-                scope="row"
-                className="py-2.5 text-left font-normal text-pretty text-[var(--sx-text-muted)]"
-              >
-                {row.finding}
-              </th>
-              <td className="py-2.5 pl-4 font-medium text-pretty text-[var(--sx-text)] tabular-nums">
-                {row.points}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {table.notes.map((note) => (
-        <p key={note} className={`${PROSE} text-meta`}>
-          {note}
-        </p>
-      ))}
-    </div>
+    <td role="cell">
+      <span className="sx-figure" data-many={/[ ,]/.test(figures) || undefined}>
+        {figures}
+      </span>
+      {qualifier ? (
+        <>
+          <span className="sr-only">{separator}</span>
+          <span className="sx-ledger-note">{qualifier}</span>
+        </>
+      ) : null}
+      {row.convicts ? (
+        <>
+          <span className="sr-only">. </span>
+          <span className="sx-ledger-convicts">
+            At least Malicious by itself
+          </span>
+        </>
+      ) : null}
+    </td>
   );
 }
 
-export default function AboutPage() {
+/** Named by a heading in front of it, or by a caption only a screen reader
+ * gets where the control that opens it already says what it is. */
+function Ledger({
+  labelledBy,
+  caption,
+  columns,
+  groups,
+}: {
+  labelledBy?: string;
+  caption?: string;
+  columns: readonly [finding: string, points: string];
+  groups: readonly LedgerGroup[];
+}) {
   return (
-    <PublicPageShell
-      title="How a scan becomes a verdict."
-      lead="Eight checks run at the same time and add up to one score. Lists of known bad links count the most; checks of the link itself keep the answer useful when a list is down."
-    >
-      <section id="scoring" className="flex scroll-mt-6 flex-col gap-4">
-        <SectionHeading>Scoring</SectionHeading>
-        <dl className={TERMS}>
-          <dt className={DT}>Moves the verdict</dt>
-          <dd className={DD}>
-            Google Safe Browsing; threat feeds (URLhaus, OpenPhish, ThreatFox,
-            Spamhaus DBL, SURBL); VirusTotal; the link pattern model, a small
-            model that runs on our server and reads only the link&apos;s text.
-          </dd>
-          <dt className={DT}>Supporting</dt>
-          <dd className={DD}>
-            The site&apos;s security certificate, domain age and registrar,
-            unusual DNS records, redirects.
-          </dd>
-          <dt className={DT}>Adding up</dt>
-          <dd className={DD}>
-            Every finding adds points, listed in full below. The total is kept
-            between 0 and 100 and sets the band.
-          </dd>
-        </dl>
-      </section>
+    <table role="table" aria-labelledby={labelledBy} className="sx-ledger">
+      {caption ? <caption className="sr-only">{caption}</caption> : null}
+      <thead role="rowgroup">
+        <tr role="row">
+          {columns.map((column) => (
+            <th key={column} role="columnheader" scope="col">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {groups.map(({ check, rows }) => (
+        <tbody key={check ?? "all"} role="rowgroup">
+          {check ? (
+            <tr role="row" className="sx-ledger-check">
+              <th
+                id={`points-${check}`}
+                role="rowheader"
+                scope="rowgroup"
+                colSpan={2}
+                tabIndex={-1}
+              >
+                <span
+                  className="sx-tag"
+                  aria-hidden="true"
+                  data-n={signalNames.indexOf(check) + 1}
+                />
+                {cellNames[check]}
+              </th>
+            </tr>
+          ) : null}
+          {rows.map((row) => (
+            <tr key={row.id} role="row" className="sx-ledger-row">
+              <th role="rowheader" scope="row">
+                {row.finding}
+              </th>
+              <Points row={row} />
+            </tr>
+          ))}
+        </tbody>
+      ))}
+    </table>
+  );
+}
 
-      <section className="flex flex-col gap-4">
-        <SectionHeading>Score bands</SectionHeading>
+/* eslint-enable jsx-a11y-x/no-interactive-element-to-noninteractive-role, jsx-a11y-x/no-redundant-roles */
+
+const sections: ReadingSection[] = [
+  {
+    id: "scoring",
+    title: "Scoring",
+    body: (
+      <dl className={TERMS}>
+        <dt className={DT}>Moves the verdict</dt>
+        <dd className={DD}>
+          Google Safe Browsing, VirusTotal, the threat feeds (URLhaus,
+          OpenPhish, ThreatFox, Spamhaus DBL and SURBL) and the link pattern
+          model. The model reads the link text on our server.
+        </dd>
+        <dt className={DT}>Supporting</dt>
+        <dd className={DD}>
+          The site&apos;s security certificate, domain age and registrar,
+          unusual DNS records, redirects.
+        </dd>
+        <dt className={DT}>Adding up</dt>
+        <dd className={DD}>
+          The verdict depends on the total points, capped at 100.
+        </dd>
+      </dl>
+    ),
+  },
+  {
+    id: "bands",
+    title: "Score bands",
+    body: (
+      <>
         <p className={PROSE}>
-          The score runs from 0 to 100. Unknown and Error results show no score:
-          the site didn&apos;t respond or the scan failed, so a number would
-          claim more than we know. Reputation checks still run on Unknown
-          results and are listed with the result.
+          A higher score means more risk. Unknown and Error results have no
+          score because the site didn&apos;t respond or the scan failed. You can
+          still read the reputation checks on an Unknown result.
         </p>
-        <dl className="max-w-xs border-t border-b border-t-[var(--sx-text)] border-b-[var(--sx-border)]">
+        <dl className="sx-score-bands">
           {SCORE_BANDS.map((band) => (
             <div
               key={band.verdict}
-              className="flex items-center justify-between gap-3 border-b border-[var(--sx-border)] py-2.5 last:border-b-0"
+              style={{
+                backgroundColor: `var(--sx-${band.verdict}-surface)`,
+                color: `var(--sx-${band.verdict}-fg)`,
+              }}
             >
-              <dt className="text-body font-mono text-[var(--sx-text-muted)]">
+              <dt className="text-meta tabular-nums">
                 {band.min}–{band.max}
               </dt>
-              <dd
-                className="text-body font-semibold"
-                style={{ color: BAND_COLOR[band.verdict] }}
-              >
-                {band.label}
-              </dd>
+              <dd className="font-semibold">{band.label}</dd>
             </div>
           ))}
         </dl>
-      </section>
-
-      <section id="points" className="flex scroll-mt-6 flex-col gap-10">
+      </>
+    ),
+  },
+  {
+    id: "points",
+    title: "Points for each finding",
+    body: (
+      <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-4">
-          <SectionHeading>Points for each finding</SectionHeading>
           <p className={PROSE}>
-            These are the numbers the scanner uses, not a simplified version. A
-            check that found nothing adds nothing.
+            Checks keep their report numbers. A clean check adds no points.
           </p>
+          <ul role="list" aria-label="Points by check" className="sx-checks">
+            {signalNames.map((name, index) => (
+              <li key={name}>
+                <span
+                  className="sx-tag"
+                  aria-hidden="true"
+                  data-n={index + 1}
+                />
+                <SectionLink
+                  targetId={`points-${name}`}
+                  className=""
+                  updateHash
+                >
+                  {cellNames[name]}
+                </SectionLink>
+              </li>
+            ))}
+            {scoringTables
+              .filter((table) => table.id === "discounts")
+              .map((table) => (
+                <li key={table.id}>
+                  <SectionLink
+                    targetId={`points-${table.id}`}
+                    className=""
+                    updateHash
+                  >
+                    {table.caption}
+                  </SectionLink>
+                </li>
+              ))}
+          </ul>
         </div>
-        {SCORING_TABLES.map((table) => (
-          <ScoringTableView key={table.id} table={table} />
+        {scoringTables.map((table) => (
+          <div key={table.id} className="flex flex-col gap-3">
+            <h3
+              id={`points-${table.id}`}
+              tabIndex={-1}
+              className="sx-ledger-title"
+            >
+              {table.caption}
+            </h3>
+            <Ledger
+              labelledBy={`points-${table.id}`}
+              columns={["Finding", "Points"]}
+              groups={table.groups}
+            />
+            {table.notes.map((note) => (
+              <p key={note} className={`${PROSE} text-meta`}>
+                {note}
+              </p>
+            ))}
+          </div>
         ))}
-      </section>
-
-      <section id="rules" className="flex scroll-mt-6 flex-col gap-4">
-        <SectionHeading>The rules</SectionHeading>
-        <dl className={TERMS}>
-          {RULES.map((rule) => (
-            <Fragment key={rule.term}>
-              <dt className={DT}>{rule.term}</dt>
-              <dd className={DD}>{rule.text}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      </section>
-
-      <section id="confidence" className="flex scroll-mt-6 flex-col gap-4">
-        <SectionHeading>Confidence</SectionHeading>
+      </div>
+    ),
+  },
+  {
+    id: "rules",
+    title: "The rules",
+    body: (
+      <dl className={TERMS}>
+        {RULES.map((rule) => (
+          <Fragment key={rule.term}>
+            <dt className={DT}>{rule.term}</dt>
+            <dd className={DD}>{rule.text}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    ),
+  },
+  {
+    id: "confidence",
+    title: "Confidence",
+    body: (
+      <>
         <p className={PROSE}>
-          Confidence says how much of the picture we saw. It&apos;s a figure
-          from 0 to 100% that we show as a word: High from {CONFIDENCE.high}%,
-          Moderate from {CONFIDENCE.moderate}%, Low below that.
+          Confidence tells you how much evidence we have. We show High from{" "}
+          {CONFIDENCE.high}%, Moderate from {CONFIDENCE.moderate}% and Low below
+          that.
         </p>
         <ul className={BULLETS}>
           {CONFIDENCE.caps.map((cap) => (
             <li key={cap}>{cap}</li>
           ))}
         </ul>
-        <details className="sx-disclosure">
+        <details className="sx-breakdown">
           <summary className="text-body inline-flex min-h-11 items-center gap-2 font-medium text-[var(--sx-text-muted)] hover:text-[var(--sx-text)]">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 8 8"
-              className="sx-chevron size-2 fill-current"
-            >
-              <path d="M2 0l4 4-4 4z" />
-            </svg>
             How the figure adds up
           </summary>
-          <table
-            className={`${LIST_MEASURE} text-body mt-2 w-full table-fixed border-collapse wrap-break-word`}
-          >
-            <caption className="sr-only">
-              How the confidence figure adds up, before the limits above. The
-              major lists are VirusTotal, Google Safe Browsing, and the threat
-              feeds.
-            </caption>
-            <thead>
-              <tr className="text-meta border-b border-[var(--sx-border)] text-left text-[var(--sx-text-soft)]">
-                <th scope="col" className="pb-2 font-normal">
-                  For
-                </th>
-                <th
-                  scope="col"
-                  className="w-[38%] pb-2 pl-4 font-normal sm:w-56"
-                >
-                  Percentage points
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {CONFIDENCE.steps.map((row) => (
-                <tr
-                  key={row.step}
-                  className="border-b border-[var(--sx-border)] align-baseline"
-                >
-                  <th
-                    scope="row"
-                    className="py-2.5 text-left font-normal text-pretty text-[var(--sx-text-muted)]"
-                  >
-                    {row.step}
-                  </th>
-                  <td className="py-2.5 pl-4 font-medium text-pretty text-[var(--sx-text)] tabular-nums">
-                    {row.value}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Ledger
+            caption="How the confidence figure adds up, before the limits above. The major lists are VirusTotal, Google Safe Browsing, and the threat feeds."
+            columns={["For", "Percentage points"]}
+            groups={confidenceSteps}
+          />
           <p className={`${PROSE} text-meta mt-3`}>{CONFIDENCE.footnote}</p>
         </details>
         <p className={PROSE}>
           Any check that didn&apos;t finish is named next to the verdict.
         </p>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <SectionHeading>Reading the eight cells</SectionHeading>
+      </>
+    ),
+  },
+  {
+    id: "cells",
+    title: "Reading the eight checks",
+    body: (
+      <>
         <p className={PROSE}>
-          Every result shows one cell per check, always in the same order:{" "}
-          {signalNames
-            .map((name) =>
-              cellNames[name] === signalLabels[name]
+          Each number identifies one check. Select a check in Summary to jump to
+          the question it helps answer. In Full, the same number opens the
+          check&apos;s details.
+        </p>
+        <ol className="sx-cell-order">
+          {signalNames.map((name) => (
+            <li key={name}>
+              {cellNames[name] === signalLabels[name]
                 ? cellNames[name]
-                : `${cellNames[name]} (${signalLabels[name]})`,
-            )
-            .join(", ")}
-          . Each cell leads to its check&apos;s evidence: in Summary, the
-          question that cites it; in Full, its row. Each kind of answer has its
-          own shape as well as its colour. A cell that found nothing is a thin
-          gray dash, never green: green is kept for a Safe verdict, so a quiet
-          check never reads as an endorsement. The threat feeds&apos; cell reads
-          Flagged the link only for a listing strong enough to convict, or a
-          high-confidence Spamhaus DBL or SURBL listing; a listing of other
-          links on the same site, or a weaker listing, reads Found a warning
-          sign. The certificate&apos;s cell reads Didn&apos;t apply for a
-          plain-HTTP link that never moves to HTTPS and whose site offers no
-          HTTPS a browser would use instead.
+                : `${cellNames[name]} (${signalLabels[name]})`}
+            </li>
+          ))}
+        </ol>
+        <p className={PROSE}>
+          A dash means this check found no warning signs. Partial means the
+          check could only answer part of the question. Only the overall verdict
+          can say Safe.
         </p>
         <ul
           role="list"
@@ -289,53 +376,83 @@ export default function AboutPage() {
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <SectionHeading>Which site a link belongs to</SectionHeading>
         <p className={PROSE}>
-          The part of a link that decides who controls it is the registered
-          domain, the name just before the ending such as .com or .co.uk.
-          Everything to its left can be chosen freely by the owner, so
-          paypal.com.secure-login.xyz belongs to secure-login.xyz. Scrutinix
-          shows the registered domain in bold and says so plainly when the rest
-          of the link spells out a different site.
+          Threat feeds flag a link when a listing alone establishes a threat, or
+          when Spamhaus DBL or SURBL return a high-confidence listing. A weaker
+          listing, or a listing for other links on the same site, counts as a
+          warning sign.
         </p>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <SectionHeading>Using the scanner</SectionHeading>
-        <ul className={BULLETS}>
-          <li>
-            Summary answers five plain questions, each naming the checks it
-            rests on; Full lists all eight checks. Each Full row expands to its
-            evidence: engines, certificate fields, redirect hops.
-          </li>
-          <li>
-            Batch checks up to 10 links at once. Rows resolve independently;
-            open any finished row in the{" "}
-            <Link href="/#scan-console" className="sx-link">
-              scanner
-            </Link>{" "}
-            for the full result.
-          </li>
-          <li>
-            Saved scans stay on this device unless you export or share them. See{" "}
-            <Link href="/privacy" className="sx-link">
-              privacy
-            </Link>{" "}
-            for what the server still processes.
-          </li>
-        </ul>
-      </section>
-
-      <section id="name" className="flex scroll-mt-6 flex-col gap-4">
-        <SectionHeading>The name</SectionHeading>
         <p className={PROSE}>
-          Scrutinix (SCROO-tih-nix), from scrutiny: looking closely before you
-          trust something.
+          The certificate check shows Didn&apos;t apply for a plain HTTP link
+          that never moves to HTTPS and whose site offers no HTTPS a browser
+          would use instead.
         </p>
-      </section>
-    </PublicPageShell>
+      </>
+    ),
+  },
+  {
+    id: "domain",
+    title: "Which site a link belongs to",
+    body: (
+      <>
+        <p className={PROSE}>
+          Look for the registered domain. It includes the ending, such as .com
+          or .co.uk, and the name immediately before it. The owner can choose
+          the labels to its left.
+        </p>
+        <p className="sx-reading-example">
+          <code>
+            paypal.com.<mark>secure-login.xyz</mark>
+          </code>
+        </p>
+        <p className={PROSE}>
+          This address belongs to secure-login.xyz. Its owner added paypal.com
+          on the left.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "scanner",
+    title: "Using the scanner",
+    body: (
+      <ul className={BULLETS}>
+        <li>
+          Select a question in Summary for an explanation. Full shows the
+          details of all eight checks.
+        </li>
+        <li>
+          Batch takes up to 10 links, one per line. Select a row to open its
+          report or download completed results as CSV or JSON.
+        </li>
+        <li>
+          Saved scans stay on this device unless you export or share them. See{" "}
+          <Link href="/privacy" className="sx-link">
+            privacy
+          </Link>{" "}
+          for what the server still processes.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: "name",
+    title: "The name",
+    body: (
+      <p className={PROSE}>
+        Scrutinix (SCROO-tih-nix) comes from scrutiny, looking closely before
+        you trust something.
+      </p>
+    ),
+  },
+];
+
+export default function AboutPage() {
+  return (
+    <PublicPageShell
+      title="How a scan becomes a verdict."
+      lead="Scrutinix weighs eight checks. Reports of known threats count most."
+      sections={sections}
+    />
   );
 }

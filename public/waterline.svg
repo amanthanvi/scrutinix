@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="112" viewBox="0 0 360 112" fill="currentColor">
+  <!-- The harbor in one ink. The ends of the ripples taper into the page. -->
+  <path opacity=".23" d="m45 81 38-6 10 1 21-8 16 5 28-9 15 2 35-16 9 1 12-7 26 13 18-4 20 5 10-1 43 24Z"/>
+  <path opacity=".45" d="m133 81 32-5 23-7 19-1 32-11 9 3 12-3 32 8 14-4 12 7 12 2 22 11Z"/>
+  <path opacity=".7" d="m176 81 25-5 22-8 11 3 40-7 36 6 14 6 32 5Z"/>
+  <!-- The lookout, the keeper's house and the treeline. -->
+  <path d="m224 82 11-8 12-1 12-8 19-4 11 5 11-1 11 8 17 2 13 7Z"/>
+  <path d="M267 21v-3a1.3 1.3 0 0 1 2.6 0v3l8.4 6h-19Zm-6 8h3v7h9v-7h3v7h3v3h-21v-3h3Zm0 12h15l.5 4-16.5 6Zm-1.5 14 17.5-6.5 2 18h-21Zm22 1 7-8h11l7 8Zm2 1h19v11h-19Z"/>
+  <path d="m226 73 6-11-3 1 5-9-2 1 3-11 3 11-2-1 5 9-3-1 6 11Zm13-2 5-9-2 1 4-8-2 1 3-10 3 10-2-1 4 8-2-1 5 9Z"/>
+  <path d="m301 70 7-11-4 1 6-11-2 1 4-14 3 14-2-1 6 11-3-1 7 13Zm16 4 5-9-2 1 4-8-2 1 3-12 3 12-2-1 4 8-2-1 5 10Z"/>
+  <!-- Boat and three gulls. -->
+  <path d="M78 77h55l-7 6H86Zm28-45h1.8v43H106Zm-2 6-2 36H82q16-17 22-36Zm6 6q4 12 17 30h-17Zm-4-12-15-3 15-2Z"/>
+  <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M156 21q6-1 9 3 1-3 7-5m-27 15q4-1 6 2 1-2 5-3m32-21q5 0 7 3 2-4 7-4"/>
+  <!-- Reflections. -->
+  <path d="M0 84h360l-44 3 19 2-60 1 18 2-36 3-49-3 28-1-66-3 23-1Zm55 6 60-2 38 2-27 2H83Zm87 6 52-2 31 2-52 2Zm87 2 66-1-29 3Zm-145-2h43l-18 2Zm16 5h35l-17 2Zm50 3 62-3 41 2-50 3Zm19 6 34-1-11 3Z"/>
+</svg>

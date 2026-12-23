@@ -1,6 +1,37 @@
 import { describe, expect, it } from "vitest";
 
-import { extractSharedLink, resolvePrefill } from "@/lib/domain/share-launch";
+import {
+  extractSharedLink,
+  linkFromMessage,
+  resolvePrefill,
+} from "@/lib/domain/share-launch";
+
+describe("linkFromMessage", () => {
+  it("keeps a fragment and drops the surrounding message", () => {
+    expect(
+      linkFromMessage("My parcel is here (https://example.org/#/post)."),
+    ).toBe("https://example.org/#/post");
+    expect(
+      linkFromMessage(
+        "See this document\nhttps://example.org/paper\nThank you",
+      ),
+    ).toBe("https://example.org/paper");
+  });
+
+  it("doesn't silently choose between sites or change a literal address", () => {
+    for (const text of [
+      "https://one.example/path!",
+      "one.example\nhttps://two.example",
+      "Go to one.example or https://two.example",
+      "https://two.example/ or go to www.one.example/path",
+      "See https://one.example and https://two.example",
+      "See http://localhost",
+      "no link here",
+    ]) {
+      expect(linkFromMessage(text)).toBeNull();
+    }
+  });
+});
 
 describe("extractSharedLink", () => {
   it("takes the link Android puts inside the shared text", () => {

@@ -3,20 +3,18 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { announce, retract } from "@/components/ui/announcer";
+import { getToast } from "@/components/ui/lazy-toaster";
 
-import {
-  type Tab,
-  useAnalyzerRuntime,
-} from "@/components/scrutinix/analyzer-runtime";
+import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { InputAnatomy } from "@/components/scrutinix/input-anatomy";
 import { retryableChunk } from "@/components/scrutinix/retryable-chunk";
-import { SingleInput } from "@/components/scrutinix/input-panels";
+import { BatchFrame, SingleInput } from "@/components/scrutinix/input-panels";
 import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
+import { ScanModes } from "@/components/scrutinix/scan-modes";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { warmResultValidators } from "@/lib/client/result-validators";
-import { displayUrlOf, normalizeUrlInput } from "@/lib/domain/url";
+import { displayUrlOf } from "@/lib/domain/url";
 import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 
 // A failed chunk stays inside the Batch panel: Single and any result on
@@ -31,64 +29,73 @@ const loadBatchInput = retryableChunk(
 
 const BatchInput = dynamic(() => loadBatchInput(), {
   loading: () => (
-    <div aria-busy="true" className="flex flex-col gap-3">
-      <Textarea
-        rows={5}
-        aria-hidden="true"
-        tabIndex={-1}
-        disabled
-        className="text-body invisible resize-y font-mono"
-      />
-      <p aria-hidden="true" className="text-meta invisible">
-        One link per line, up to 10. Cmd/Ctrl+Enter starts the batch.
-      </p>
-      <div
-        aria-hidden="true"
-        className="invisible flex flex-wrap items-center gap-2"
-      >
-        <Button tabIndex={-1} disabled className="h-12 px-6">
+    <BatchFrame
+      loading
+      actions={
+        <Button tabIndex={-1} disabled className="h-12 px-6" variant="primary">
           Start batch
         </Button>
-      </div>
-    </div>
+      }
+    >
+      <Textarea
+        rows={4}
+        tabIndex={-1}
+        disabled
+        placeholder="Loading batch editor…"
+        className="text-body resize-y font-mono leading-7"
+      />
+    </BatchFrame>
   ),
 });
 
 const PRESS_ANALYZE = "Press Analyze to check it.";
-
-function StreamError({ message }: { message: string }) {
-  return (
-    <p role="alert" className="text-body mt-4 text-[var(--sx-danger-fg)]">
-      {message}
-    </p>
-  );
-}
 
 export function ScanForm() {
   const {
     active,
     activeTab,
     batch,
+    batchEdited,
     batchInput,
     formError,
     inputEditedSinceResult,
     prefill,
+    reportOnly,
     scan,
     setActiveTab,
     setBatchInput,
     setFormError,
     shared,
     singleUrl,
+    typed,
     startBatchScan,
     startSingleScan,
     updateSingleUrl,
   } = useAnalyzerRuntime().form;
+  const focusPastedList = useRef(false);
 
   // Arrived through `?url=`: the link is in the field and taken apart
   // below it, and Analyze holds focus for the tap (or Enter) that scans it.
   // Not the field: on a phone that would raise the keyboard over the link.
   useEffect(() => {
-    if (prefill) document.getElementById("sx-analyze")?.focus();
+    if (prefill) {
+      document.getElementById("sx-analyze")?.focus();
+      return;
+    }
+    // "Check a link" at the end of a reading page asks for the editor.
+    // Leave every ordinary arrival, shared report and restored visit alone.
+    if (window.location.hash !== "#scan-console") return;
+    const frame = requestAnimationFrame(() => {
+      const field = document.getElementById("sx-url-input");
+      if (
+        field instanceof HTMLInputElement &&
+        !field.value &&
+        document.activeElement === document.body &&
+        !document.getElementById("sx-verdict-heading")
+      )
+        field.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [prefill]);
 
   // The link on screen already (a result, a running scan, or a shared
@@ -137,7 +144,6 @@ export function ScanForm() {
 
   // The link in the field, taken apart before a scan: only while it is a
   // valid web link that isn't already the one on screen.
-  const typed = normalizeUrlInput(singleUrl);
   // Shown with its fragment ("#/login"), which the scan itself never sees,
   // so a fragment alone doesn't make it a different link.
   const pasteUrl =
@@ -148,6 +154,7 @@ export function ScanForm() {
   return (
     <section
       id="scan-console"
+      hidden={reportOnly}
       aria-label="Scan console"
       onFocusCapture={warmResultValidators}
     >
@@ -160,89 +167,90 @@ export function ScanForm() {
       {arrivalWaits ? (
         <p className="sr-only">{`${filledIn} ${PRESS_ANALYZE}`}</p>
       ) : null}
-      {/* Manual activation: arrows move focus, Enter or Space switches.
-          A screen reader moves focus as it reads (VoiceOver's VO-Right),
-          and a tab that switched on focus swapped Single and its result
-          for an empty Batch under the reader. */}
-      <Tabs
-        value={activeTab}
-        activationMode="manual"
-        onValueChange={(value) => {
-          setActiveTab(value as Tab);
+      <ScanModes
+        active={activeTab}
+        onChoose={(mode) => {
+          if (mode === activeTab) return;
+          focusPastedList.current = false;
+          setActiveTab(mode);
           setFormError(null);
         }}
-        className="gap-5"
-      >
-        <TabsList aria-label="Scan mode">
-          <TabsTrigger value="single">Single</TabsTrigger>
-          {/* The hint says what Batch is without joining the tab's name.
-              (Safari still reads it with the name, "Batch up to 10 links";
-              an aria-label "Batch" would hide visible text from the name,
-              which voice control needs.) */}
-          <TabsTrigger
-            value="batch"
-            aria-describedby="sx-batch-tab-hint"
-            className="flex-wrap gap-x-1.5"
-          >
-            Batch
-            <span
-              id="sx-batch-tab-hint"
-              aria-hidden="true"
-              className="font-normal text-[var(--sx-text-soft)]"
-            >
-              up to 10 links
-            </span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="single" className="mt-0">
-          <SingleInput
-            url={singleUrl}
-            onUrlChange={(value) => {
-              setFormError(null);
-              updateSingleUrl(value);
-            }}
-            error={activeTab === "single" ? formError : null}
-            streaming={scan.state.isStreaming}
-            // A shared link's band (verified or not) counts as a result on
-            // screen: its scan button ("Run a fresh scan", or "Scan this
-            // link" when unverified) is then the one primary action.
-            showingResult={
-              (Boolean(active) ||
-                (Boolean(shared) && !scan.state.isStreaming)) &&
-              !inputEditedSinceResult
-            }
-            onSubmit={() => void startSingleScan()}
-            onCancel={scan.cancelScan}
-          />
-          {pasteUrl ? (
-            <div className="mt-7 sm:mt-9">
-              <InputAnatomy url={pasteUrl} />
-            </div>
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="batch" className="mt-0">
+        single={
+          <>
+            <SingleInput
+              url={singleUrl}
+              onPasteList={(list) => {
+                // Never change the submitted list, another draft or the
+                // single link that was in the field before this paste.
+                if (batchInput.trim() || batch.state.isStreaming) {
+                  void getToast().then((toast) =>
+                    toast(
+                      "You copied more than one link. Paste into Batch to add to your existing list.",
+                    ),
+                  );
+                  return;
+                }
+                setFormError(null);
+                setBatchInput(list);
+                focusPastedList.current = true;
+                setActiveTab("batch");
+                announce(
+                  "Links pasted into Batch. Review the list before starting.",
+                );
+              }}
+              onUrlChange={(value) => {
+                setFormError(null);
+                updateSingleUrl(value);
+              }}
+              error={activeTab === "single" ? formError : null}
+              streaming={scan.state.isStreaming}
+              offerExample={!shownUrl && !singleUrl && !formError}
+              // A shared link's band (verified or not) counts as a result on
+              // screen: its scan button ("Run a fresh scan", or "Scan this
+              // link" when unverified) is then the one primary action.
+              showingResult={
+                (Boolean(active) ||
+                  (Boolean(shared) && !scan.state.isStreaming)) &&
+                !inputEditedSinceResult
+              }
+              onSubmit={() => void startSingleScan()}
+              onCancel={scan.cancelScan}
+            />
+            {pasteUrl ? (
+              <div className="sx-address-preview">
+                <InputAnatomy url={pasteUrl} />
+              </div>
+            ) : null}
+          </>
+        }
+        batch={
           <BatchInput
             value={batchInput}
-            onChange={(value) => {
-              setFormError(null);
-              setBatchInput(value);
+            onReady={(field) => {
+              if (focusPastedList.current) {
+                focusPastedList.current = false;
+                field.focus();
+              }
             }}
-            error={activeTab === "batch" ? formError : null}
+            onChange={setBatchInput}
             streaming={batch.state.isStreaming}
-            onSubmit={() => void startBatchScan()}
+            onSubmit={startBatchScan}
             onCancel={batch.cancelBatch}
-            results={batch.state.results}
+            submitted={
+              !batchEdited &&
+              !batch.state.error &&
+              (batch.state.isStreaming ||
+                (batch.state.results.length > 0 &&
+                  batch.state.items.length === batch.state.results.length))
+            }
           />
-        </TabsContent>
-      </Tabs>
+        }
+      />
 
-      {scan.state.error ? (
-        <StreamError message={scan.state.error.message} />
-      ) : null}
-      {batch.state.error ? (
-        <StreamError message={batch.state.error.message} />
+      {activeTab === "single" && !active && !formError && scan.state.error ? (
+        <p role="alert" className="text-body mt-4 text-[var(--sx-danger-fg)]">
+          {scan.state.error.message}
+        </p>
       ) : null}
     </section>
   );

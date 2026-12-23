@@ -41,11 +41,13 @@ const nextConfig: NextConfig = {
     // Share images read Geist from the installed package and the vendored
     // Newsreader cuts from fonts/newsreader (lib/og/fonts.ts).
     "/og/result": [
+      "./public/waterline.svg",
       "./node_modules/geist/dist/fonts/geist-sans/*.ttf",
       "./node_modules/geist/dist/fonts/geist-mono/GeistMono-Medium.ttf",
       "./fonts/newsreader/*.ttf",
     ],
     "/opengraph-image": [
+      "./public/harbor.svg",
       "./node_modules/geist/dist/fonts/geist-sans/*.ttf",
       "./node_modules/geist/dist/fonts/geist-mono/GeistMono-Medium.ttf",
       "./fonts/newsreader/*.ttf",

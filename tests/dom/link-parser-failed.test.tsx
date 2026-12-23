@@ -72,7 +72,7 @@ describe("when the link parser fails to load", () => {
 
     const shown = band();
     // Neutral, no score, and why in place of the confidence line.
-    expect(shown.getAttribute("style")).toContain("var(--sx-unknown-surface)");
+    expect(shown.getAttribute("style")).toContain("var(--sx-unknown-fg)");
     expect(within(shown).queryByRole("meter")).toBeNull();
     expect(
       within(shown).getByText("Check the link's address before you open it."),
@@ -183,8 +183,9 @@ describe("when the link parser fails to load", () => {
     fireEvent.click(screen.getByRole("button", { name: /^open / }));
 
     const shown = band();
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(shown.getAttribute("aria-label")).toBe("Scan result: Malicious");
-    expect(within(shown).getByRole("meter")).toBeTruthy();
+    expect(screen.getByRole("meter")).toBeTruthy();
     unmount();
   });
 });

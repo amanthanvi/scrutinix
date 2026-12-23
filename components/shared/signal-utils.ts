@@ -14,7 +14,7 @@ import {
   humanizeToken,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
-import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
+import { pageForward, REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
 import type {
   DNSData,
   GoogleSafeBrowsingData,
@@ -175,6 +175,9 @@ export function getSignalSummary(
           : "The site didn't respond when we tried to open it.";
       }
 
+      if (pageForward(d)) {
+        return "The page forwards to an address we didn't check.";
+      }
       return d.totalHops === 0
         ? "Resolved without redirects."
         : `${countOf(d.totalHops, "redirect")} to ${d.finalUrl}.`;
@@ -310,7 +313,7 @@ export function getSignalDetailEntries(
       const d = data as GoogleSafeBrowsingData;
       return (d.matches ?? []).map((m) => ({
         label: capitalize(describeSafeBrowsingThreat(m.threatType)),
-        value: `${humanizeToken(m.platformType)} / ${humanizeToken(m.threatEntryType)}`,
+        value: `${m.threatEntryType === "URL" ? "Link" : capitalize(humanizeToken(m.threatEntryType))} on ${m.platformType === "ANY_PLATFORM" ? "any platform" : humanizeToken(m.platformType)}`,
       }));
     }
     case "threatFeeds": {

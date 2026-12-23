@@ -25,8 +25,13 @@ const HistoryPanel = dynamic(() => loadHistoryPanel(), {
 });
 
 export function HistorySection() {
-  const { drainHistoryQueue, historyQueue, openStoredResult } =
-    useAnalyzerRuntime().history;
+  const {
+    afterReport,
+    drainHistoryQueue,
+    historyQueue,
+    openStoredResult,
+    position,
+  } = useAnalyzerRuntime().history;
   const {
     addResults,
     canUndoClear,
@@ -70,7 +75,11 @@ export function HistorySection() {
           size="sm"
           aria-busy={retrying || undefined}
           onClick={() => {
-            if (!retrying) startRetry(retryHistory);
+            if (retrying) return;
+            // Retry is an explicit request to see the saved rows. The
+            // list reads this when it remounts after a successful load.
+            if (afterReport) position.write("expanded", true);
+            startRetry(retryHistory);
           }}
         >
           {retrying ? "Loading history…" : "Retry history"}
@@ -84,6 +93,7 @@ export function HistorySection() {
 
   return (
     <HistoryPanel
+      afterReport={afterReport}
       entries={filteredEntries}
       totalCount={entries.length}
       historyQuery={historyQuery}

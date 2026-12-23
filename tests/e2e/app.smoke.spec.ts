@@ -14,6 +14,9 @@ import {
   spokenTextNodes,
   statusRegion,
   submitSingleScan,
+  openChecks,
+  openEditor,
+  openHistory,
 } from "./helpers";
 
 const legacyHistoryEntry = buildLegacyHistoryEntry();
@@ -183,9 +186,44 @@ test("history pages keep search and both exports scoped to every match", async (
   await expect(
     page.getByRole("heading", { name: "Safe", exact: true }),
   ).toBeFocused();
+  await openEditor(page);
   await expect(
     page.getByRole("textbox", { name: "URL to analyze" }),
   ).toHaveValue("https://odd.example/21");
+});
+
+test("Back to history recovers the selected page and filter after reading Privacy", async ({
+  page,
+}) => {
+  await seedHistory(
+    page,
+    Array.from({ length: 24 }, (_, i) => ({
+      ...legacyHistoryEntry,
+      id: String(i),
+      url: `https://${i % 2 ? "odd" : "even"}.example/${i}`,
+      savedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    })),
+  );
+  await gotoApp(page);
+  const history = page.getByRole("region", { name: "Scan history" });
+  const filter = history.getByRole("searchbox");
+  await filter.fill("odd.example");
+  await history.getByRole("button", { name: "Older scans" }).click();
+  const row = history.getByRole("button", { name: /odd\.example\/1\s*,/ });
+  await row.press("Enter");
+  await expect(page.locator("#sx-verdict-heading")).toBeFocused();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: "Privacy" })
+    .click();
+  await expect(page).toHaveURL("/privacy");
+  await page.goBack();
+  await expect(page.locator("#sx-verdict-heading")).toBeFocused();
+  await expect(filter).toHaveValue("odd.example");
+  await expect(history.getByText("11 to 12 of 12")).toBeVisible();
+  await page.getByRole("button", { name: "Back to history" }).press("Enter");
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 test("a failed history download can be retried without clearing unseen scans", async ({
@@ -414,6 +452,8 @@ test("single scan flow @smoke", async ({ page }) => {
   await expect(page.getByText(/example\.com/i).first()).toBeVisible();
   const verdict = page.getByLabel(/^scan result: safe$/i);
   await expect(verdict.getByText("Looks safe to open.")).toBeVisible();
+  await expect(page.getByRole("meter")).toBeHidden();
+  await openChecks(page);
   await expect(page.getByRole("meter", { name: /threat score/i })).toBeVisible({
     timeout: 30_000,
   });
@@ -443,6 +483,8 @@ test("single scan flow @smoke", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Download result (JSON)" }),
   ).toBeVisible();
+  await expect(analyze).toBeHidden();
+  await openEditor(page);
   await expect(analyze).toHaveAttribute("data-variant", "outline");
   await expect(
     page.getByRole("region", { name: /scan history/i }),
@@ -461,6 +503,8 @@ test("opening a history entry focuses its verdict @smoke", async ({ page }) => {
   await expect(
     historyRegion.getByRole("heading", { name: /^History \(2 scans\)$/ }),
   ).toBeVisible();
+  await expect(historyRegion.getByRole("list")).toBeHidden();
+  await openHistory(page);
   await expect(historyRegion.getByRole("list")).toHaveAttribute("role", "list");
   // Each row: the verdict, the link, then when it was checked, set apart.
   const row = historyRegion.getByRole("button", {
@@ -500,7 +544,15 @@ test("batch scan flow @smoke", async ({ page }) => {
   }).toPass();
   await page.getByRole("button", { name: /start batch/i }).click();
 
-  await expect(page.getByText(/example\.com/i).first()).toBeVisible();
+  const results = page.getByRole("region", { name: "Batch scan results" });
+  await expect(
+    results.getByRole("heading", { name: "Batch results" }),
+  ).toBeVisible();
+  for (const site of ["example.com", "example.org"]) {
+    await expect(
+      results.getByRole("button", { name: `View report for ${site}/` }),
+    ).toBeVisible();
+  }
 });
 
 test("history clear can be undone @smoke", async ({ page }) => {
@@ -509,6 +561,7 @@ test("history clear can be undone @smoke", async ({ page }) => {
   await submitSingleScan(page, "example.com");
 
   const historyRegion = page.getByRole("region", { name: /scan history/i });
+  await openHistory(page);
   await expect(historyRegion.getByText(/example\.com/i).first()).toBeVisible();
 
   await historyRegion
@@ -526,6 +579,13 @@ test("history clear can be undone @smoke", async ({ page }) => {
   await expect(statusRegion(page)).toHaveText(
     "History was cleared. Undo restores the previous list.",
   );
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: "Privacy" })
+    .click();
+  await expect(page).toHaveURL("/privacy");
+  await page.goBack();
+  await expect(undo).toBeVisible();
   await undo.click();
   await expect(historyRegion.getByText(/example\.com/i).first()).toBeVisible();
   await expect(
@@ -653,6 +713,11 @@ test("a signed shared link shows its verdict, instruction, and strip @smoke", as
   await expect(
     verdict.getByText(/^Verified Scrutinix result · checked/),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "8 checks" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await openChecks(page);
   await expect(
     page.getByRole("list", { name: "Checks" }).getByRole("listitem"),
   ).toHaveCount(8);
@@ -857,9 +922,8 @@ test("a signed snapshot without a strip still opens @smoke", async ({
 test("a scan that lands below a short window brings the whole instruction into view @smoke", async ({
   page,
 }) => {
-  // 1440 x 900 at 200% zoom: the band's domain line sits between the
-  // verdict word and the instruction, so measuring only the line under
-  // the heading would stop the scroll with the instruction cut off.
+  // At 1440 x 900 with 200% zoom the whole instruction must fit,
+  // including when the viewport starts at the top of the page.
   await page.setViewportSize({ width: 720, height: 450 });
   await gotoApp(page);
   await submitSingleScan(page, "https://malicious.scrutinix.test/login");
@@ -888,9 +952,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const answer = band.getByText("Don't open this link.");
     await expect(answer).toBeVisible();
 
-    // Re-scan from the action row at the end of the evidence: the band
-    // now starts far above the fold, so only the landing scroll can bring
-    // the answer back into view.
+    // Open the full evidence so the answer starts well offscreen.
+    await openChecks(page);
     await page.evaluate(() =>
       window.scrollTo(0, document.documentElement.scrollHeight),
     );

@@ -183,7 +183,7 @@ describe("arriving from a share with no link to fill in (/?nolink=1)", () => {
   it("goes once the person types in Batch instead", async () => {
     stubScan(LINK);
     renderArrival();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Batch" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Batch" }));
     const batchInput = await screen.findByRole("textbox", {
       name: /urls to analyze/i,
     });
@@ -211,9 +211,10 @@ describe("arriving from a share with no link to fill in (/?nolink=1)", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /analyze url/i }));
     });
-    await waitFor(() =>
-      expect(screen.getByLabelText(/^scan result: /i)).toBeDefined(),
-    );
-    expect(window.location.search).toBe("");
+    // The address is cleaned up in an effect after the report renders.
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^scan result: /i)).toBeDefined();
+      expect(window.location.search).toBe("");
+    });
   });
 });

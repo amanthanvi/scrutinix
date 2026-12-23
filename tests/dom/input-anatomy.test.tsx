@@ -66,7 +66,7 @@ describe("the link, taken apart on paste", () => {
     // Each part is spoken after its name; the visual captions are hidden
     // from assistive technology so nothing is read twice.
     expect(spokenText(linkLine())).toBe(
-      "https://,\u00a0A label anyone can add: paypal.com.,\u00a0Registered domain: secure-login.xyz,\u00a0A page on that domain: /verify",
+      "https://,\u00a0Subdomain: paypal.com.,\u00a0Registered domain: secure-login.xyz,\u00a0A page on that domain: /verify",
     );
     expect(region.textContent).toContain(OWNER);
   });
@@ -79,7 +79,9 @@ describe("the link, taken apart on paste", () => {
     // Chrome on Android read a title as the line's whole text, so TalkBack
     // spoke the bare link and never the part names.
     expect(linkLine().hasAttribute("title")).toBe(false);
-    expect(document.querySelector("#scan-console [title]")).toBeNull();
+    expect(
+      document.querySelector("#scan-console [title]:not([aria-hidden='true'])"),
+    ).toBeNull();
     // A part's name and text in one string: the drawn text is split into
     // boxes that would read as separate stops. Each opens with a comma and
     // a no-break space (an ordinary one is dropped at the edge of the
@@ -87,13 +89,13 @@ describe("the link, taken apart on paste", () => {
     // the parts apart.
     expect(spokenTextNodes(linkLine())).toEqual([
       "https://",
-      ",\u00a0A label anyone can add: paypal.com.",
+      ",\u00a0Subdomain: paypal.com.",
       ",\u00a0Registered domain: secure-login.xyz",
       ",\u00a0A page on that domain: /verify",
     ]);
     // The eye still reads the link as written, each part captioned.
     expect(visibleText(linkLine())).toBe(
-      "https://paypal.com.A label anyone can addsecure-login.xyzRegistered domain/verifyA page on that domain",
+      "https://paypal.com.Subdomainsecure-login.xyzRegistered domain/verifyA page on that domain",
     );
   });
 
@@ -105,13 +107,13 @@ describe("the link, taken apart on paste", () => {
     });
     const sentence = region.querySelector("p.sx-owner");
     if (!sentence) throw new Error("no owner sentence");
-    // Each domain is its own inline box (kept whole where it fits), which
-    // TalkBack and VoiceOver read as four stops; they get one string.
+    // The visual comparison uses two columns. The spoken sentence
+    // includes the same domains in a single reading stop.
     expect(spokenTextNodes(sentence)).toEqual([OWNER]);
-    expect(visibleText(sentence)).toBe(OWNER);
-    expect(sentence.querySelector(".font-mono.font-bold")?.textContent).toBe(
-      "secure-login.xyz",
+    expect(visibleText(sentence)).toBe(
+      "Belongs to secure-login.xyz Looks like paypal.com",
     );
+    expect(sentence.querySelector("bdi")?.textContent).toBe("secure-login.xyz");
   });
 
   it("lets a long path wrap after the slashes that follow a name", async () => {
@@ -179,7 +181,9 @@ describe("the link, taken apart on paste", () => {
       name: "The link, taken apart",
     });
     expect(spokenText(region).split(OWNER)).toHaveLength(2);
-    expect(visibleText(region).split(OWNER)).toHaveLength(2);
+    expect(
+      visibleText(region).split("Belongs to secure-login.xyz"),
+    ).toHaveLength(2);
 
     // Another site: answered, and the owner still stated once.
     fireEvent.change(expected, { target: { value: "google.com" } });

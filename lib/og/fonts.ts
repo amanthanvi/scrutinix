@@ -3,10 +3,10 @@ import path from "node:path";
 
 /**
  * Share-card fonts, read at render time with no network fetch. The display
- * text (headline, verdict, instruction, registered domain) is Newsreader,
+ * text (headline, verdict, registered domain) is Newsreader,
  * the same two static cuts the page loads, vendored as TTF in
- * fonts/newsreader (SIL OFL 1.1; Satori reads TTF, not WOFF2). Interface
- * text is Geist from the installed `geist` package (SIL OFL 1.1), standing
+ * fonts/newsreader (SIL OFL 1.1; Satori reads TTF, not WOFF2). Instructions
+ * and interface text use the installed Geist package (SIL OFL 1.1), standing
  * in for the page's system sans, which a server can't embed; Geist Mono
  * sets the domains in a look-alike's sentence. `next.config.ts` traces
  * these files into the image routes' function bundles.

@@ -82,6 +82,13 @@ function expectedDomain(parse: ParseHostname, expected: string): string | null {
   return registrableDomainOf(parse, hostname);
 }
 
+/** Only a registered domain or a literal IP can survive submission.
+ * Discard paths, queries and names that cannot identify a site. */
+export function expectedAddress(parse: ParseHostname, value: string) {
+  const expected = value.trim();
+  return expectedIp(parse, expected) ?? expectedDomain(parse, expected);
+}
+
 export function compareExpectedSite(
   parse: ParseHostname,
   anatomy: Pick<LinkAnatomy, "registeredDomain" | "impersonates">,
@@ -91,21 +98,7 @@ export function compareExpectedSite(
   if (!expected) return null;
   const owner = anatomy.registeredDomain.toLowerCase();
 
-  // An IP address, compared directly: an IP link's anatomy names its
-  // address as the owner, and an address has no registered domain.
-  const ip = expectedIp(parse, expected);
-  if (ip) {
-    if (ip === owner) return { outcome: "match", sentence: `Matches ${ip}.` };
-    return {
-      outcome: "mismatch",
-      sentence: anatomy.impersonates
-        ? `No. This link doesn't belong to ${ip}.`
-        : ownershipSentence(owner, ip),
-    };
-  }
-
-  // A domain or link: compare registered domains exactly.
-  const domain = expectedDomain(parse, expected);
+  const domain = expectedAddress(parse, expected);
   if (domain) {
     if (domain === owner) {
       return { outcome: "match", sentence: `Matches ${domain}.` };

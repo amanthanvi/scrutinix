@@ -2,9 +2,9 @@
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { downloadTextFile } from "@/lib/client/export";
-import { resultsToCsv, resultsToJson } from "@/lib/client/export-formats";
 import { announce } from "@/components/ui/announcer";
+import { useHistoryPosition } from "@/components/scrutinix/scanner-visit";
+import { ResultExports } from "@/components/scrutinix/result-exports";
 import { countOf } from "@/lib/domain/copy";
 import type { HistoryEntry } from "@/lib/domain/types";
 import {
@@ -14,10 +14,9 @@ import {
   RowVerdict,
   useRowAnatomy,
 } from "@/components/scrutinix/result-row";
-import { SignalGlyph } from "@/components/scrutinix/signal-strip";
-import { loadLinkParser } from "@/hooks/use-link-anatomy";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Search } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 
 interface HistoryListProps {
@@ -29,6 +28,7 @@ interface HistoryListProps {
 }
 
 interface HistoryPanelProps extends HistoryListProps {
+  afterReport?: boolean;
   onClear: () => void;
   canUndoClear: boolean;
   onUndoClear: () => void;
@@ -88,14 +88,14 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <li>
       <button
+        id={`sx-history-entry-${entry.id}`}
         type="button"
         onClick={() => onSelect(entry)}
         className={cn(
           ROW_LAYOUT,
-          "-mx-[12px] w-[calc(100%+24px)] rounded-[3px] px-[12px] py-3 text-left transition-colors hover:bg-[var(--sx-subtle)]",
+          "-mx-[12px] w-[calc(100%+24px)] rounded-md px-[12px] py-3.5 text-left transition-colors hover:bg-[var(--sx-subtle)]",
         )}
       >
-        <SignalGlyph result={entry} />
         <RowVerdict
           verdict={entry.verdict}
           impersonates={anatomy?.impersonates ?? null}
@@ -131,10 +131,13 @@ function HistoryList({
   historyQuery,
   onHistoryQueryChange,
 }: HistoryListProps) {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useHistoryPosition("page");
   const today = useSyncExternalStore(watchLocalDay, localDay, () => "");
   const lastPage = Math.max(0, Math.ceil(entries.length / PAGE_SIZE) - 1);
   const current = Math.min(page, lastPage);
+  // Another tab can remove rows while this visit is on a reading page.
+  // A restored search should always be possible to edit or clear.
+  const showFilter = totalCount > 3 || historyQuery.length > 0;
   const start = current * PAGE_SIZE;
   const range = (offset: number) => {
     const first = offset + 1;
@@ -153,20 +156,23 @@ function HistoryList({
 
   return (
     <>
-      {totalCount > 3 ? (
-        <Input
-          id="sx-history-filter"
-          name="history-filter"
-          type="search"
-          value={historyQuery}
-          onChange={(event) => {
-            setPage(0);
-            onHistoryQueryChange(event.target.value);
-          }}
-          placeholder="Link or verdict"
-          aria-label="Filter scan history"
-          className="mt-4 h-11"
-        />
+      {showFilter ? (
+        <div className="relative mt-4">
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[var(--sx-text-soft)]" />
+          <Input
+            id="sx-history-filter"
+            name="history-filter"
+            type="search"
+            value={historyQuery}
+            onChange={(event) => {
+              setPage(0);
+              onHistoryQueryChange(event.target.value);
+            }}
+            placeholder="Link or verdict"
+            aria-label="Filter scan history"
+            className="min-h-12 pl-12"
+          />
+        </div>
       ) : null}
 
       {lastPage > 0 ? (
@@ -206,8 +212,8 @@ function HistoryList({
             role="list"
             className={cn(
               "divide-y divide-[var(--sx-border)] border-b border-[var(--sx-border)]",
-              totalCount > 3 && "border-t",
-              totalCount > 3 && !lastPage && "mt-3",
+              showFilter && "border-t",
+              showFilter && !lastPage && "mt-3",
             )}
           >
             {entries.slice(start, start + PAGE_SIZE).map((entry) => (
@@ -219,9 +225,16 @@ function HistoryList({
               />
             ))}
           </ul>
-          <HistoryExport
-            entries={entries}
-            filtered={Boolean(historyQuery.trim())}
+          <ResultExports
+            results={entries}
+            source={historyQuery.trim() ? "filtered history" : "history"}
+            label={
+              historyQuery.trim()
+                ? `Export ${countOf(entries.length, "match", "matches")}`
+                : entries.length > PAGE_SIZE
+                  ? `Export all ${countOf(entries.length, "scan")}`
+                  : "Export history"
+            }
           />
         </>
       )}
@@ -229,68 +242,21 @@ function HistoryList({
   );
 }
 
-function HistoryExport({
-  entries,
-  filtered,
-}: {
-  entries: HistoryEntry[];
-  filtered: boolean;
-}) {
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-1">
-      <span className="text-meta mr-2 text-[var(--sx-text-muted)]">
-        {filtered
-          ? `Export ${countOf(entries.length, "match", "matches")}`
-          : entries.length > PAGE_SIZE
-            ? `Export all ${countOf(entries.length, "scan")}`
-            : "Export history"}
-      </span>
-      <Button
-        type="button"
-        onClick={async () => {
-          // Waits for the address parser, so a cold visit's export
-          // still names every look-alike.
-          const parser = await loadLinkParser();
-          downloadTextFile("scan-history.csv", resultsToCsv(entries, parser));
-        }}
-        variant="ghost"
-        size="sm"
-        aria-label={
-          filtered ? "Export filtered history CSV" : "Export history CSV"
-        }
-      >
-        CSV
-      </Button>
-      <Button
-        type="button"
-        onClick={() =>
-          downloadTextFile(
-            "scan-history.json",
-            resultsToJson(entries),
-            "application/json",
-          )
-        }
-        variant="ghost"
-        size="sm"
-        aria-label={
-          filtered ? "Export filtered history JSON" : "Export history JSON"
-        }
-      >
-        JSON
-      </Button>
-    </div>
-  );
-}
-
 // Typing in the scanner and streaming signal updates change the runtime
 // context, but neither changes a saved row.
 export const HistoryPanel = memo(function HistoryPanel({
+  afterReport,
   onClear,
   canUndoClear,
   onUndoClear,
   ...list
 }: HistoryPanelProps) {
   const { totalCount } = list;
+  // The newest history rows repeat the report or batch. Leave the list
+  // mounted so closing it never resets a filter, page, or pending Undo.
+  const [expanded, setExpanded] = useHistoryPosition("expanded");
+  const collapsible = afterReport && !canUndoClear;
+  const showList = !collapsible || expanded;
   const [confirmClear, setConfirmClear] = useState(false);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -340,31 +306,51 @@ export const HistoryPanel = memo(function HistoryPanel({
     return <section aria-label="Scan history" />;
   }
 
+  const title =
+    totalCount > 0 ? `History (${countOf(totalCount, "scan")})` : "History";
+  const label = (
+    <>
+      History{" "}
+      {totalCount > 0 ? (
+        <span
+          aria-hidden="true"
+          className="text-meta ml-2 font-sans font-normal tracking-normal text-[var(--sx-text-muted)] tabular-nums"
+        >
+          {countOf(totalCount, "scan")}
+        </span>
+      ) : null}
+    </>
+  );
+
   return (
     <section aria-label="Scan history">
-      <div className="flex min-h-11 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-[var(--sx-text)] pb-2">
-        {/* One name, "History (2 scans)": the heading's own text would
+      <div className="sx-history-head flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--sx-border)] pb-2">
+        <div className="flex flex-col items-start gap-x-3 sm:flex-row sm:items-baseline">
+          {/* One name, "History (2 scans)": the heading's own text would
             read as "History2" and its parts as a group of items. */}
-        <h2
-          className="sx-section-title"
-          aria-label={
-            totalCount > 0
-              ? `History (${countOf(totalCount, "scan")})`
-              : undefined
-          }
-        >
-          History
-          {totalCount > 0 ? (
-            <span
-              aria-hidden="true"
-              className="text-meta ml-2 font-mono font-normal text-[var(--sx-text-soft)]"
-            >
-              {totalCount}
-            </span>
-          ) : null}
-        </h2>
-
-        <div className="-mr-[10px] ml-auto flex items-center gap-1">
+          <h2
+            id="sx-history-heading"
+            tabIndex={-1}
+            className="sx-section-title"
+            aria-label={title}
+          >
+            {collapsible ? (
+              <button
+                type="button"
+                className="sx-history-toggle inline-flex min-h-11 items-center"
+                onClick={() => setExpanded(!expanded)}
+                aria-label={`History ${countOf(totalCount, "scan")}`}
+                aria-expanded={expanded}
+                aria-controls="sx-saved-scans"
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            )}
+          </h2>
+        </div>
+        <div className="sx-history-actions -mr-[10px] ml-auto flex items-center gap-1">
           {canUndoClear ? (
             <Button
               ref={undoRef}
@@ -380,7 +366,7 @@ export const HistoryPanel = memo(function HistoryPanel({
               Undo clear
             </Button>
           ) : null}
-          {totalCount > 0 ? (
+          {totalCount > 0 && showList ? (
             <Button
               ref={clearRef}
               type="button"
@@ -406,7 +392,9 @@ export const HistoryPanel = memo(function HistoryPanel({
         <p className="text-meta mt-3 text-[var(--sx-text-muted)]">{CLEARED}</p>
       ) : null}
 
-      {totalCount > 0 ? <HistoryList {...list} /> : null}
+      <div id="sx-saved-scans" hidden={!showList}>
+        {totalCount > 0 ? <HistoryList {...list} /> : null}
+      </div>
     </section>
   );
 });

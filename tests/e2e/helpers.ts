@@ -45,8 +45,37 @@ export async function settleAnimations(page: Page) {
   );
 }
 
+/** A result folds its editor and history until requested. */
+export async function openEditor(page: Page) {
+  const edit = page.getByRole("button", {
+    name: "Check another link",
+    expanded: false,
+  });
+  if (await edit.isVisible()) await edit.click();
+}
+
+export async function openHistory(page: Page) {
+  await page
+    .getByRole("button", { name: /^History \d+ scans?$/, expanded: false })
+    .click();
+}
+
+export async function openChecks(page: Page) {
+  const toggle = page.getByRole("button", { name: "8 checks", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+export async function openScoring(page: Page) {
+  await openChecks(page);
+  await page.getByText("How we reached this verdict", { exact: true }).click();
+  await page.getByRole("link", { name: "Scoring", exact: true }).press("Enter");
+}
+
 /** Fill the single-scan input and submit it. */
 export async function submitSingleScan(page: Page, url: string) {
+  await openEditor(page);
   const input = page.getByRole("textbox", { name: /url to analyze/i });
   await expect(async () => {
     await input.fill(url);
@@ -108,12 +137,15 @@ let clientCounter = 0;
  * Give each test its own rate-limit identity. The suite runs more scans
  * than one client may start per minute (lib/server/rate-limit.ts), so the
  * limit stays as shipped and each test presents a distinct documentation
- * address (198.51.100.0/24) through the x-real-ip header the limiter trusts.
+ * address through the x-real-ip header the limiter trusts. Keep the
+ * worker and counter in separate IPv6 groups so parallel runs can't
+ * collide as they did when we added the process ID to the counter.
  */
 export async function isolateRateLimit(page: Page) {
+  const worker = base.info().workerIndex.toString(16);
   clientCounter += 1;
   await page.setExtraHTTPHeaders({
-    "x-real-ip": `198.51.100.${(process.pid + clientCounter) % 250}`,
+    "x-real-ip": `2001:db8:${worker}::${clientCounter.toString(16)}`,
   });
 }
 

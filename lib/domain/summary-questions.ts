@@ -25,6 +25,7 @@ import {
   MANY_FRAMES,
   NEW_DOMAIN_DAYS,
   OBFUSCATION_HINTS,
+  pageForward,
   REDIRECT_STATUSES,
   YOUNG_DOMAIN_DAYS,
 } from "@/lib/domain/signal-severity";
@@ -76,10 +77,10 @@ export const questionSources = {
 
 const questionText: Record<SummaryQuestionId, string> = {
   reported: "Has it been reported?",
-  destination: "Where would it take me?",
-  concern: "What else raises concern?",
+  destination: "Where does it lead?",
+  concern: "Any other warnings?",
   https: "Does HTTPS make it safe?",
-  other: "What did the other checks find?",
+  other: "What does DNS show?",
 };
 
 /** How long a lag between lists and a new site or listing is plausible. */
@@ -90,40 +91,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const PENDING_ANSWER = "Checking…";
 
 /**
- * What a pending question holds room for: a typical clean link's answer
- * and why, drawn invisibly (never as text) under "Checking…", so the
+ * What a pending question holds room for: a typical clean link's answer, drawn invisibly (never as text) under "Checking…", so the
  * placeholder wraps like the answer that usually replaces it, at any
- * width. Findings and disagreements run longer and still grow; short
+ * width. Findings can run longer and still grow; short
  * "couldn't check" answers take less room and shrink. A unit
  * test keeps these near the real clean answers.
  */
-export const PLACEHOLDER_SHAPE: Record<
-  SummaryQuestionId,
-  { answer: string; why: string }
-> = {
-  reported: {
-    answer: "Not on any list we checked.",
-    why: "Lists only know threats that someone has already reported.",
-  },
-  destination: {
-    answer: "It opens this site directly, without redirects.",
-    why: "Scam links often bounce through other sites to hide where they end.",
-  },
-  concern: {
-    answer:
-      "The link pattern model and structure checks didn't flag it. Its domain was registered about 8 years ago.",
-    why: "Age and wording are hints; they can't clear a link on their own.",
-  },
-  https: {
-    answer:
-      "No. The site has a valid certificate. This certificate was issued about 2 months ago.",
-    why: "Encryption protects the connection, not your trust in the site.",
-  },
-  other: {
-    answer:
-      "Nothing unusual in its DNS records. Its address belongs to network AS13335 CLOUDFLARENET, registered in US.",
-    why: "Ordinary DNS is common to good and bad sites alike.",
-  },
+export const PLACEHOLDER_SHAPE: Record<SummaryQuestionId, string> = {
+  reported: "Not on any list we checked.",
+  destination: "This site, with no redirects.",
+  concern:
+    "No suspicious patterns. Its domain was registered about 8 years ago.",
+  https: "No. The site has a valid certificate.",
+  other: "Nothing unusual in its DNS records.",
 };
 
 /** "Source" or "Sources", before the cell names a question cites. */
@@ -145,6 +125,8 @@ export interface SummaryQuestion {
   state: "pending" | "settled";
   /** Null while pending. */
   answer: string | null;
+  /** Non-warning context available with the explanation. */
+  detail?: string | null;
   /** What the finding means for the reader; null while pending. */
   why: string | null;
   /** The checks it cites, in `signalNames` order. */
@@ -173,6 +155,7 @@ export interface SummaryQuestionInput {
 
 interface Answer {
   answer: string;
+  detail?: string | null;
   why: string;
 }
 
@@ -431,13 +414,11 @@ function answerReported({ signals, lists, now }: Context): Answer {
       hits[0]?.name === "threatFeeds" &&
       (feeds?.matches ?? []).every(isElsewhereOnHost);
     return {
-      answer: sentences([
-        ...findings,
-        clean.length > 0 &&
-          `${cleanPhrase.text} ${cleanPhrase.plural ? "have" : "has"} no match.`,
-        setAside,
-        ...unanswered,
-      ]),
+      answer: sentences([...findings, setAside, ...unanswered]),
+      detail:
+        clean.length > 0
+          ? `${cleanPhrase.text} ${cleanPhrase.plural ? "have" : "has"} no match.`
+          : null,
       // Aged by the evidence clock, as the band's "known threat" is.
       why: hasConfirmedReputationHit(signals, now)
         ? "Direct threat reports are a reason to stay away."
@@ -477,7 +458,7 @@ function answerReported({ signals, lists, now }: Context): Answer {
 }
 
 // ---------------------------------------------------------------------------
-// Where would it take me? (redirect chain, including the final page)
+// Where does it lead? (redirect chain, including the final page)
 
 const UNSEEN_PAGE = "If we can't open the page, we can't vouch for it.";
 
@@ -552,6 +533,9 @@ function answerDestination({
     data.totalHops > 0 ? countOf(data.totalHops, "redirect") : null;
   const after = redirects ? ` after ${redirects}` : "";
 
+  const content = data.content ?? null;
+  const forwards = pageForward(data);
+  const arrival = forwards ? "It reaches" : "It ends on";
   let route: string;
   if (data.reachable && unopened) {
     // Every hop before the last was followed; the last one wasn't.
@@ -571,26 +555,25 @@ function answerDestination({
   } else if (endsElsewhere && registeredDomainOf) {
     const through =
       via.length > 0 ? `, passing through ${formatList(via)}` : "";
-    route = `It ends on ${end}, a different site${after ? `,${after}` : ""}${through}.`;
+    route = `${arrival} ${end}, a different site${after ? `,${after}` : ""}${through}.`;
   } else if (endsElsewhere) {
-    route = `It ends on ${end}${after}.`;
+    route = `${arrival} ${end}${after}.`;
   } else if (via.length > 0) {
     route = `It passes through ${formatList(via)} and comes back to this site${after}.`;
   } else if (redirects) {
-    route = `It stays on this site${after}.`;
+    route = forwards
+      ? `It reaches this site${after}.`
+      : `It stays on this site${after}.`;
   } else {
-    route = "It opens this site directly, without redirects.";
+    route = forwards ? "" : "This site, with no redirects.";
   }
 
   const downgraded = hops.some(redirectsOverHttp);
-  const content = data.content ?? null;
   const passwordHosts =
     content && content.passwordInputCount > 0
       ? (content.crossOriginPasswordFormHosts ?? [])
       : [];
-  const refreshSite = content?.metaRefreshTarget
-    ? siteOf(content.metaRefreshTarget)
-    : null;
+  const refreshSite = siteOf(forwards);
   const refreshesElsewhere = Boolean(refreshSite && end && refreshSite !== end);
   const hidden = [
     content && content.hiddenIframeCount > 0
@@ -614,8 +597,10 @@ function answerDestination({
     downgraded && "Part of the way uses plain HTTP, without encryption.",
     passwordHosts.length > 0 &&
       `Its page asks for a password and sends it to ${formatList(passwordHosts)}.`,
-    refreshesElsewhere &&
-      `The page then moves you on to ${refreshSite} by itself.`,
+    forwards &&
+      (refreshesElsewhere
+        ? `The page moves you on to ${refreshSite} by itself. We didn't check that destination.`
+        : "The page forwards to an address we didn't check."),
     hidden.length > 0 && `The page has ${formatList(hidden)}.`,
     frames && `The page embeds ${frames}.`,
   ]);
@@ -645,7 +630,7 @@ function answerDestination({
 }
 
 // ---------------------------------------------------------------------------
-// What else raises concern? (link pattern model, registration)
+// Any other warnings? (link pattern model, registration)
 
 function labelWord(label: ClassificationFinding["label"]): string {
   return label === "malicious" ? "malicious-looking" : "risky";
@@ -699,7 +684,7 @@ function describePattern(signals: SignalResults): {
   if (model === structure) {
     members = modelFlags
       ? `The link pattern model and structure checks both find the link ${labelWord(model)}.`
-      : "The link pattern model and structure checks didn't flag it.";
+      : "No suspicious patterns.";
   } else {
     const modelPart = modelFlags
       ? `The link pattern model finds the link ${labelWord(model)}`
@@ -853,8 +838,14 @@ function answerHttps({ url, signals, now }: Context): Answer {
   }
 
   const secured = answerCertificate(signals, now);
+  // A fresh certificate on a new site is a finding in its own right,
+  // even when a trust error takes priority in the explanation.
+  const routine =
+    signals.ssl.data?.validationState === "trusted" &&
+    secured.why !== FRESH_SETUP;
   return {
-    answer: sentences([`No. ${secured.state}`, secured.issued]),
+    answer: sentences([`No. ${secured.state}`, !routine && secured.issued]),
+    detail: routine ? secured.issued : null,
     why: secured.why,
   };
 }
@@ -934,7 +925,7 @@ function answerCertificate(
 }
 
 // ---------------------------------------------------------------------------
-// What did the other checks find? (DNS, with the hosting network)
+// What does DNS show? (DNS, with the hosting network)
 
 function answerOther({ signals, now }: Context): Answer {
   const signal = signals.dns;
@@ -1010,7 +1001,9 @@ function answerOther({ signals, now }: Context): Answer {
     why = "Ordinary DNS is common to good and bad sites alike.";
   }
 
-  return { answer: sentences([records, network]), why };
+  return hosting?.asn != null
+    ? { answer: records, detail: network, why }
+    : { answer: sentences([records, network]), why };
 }
 
 // ---------------------------------------------------------------------------

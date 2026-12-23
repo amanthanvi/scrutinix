@@ -35,6 +35,7 @@ import {
   buildThreatAssessment,
   CONFIDENCE_POLICY,
   scoredFindings,
+  getScoredSignals,
   scoreToConfidenceLabel,
 } from "@/lib/domain/verdict";
 import { MANY_ADDRESS_RECORDS } from "@/lib/server/signals/dns";
@@ -610,6 +611,23 @@ describe("/about scoring tables", () => {
       if (scenario.stated !== false) {
         expect(NUMBERS[row.id]).toContain(Math.abs(scenario.points));
         expect(row.points.startsWith("−")).toBe(scenario.points < 0);
+      }
+    }
+  });
+
+  it("groups each finding under the check the engine scores", () => {
+    for (const row of rows) {
+      if (row.table === "discounts") {
+        expect(row.check).toBeUndefined();
+        continue;
+      }
+      expect(row.check).toBeDefined();
+      for (const scenario of SCENARIOS[row.id] ?? []) {
+        if (scenario.points <= 0) continue;
+        const signals = createPendingSignalResults();
+        scenario.base?.(signals);
+        scenario.add(signals);
+        expect([...getScoredSignals(signals)], row.id).toContain(row.check);
       }
     }
   });

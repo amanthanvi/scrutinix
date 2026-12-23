@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Regenerates every shipping raster icon from the brand-mark geometry in
- * lib/brand-mark.ts (the eight-cell strip folded 4 x 2 on an ink tile):
+ * lib/brand-mark.ts (white lighthouse on a blue tile):
  *
  *   public/icon.svg                 vector source (also linked as an icon)
  *   public/favicon.ico              16 + 32 + 48 px PNG entries
@@ -30,9 +30,8 @@ const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
 const PROVENANCE =
   "Origin: authored, not generated. Scrutinix app icon rasterised by " +
   "scripts/generate-icons.mjs (sharp) from the brand-mark geometry in " +
-  "lib/brand-mark.ts: the eight-cell strip folded 4 x 2 (6-unit cells, " +
-  "2-unit gaps, 1-unit radius), white #ffffff on a #16181d tile with a 22% " +
-  "corner radius, the mark at 72% of the tile width. No third-party " +
+  "lib/brand-mark.ts. White lighthouse on a #1254c4 tile with a 22% " +
+  "corner radius. No third-party " +
   "artwork, fonts, or image model. Regenerate with `npm run icons`.";
 
 /** Inserts a Latin-1 tEXt chunk just before IEND. */

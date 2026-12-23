@@ -82,6 +82,7 @@ describe("history saved before scoredSignals", () => {
 
     // The re-derived scored checks draw as warnings, never "found nothing",
     // and the questions state what they found.
+    fireEvent.click(await screen.findByRole("button", { name: "8 checks" }));
     const strip = await screen.findByRole("toolbar", { name: "Checks" });
     await waitFor(() => {
       for (const name of ["redirectChain", "whois"]) {

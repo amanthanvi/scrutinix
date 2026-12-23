@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="112" viewBox="0 0 360 112" fill="none">
+  <defs>
+    <linearGradient id="light" x1="4" y1="26" x2="254" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffca7e" stop-opacity="0"/>
+      <stop offset=".67" stop-color="#ffb868" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#fff4ae"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="4" y1="70" x2="360" y2="70" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f77658" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#ff8f64" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#ff9964" stop-opacity="0"/>
+    </linearGradient>
+    <path id="pine" d="m0 0 4-9-2 1 4-8-2 1 3-12 3 12-2-1 4 8-2-1 4 9Z"/>
+  </defs>
+  <!-- Light over the cliffs and sea. -->
+  <path fill="url(#light)" d="M0 0 255 26v5L0 57Z"/>
+  <path fill="url(#mist)" d="m0 82 45-14 19 2 30-9 37 3 17-9 20-3 8-6 38 10 18-1 24 8 36-17 20 2 22-10 26-3v48Z"/>
+  <path fill="#541127" opacity=".52" d="m37 83 78-7 24-8 17 2 28-12 18 5 17-2 16 4 8-2 15 6 44-14 16-8 34 36Z"/>
+  <g fill="#380d20">
+    <use href="#pine" x="213" y="71"/>
+    <use href="#pine" x="225" y="66" transform="translate(48 18) scale(.8)"/>
+    <use href="#pine" x="300" y="64"/>
+    <use href="#pine" transform="translate(310 70) scale(1.55)"/>
+    <use href="#pine" x="327" y="76"/>
+    <path d="m108 84 34-4 24-7 25 1 32-8 23-8 26 3 11-3 27 4 40 21Z"/>
+    <path d="M248 37h21l4 28h-30zM242 31h32v5h-32zM246 23h24v9h-24zM244 22l13-10V8h2v4l13 10Z"/>
+    <path d="M273 51l10-12h14l10 12-4 1v11h-29V52z"/>
+  </g>
+  <path fill="#ffbd83" d="m251 38-3 26h16l-2-26Zm26 13 7-8 7 8v10h-14z"/>
+  <path fill="#fff3ca" d="M249 24h6v7h-6zM257 24h5v7h-5zM264 24h3v7h-3zM251 38h4l-3 24h-4zM294 53h3v5h-3z"/>
+  <path fill="#6c1328" d="m249 47 14-6 1 7-16 7Zm5 16v-5a2 2 0 0 1 4 0v5Zm28-2v-8h4v8Z"/>
+  <path fill="#e25547" d="m158 80 41-5 27-7 29-4-24 7-11 1-11 6-15-1zM69 86h199l-110 4zm81 8h92l-36 3zm80-5 120-2-79 5zm-59 13h50l-17 2z"/>
+  <path fill="#ffc286" d="m0 84 98-2 43 2Zm119 7h55l-24 2Zm106 5h59l-38 3Zm-39 12h27l-8 2Z"/>
+</svg>

@@ -1,6 +1,6 @@
 import { expect, type Page, type Request } from "@playwright/test";
 
-import { isolateRateLimit } from "../../../../tests/e2e/helpers";
+import { isolateRateLimit, openEditor } from "../../../../tests/e2e/helpers";
 
 export {
   isolateRateLimit,
@@ -62,6 +62,7 @@ export async function launchFromShareSheet(
 }
 
 export async function fillSingle(page: Page, url: string) {
+  await openEditor(page);
   const input = page.getByRole("textbox", { name: "URL to analyze" });
   await expect(async () => {
     await input.fill(url);

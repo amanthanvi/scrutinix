@@ -4,16 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import {
   VERDICT_HEADING_ID,
   VerdictBand,
+  VerdictScore,
   VerdictDetails,
   formatSnapshotTime,
 } from "@/components/scrutinix/verdict-panel";
 import { createErrorAnalysisResult } from "@/lib/domain/analysis-result";
 import { spokenTextNodes } from "@/tests/dom/helpers/speech";
 import {
-  SCORE_BAND_TOPS,
   bandSays,
-  getScoreBandText,
+  getVerdictAnnouncement,
 } from "@/lib/domain/verdict-guidance";
+import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
 import {
   createPendingSignalResults,
   type AnalysisResult,
@@ -76,8 +77,6 @@ function renderPanel(
   props: {
     evidenceShown?: boolean;
     impersonates?: string | null;
-    registeredDomain?: string | null;
-    holdDomain?: string | null;
   } = {},
 ) {
   return render(
@@ -89,6 +88,7 @@ function renderPanel(
         completedSignals={8}
         {...props}
       />
+      <VerdictScore result={result} impersonates={props.impersonates ?? null} />
       <VerdictDetails
         result={result}
         impersonates={props.impersonates ?? null}
@@ -98,65 +98,92 @@ function renderPanel(
 }
 
 describe("VerdictBand", () => {
-  it("names the registered domain in the serif under the verdict, and only names it", () => {
-    renderPanel(buildResult("malicious", { score: 73 }), {
-      registeredDomain: "secure-login.xyz",
-      impersonates: "paypal.com",
-    });
-    const band = screen.getByRole("region", { name: "Scan result: Malicious" });
-    const heading = screen.getByRole("heading", { level: 2 });
-    // The word's slot, then the site's slot holding the domain.
-    const site = heading.parentElement?.nextElementSibling as HTMLElement;
-    const domain = site.querySelector("p.sx-band-domain");
-    expect(domain?.textContent).toBe("secure-login.xyz");
-    // The owner sentence belongs to the link anatomy, said once there.
-    expect(band.textContent).not.toMatch(/belongs to/);
-  });
-
-  it("holds the site's line for the link's whole host while the link parser loads", () => {
-    renderPanel(buildResult("safe", { score: 4 }), {
-      holdDomain: "accounts.example.co.uk",
-    });
-    const site = screen.getByRole("heading", { level: 2 }).parentElement
-      ?.nextElementSibling as HTMLElement;
-    const standIn = site.querySelector("[data-stand-in]");
-    expect(standIn?.getAttribute("data-stand-in")).toBe(
-      "accounts.example.co.uk",
+  it("warns about an unopened redirect even when all reputation checks passed", async () => {
+    const signals = await fixtureSignals("example.com");
+    const chain = signals.redirectChain.data!;
+    chain.totalHops = 1;
+    chain.terminalStatus = 302;
+    chain.hops = [
+      { url: chain.finalUrl, status: 302, location: "mailto:mail@example.org" },
+    ];
+    const result = buildResult("safe", {}, { signals });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    expect(band.textContent).not.toContain("Looks safe to open.");
+    expect(band.textContent).toContain(
+      "We couldn't confirm the final destination.",
     );
-    expect(standIn?.getAttribute("aria-hidden")).toBe("true");
-    expect(site.querySelector("p.sx-band-domain")).toBeNull();
-  });
-
-  it("keeps the host's room when the shorter registered domain arrives", () => {
-    const result = buildResult("safe", { score: 4 });
-    const { rerender } = renderPanel(result, {
-      holdDomain: "a-very-long-subdomain.accounts.example.co.uk",
-    });
-    rerender(
-      <VerdictBand
-        result={result}
-        isStreaming={false}
-        sharedSnapshot={null}
-        completedSignals={8}
-        registeredDomain="example.co.uk"
-      />,
-    );
-    const site = screen.getByRole("heading", { level: 2 }).parentElement
-      ?.nextElementSibling as HTMLElement;
-    expect(
-      site.querySelector("[data-stand-in]")?.getAttribute("data-stand-in"),
-    ).toBe("a-very-long-subdomain.accounts.example.co.uk");
-    expect(site.querySelector("p.sx-band-domain")?.textContent).toBe(
-      "example.co.uk",
+    expect(getVerdictAnnouncement(result)).toContain(
+      "We couldn't confirm the final destination.",
     );
   });
 
-  it("draws a verdict rule keyed to the result, over the band's track", () => {
+  it("keeps an unfinished redirect distinct from an unanswered first request", async () => {
+    const signals = await fixtureSignals("example.com");
+    const chain = signals.redirectChain.data!;
+    chain.finalUrl = "https://next.example/";
+    chain.hops = [
+      { url: "https://example.com/", status: 302, location: chain.finalUrl },
+    ];
+    chain.totalHops = 1;
+    chain.terminalStatus = 302;
+    chain.reachable = false;
+    chain.terminalError = "Timed out.";
+    chain.content = null;
+    const result = buildResult("safe", {}, { signals, partialFailure: true });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    const warning = "We couldn't confirm the final destination.";
+    expect(band.textContent).toContain(warning);
+    expect(band.textContent).not.toContain("couldn't reach the site");
+    expect(getVerdictAnnouncement(result)).toContain(warning);
+  });
+
+  it("distinguishes the page reached from its automatic forward", async () => {
+    const signals = await fixtureSignals("long-hop.scrutinix.test");
+    const chain = signals.redirectChain.data!;
+    chain.content!.metaRefreshTarget = "https://another.example/next";
+    const result = buildResult("safe", {}, { signals });
+    renderPanel(result);
+    const band = screen.getByRole("region", { name: "Scan result: Safe" });
+    expect(band.textContent).not.toContain("Ends at");
+    expect(band.textContent).toContain(new URL(chain.finalUrl).hostname);
+    expect(band.textContent).toContain("forwards to another.example");
+    expect(band.textContent).toContain("Threat lists check the original link.");
+    expect(getVerdictAnnouncement(result)).toContain(
+      "forwards to another.example",
+    );
+  });
+
+  it("keeps the address in the link breakdown and the score with the checks", () => {
     renderPanel(buildResult("malicious", { score: 73 }));
     const band = screen.getByRole("region", { name: "Scan result: Malicious" });
-    expect(band.querySelector(".sx-band-rule")).not.toBeNull();
-    expect(band.style.getPropertyValue("--sx-band-rule")).toBe(
-      "var(--sx-malicious)",
+    expect(band.textContent).not.toContain("example.com");
+    expect(band.querySelector('[role="meter"]')).toBeNull();
+    expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("73");
+  });
+
+  it.each(["pending", "failed"] as const)(
+    "withholds a Safe score when address parsing is %s",
+    (addressCheck) => {
+      render(
+        <VerdictScore
+          result={buildResult("safe", { score: 0 })}
+          addressCheck={addressCheck}
+        />,
+      );
+      expect(screen.queryByRole("meter")).toBeNull();
+      expect(screen.queryByText(/confidence/i)).toBeNull();
+    },
+  );
+
+  it("shows each warning once and keeps the score range on the meter", () => {
+    renderPanel(buildResult("malicious", { score: 73 }));
+    const band = screen.getByRole("region", { name: "Scan result: Malicious" });
+    expect(band.textContent?.match(/Malicious/g)).toHaveLength(1);
+    expect(band.textContent).not.toContain("Threat score");
+    expect(screen.getByRole("meter", { name: "Threat score" }).title).toBe(
+      "Malicious band 55–79",
     );
   });
 
@@ -177,23 +204,21 @@ describe("VerdictBand", () => {
     });
     expect(heading.id).toBe(VERDICT_HEADING_ID);
     expect(heading.getAttribute("tabindex")).toBe("-1");
-    // The instruction sits directly under the verdict word and domain.
+    // The instruction sits directly under the verdict word.
     expect(
       heading.closest(".sx-band-head")?.nextElementSibling?.textContent,
     ).toBe("Don't open this link.");
-    // One colour encoding: the band is tinted, the word stays ink.
-    expect(heading.className).toContain("text-[var(--sx-text)]");
-    expect(heading.closest("section")?.getAttribute("style")).toContain(
-      "var(--sx-malicious-surface)",
-    );
+    // The word uses this verdict's tone.
+    expect(heading.className).toContain("text-[var(--sx-band-fg)]");
+    expect(
+      heading.closest("section")?.style.getPropertyValue("--sx-band-fg"),
+    ).toBe("var(--sx-malicious-fg)");
+    expect(heading.closest("section")?.style.backgroundColor).toBe("");
     expect(
       screen.getByRole("meter", { name: "Threat score" }).textContent,
     ).toBe("73/100");
-    expect(screen.getByText("Malicious band 55–79")).toBeTruthy();
     expect(
-      screen
-        .getByRole("link", { name: "How scoring works" })
-        .getAttribute("href"),
+      screen.getByRole("link", { name: "Scoring" }).getAttribute("href"),
     ).toBe("/about#scoring");
   });
 
@@ -434,7 +459,10 @@ describe("VerdictBand", () => {
     expect(
       screen.getByText("Don't sign in or enter details here."),
     ).toBeTruthy();
-    expect(screen.getByText("No check flagged this link.")).toBeTruthy();
+    expect(
+      screen.getByText("No check flagged it, but the name is misleading."),
+    ).toBeTruthy();
+    expect(screen.queryByText("No check flagged this link.")).toBeNull();
   });
 
   it("dates a shared snapshot with its year, in UTC", () => {
@@ -456,7 +484,7 @@ describe("VerdictBand", () => {
       />,
     );
     // One run of text (a <time> inside it was a reading stop of its own),
-    // read before the button that replaces the result, drawn after it.
+    // read before the button that replaces the result.
     const provenance = screen.getByText(
       "Verified Scrutinix result · checked Oct 6, 2026, 09:00 AM UTC. It may be out of date.",
     );
@@ -466,7 +494,10 @@ describe("VerdictBand", () => {
       provenance.compareDocumentPosition(button) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(provenance.className).toContain("order-last");
+    const notice = screen.getByText(
+      "Scans visit links and may send them to outside services.",
+    );
+    expect(button.getAttribute("aria-describedby")).toBe(notice.id);
   });
 
   it("says an expired shared result is too old, not unverified", () => {
@@ -529,9 +560,9 @@ describe("VerdictBand", () => {
     expect(
       screen.getByText("Don't sign in or enter details here."),
     ).toBeTruthy();
-    // The neutral surface: the one colour encoding never reassures.
-    expect(band?.getAttribute("style")).toContain("var(--sx-unknown-surface)");
-    expect(band?.getAttribute("style")).not.toContain("--sx-safe-surface");
+    // The warning colour follows the address finding.
+    expect(band?.getAttribute("style")).toContain("var(--sx-suspicious-fg)");
+    expect(band?.getAttribute("style")).not.toContain("--sx-safe-fg");
     expect(screen.queryByText(/High confidence/)).toBeNull();
     expect(
       screen.getByText("No check flagged it, but the name is misleading."),
@@ -568,9 +599,7 @@ describe("VerdictBand", () => {
       screen.getByRole("heading", { level: 2, name: "Error" }),
     ).toBeTruthy();
     expect(screen.queryByText(/confidence/i)).toBeNull();
-    expect(
-      screen.queryByRole("link", { name: "How scoring works" }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Scoring" })).toBeNull();
   });
 
   it("sets the score numeral in the display serif, never mono, so a zero never reads as a slashed zero", () => {
@@ -670,8 +699,6 @@ describe("VerdictBand", () => {
       ...says.across.words,
       ...says.across.imperatives,
       ...says.across.notes,
-      ...says.confidenceLabels,
-      ...SCORE_BAND_TOPS.map(getScoreBandText),
       "Cancel scan",
       "Try again",
     ]) {

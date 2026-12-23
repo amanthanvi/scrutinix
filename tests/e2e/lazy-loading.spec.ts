@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { gotoApp, statusRegion, submitSingleScan } from "./helpers";
+import {
+  gotoApp,
+  openChecks,
+  openEditor,
+  statusRegion,
+  submitSingleScan,
+} from "./helpers";
 
 for (const width of [1440, 375]) {
   test(`Batch preserves its layout while its chunk loads at ${width}px`, async ({
@@ -37,6 +43,7 @@ test("a failed notification chunk preserves the result and first notification", 
   await expect(
     page.getByRole("heading", { name: "Safe", exact: true }),
   ).toBeVisible();
+  await openChecks(page);
   const typography = await page
     .getByRole("meter", { name: "Threat score" })
     .evaluate((meter) => {
@@ -87,6 +94,7 @@ test("a failed Batch chunk stays in its place, keeps the scanner, and loads on r
   const chunks = "**/_next/static/chunks/*.js";
   await page.route(chunks, (route) => route.abort());
 
+  await openEditor(page);
   // Batch's input and its results table both arrive with the tab.
   const batchTab = page.getByRole("tab", { name: "Batch", exact: true });
   await batchTab.click();

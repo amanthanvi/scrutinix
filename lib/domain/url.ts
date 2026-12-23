@@ -39,6 +39,15 @@ export function normalizeUrlInput(input: string): UrlValidationResult {
     return { ok: false, error: TOO_LONG };
   }
 
+  // Do not let a browser turn a pasted sentence or a second address
+  // into part of a path or query. Encoded spaces in a URL still work.
+  if (/\s/.test(trimmed)) {
+    return {
+      ok: false,
+      error: "That doesn't look like one link. Check for spaces.",
+    };
+  }
+
   const candidate = withDefaultScheme(trimmed);
 
   let url: URL;
@@ -61,7 +70,9 @@ export function normalizeUrlInput(input: string): UrlValidationResult {
 
   const hostname = url.hostname.toLowerCase();
 
-  if (!hostname) {
+  // Chromium can retain spaces in a parsed host as %20. Other engines
+  // and Node reject it. Catch it before previewing or starting a batch.
+  if (!hostname || /[%\s]/.test(hostname)) {
     return { ok: false, error: "That link is missing a site name." };
   }
 
@@ -114,6 +125,23 @@ export function displayUrlOf(value: NormalizedUrl): string {
   } catch {
     return value.normalizedUrl;
   }
+}
+
+/** A local reminder only. A link without these clues can still be private. */
+export function mayBeOneTimeLink(input: string): boolean {
+  const result = normalizeUrlInput(input);
+  if (!result.ok) return false;
+  const { pathname, searchParams } = new URL(result.value.normalizedUrl);
+  return (
+    /(?:^|[/_-])(?:reset[-_]?password|password[-_]?reset|magic[-_]?link|one[-_]?time|verify[-_]?email)(?:$|[/_.-])/i.test(
+      pathname,
+    ) ||
+    [...searchParams.keys()].some((key) =>
+      /^(?:(?:access|auth|reset|login|verification|id)[_-]?)?token$|^(?:otp|magic[_-]?link|reset[_-]?code)$/i.test(
+        key,
+      ),
+    )
+  );
 }
 
 export function createCacheKey(normalizedUrl: string) {

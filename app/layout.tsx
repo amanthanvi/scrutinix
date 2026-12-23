@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { headers } from "next/headers";
+import { SectionLink } from "@/components/scrutinix/section-link";
 
 import "@/app/globals.css";
 import "@/app/scrutinix.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { ScannerVisitScope } from "@/components/scrutinix/scanner-visit";
 import { Announcer } from "@/components/ui/announcer";
 import { LazyToaster } from "@/components/ui/lazy-toaster";
 import { getSiteUrl } from "@/lib/site-url";
@@ -41,7 +43,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "Scrutinix — Is this link what it says it is?",
   description:
-    "Paste a link from an email, text, or chat. Eight separate checks tell you whether it's safe to open, and which site it really belongs to.",
+    "See which site a link belongs to. Check it for phishing, malware and other threats before you open it.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -77,8 +79,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0e1012" },
-    { media: "(prefers-color-scheme: light)", color: "#fafcfe" },
+    { media: "(prefers-color-scheme: dark)", color: "#08182d" },
+    { media: "(prefers-color-scheme: light)", color: "#ddf2ff" },
   ],
 };
 
@@ -93,9 +95,9 @@ export default async function RootLayout({
   return (
     <html lang="en" className={newsreader.variable} suppressHydrationWarning>
       <body className="font-sans antialiased">
-        <a href="#main-content" className="sx-skip-link">
+        <SectionLink targetId="main-content" className="sx-skip-link">
           Skip to content
-        </a>
+        </SectionLink>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -103,7 +105,9 @@ export default async function RootLayout({
           disableTransitionOnChange
           nonce={nonce}
         >
-          <div className="scrutinix-theme">{children}</div>
+          <div className="scrutinix-theme">
+            <ScannerVisitScope>{children}</ScannerVisitScope>
+          </div>
           <Announcer />
           <LazyToaster />
         </ThemeProvider>

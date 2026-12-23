@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { RowVerdict } from "@/components/scrutinix/result-row";
 
 describe("RowVerdict", () => {
-  it("names a look-alike Safe as Look-alike, in the neutral colour", () => {
+  it("names a look-alike Safe as Look-alike, in the warning colour", () => {
     render(<RowVerdict verdict="safe" impersonates="paypal.com" />);
     const word = screen.getByText("Look-alike");
-    expect(word.getAttribute("style")).toContain("var(--sx-unknown-fg)");
+    expect(word.getAttribute("style")).toContain("var(--sx-suspicious-fg)");
   });
 
   it("holds a Safe row's word until it is known not to be a look-alike", () => {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { AnalyzerRuntimeProvider } from "@/components/scrutinix/analyzer-runtime";
+import { ScannerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { AppFooter } from "@/components/scrutinix/app-footer";
 import { AppHeader } from "@/components/scrutinix/app-header";
 import { ScrutinixErrorBoundary } from "@/components/scrutinix/error-boundary";
@@ -8,6 +8,7 @@ import { HistorySection } from "@/components/scrutinix/history-section";
 import { NoLinkNote } from "@/components/scrutinix/no-link-note";
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
+import { SharedScanner } from "@/components/scrutinix/shared-scanner";
 import {
   NO_LINK_NOTE,
   NO_LINK_PARAM,
@@ -80,63 +81,53 @@ export default async function HomePage({
   // the form. Anything the page did open on outranks it.
   const noLink = !shared && !prefill && paramOf(params, NO_LINK_PARAM) === "1";
 
-  const lead = (className: string) => (
-    <p
-      className={`${className} max-w-[37.5rem] font-serif text-[1.125rem] leading-[1.45] text-pretty text-[var(--sx-text-muted)] sm:text-[1.375rem]`}
-    >
-      Paste a link from an email, text, or chat. Eight separate checks tell you
-      whether it&apos;s safe to open, and which site it really belongs to.
-    </p>
-  );
-
   return (
-    <AnalyzerRuntimeProvider shared={shared} prefill={prefill}>
-      <div className="flex min-h-screen flex-col">
+    <ScannerRuntime shared={shared} prefill={prefill}>
+      <div className="sx-page flex min-h-svh flex-col">
         <AppHeader />
 
         <main
           id="main-content"
-          className="sx-home sx-gutter mx-auto w-full max-w-[71rem] flex-1 pt-[3.25rem] sm:pt-[8.5rem]"
+          tabIndex={-1}
+          className="sx-home sx-gutter mx-auto w-full max-w-[71rem] flex-1"
         >
           {shared ? (
             // Recipient-first: whoever opened a shared link sees it (the
             // band, its anatomy, the strip when verified) before anything
-            // asks them for a link of their own. The order is fixed for
-            // the visit, so a fresh scan replaces the band in place.
+            // asks them for a link of their own. A fresh scan of that
+            // link replaces the band in place.
             <>
               <h1 className="sr-only">A link shared with you</h1>
               <ScrutinixErrorBoundary>
-                <div className="flex flex-col gap-16 sm:gap-20">
-                  <ResultsSection />
-                  <section
-                    aria-labelledby="sx-check-another"
-                    className="max-w-[47.5rem]"
-                  >
-                    <h2
-                      id="sx-check-another"
-                      className="sm:text-headline font-serif text-[2rem] leading-[1.05] font-semibold tracking-[-0.02em] text-balance text-[var(--sx-text)]"
-                    >
-                      Check another link
-                    </h2>
-                    {lead("mt-4 sm:mt-5")}
-                    <div className="mt-9 sm:mt-12">
-                      <ScanForm />
-                    </div>
-                  </section>
-                </div>
+                <SharedScanner />
               </ScrutinixErrorBoundary>
             </>
           ) : (
             <>
-              <h1 className="sx-hero-title text-display max-w-[57.5rem] font-serif font-semibold text-balance text-[var(--sx-text)]">
-                Is this link what it says it is?
+              {/* Both images fill the opening viewport. Start them alongside
+                  the stylesheet, only on visits that show the harbor. */}
+              <link
+                rel="preload"
+                href="/sky.svg"
+                as="image"
+                fetchPriority="high"
+                media="(forced-colors: none)"
+              />
+              <link
+                rel="preload"
+                href="/harbor.svg"
+                as="image"
+                fetchPriority="high"
+                media="(forced-colors: none)"
+              />
+              <h1 className="sx-hero-title text-display font-serif font-semibold text-balance">
+                Is this link <span>what it says it is?</span>
               </h1>
-              {lead("sx-hero-lead mt-[1.125rem] sm:mt-7")}
 
-              <div className="sx-hero-form mt-9 sm:mt-14">
+              <div className="sx-hero-form">
                 <ScrutinixErrorBoundary>
-                  <div className="flex flex-col gap-5 sm:gap-7">
-                    <div className="max-w-[47.5rem]">
+                  <div className="sx-scan-stack flex flex-col">
+                    <div className="sx-measure">
                       <ScanForm />
                       {noLink ? <NoLinkNote note={NO_LINK_NOTE} /> : null}
                     </div>
@@ -148,15 +139,17 @@ export default async function HomePage({
           )}
 
           {/* No gap when history is empty: its region draws nothing. */}
-          <div className="mt-20 max-w-[47.5rem] has-[>div[aria-busy]]:mt-0 has-[>section:empty]:mt-0 sm:mt-24">
+          <div className="sx-measure sx-history">
             <ScrutinixErrorBoundary>
               <HistorySection />
             </ScrutinixErrorBoundary>
           </div>
         </main>
 
+        {/* The illustration occupies its own space, never the controls. */}
+        {!shared ? <div className="sx-coast" aria-hidden="true" /> : null}
         <AppFooter />
       </div>
-    </AnalyzerRuntimeProvider>
+    </ScannerRuntime>
   );
 }

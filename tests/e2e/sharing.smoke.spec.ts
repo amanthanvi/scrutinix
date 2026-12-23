@@ -7,6 +7,9 @@ import {
   sharedPath,
   signSharedPayload,
   statusRegion,
+  openChecks,
+  openEditor,
+  openScoring,
 } from "./helpers";
 
 const LINK = "https://malicious.scrutinix.test/login";
@@ -277,10 +280,33 @@ const maliciousShare = {
   signature: Array(8).fill("malicious"),
 };
 
+test("shared scan actions warn about one-time links before any request", async ({
+  page,
+}) => {
+  const scans = recordScans(page);
+  const payload = encodeSharedPayload({
+    ...maliciousShare,
+    url: "https://safe.scrutinix.test/reset-password",
+    capturedAt: new Date().toISOString(),
+  });
+  for (const signature of [null, signSharedPayload(payload)]) {
+    await page.goto(sharedPath(payload, signature));
+    const action = page.getByRole("button", {
+      name: signature ? "Run a fresh scan" : "Scan this link",
+    });
+    await expect(action).toHaveAccessibleDescription(
+      /one-time link.*use it up.*outside services/,
+    );
+    await expect(page.getByText(/This may be a one-time link/)).toBeVisible();
+  }
+  expect(scans).toEqual([]);
+});
+
 test("a shared link opens recipient-first: the result, then Check another link @smoke", async ({
   page,
 }) => {
   await isolateRateLimit(page);
+  const scans = recordScans(page);
   const payload = encodeSharedPayload({
     ...maliciousShare,
     capturedAt: new Date().toISOString(),
@@ -291,12 +317,17 @@ test("a shared link opens recipient-first: the result, then Check another link @
     verdict: "safe",
   });
 
+  const expired = encodeSharedPayload({
+    ...maliciousShare,
+    capturedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
+  });
   for (const [path, bandLabel] of [
     [
       sharedPath(payload, signSharedPayload(payload)),
       /^scan result: malicious$/i,
     ],
     [sharedPath(unsigned, null), "Shared link, not verified"],
+    [sharedPath(expired, signSharedPayload(expired)), "Shared result, expired"],
   ] as const) {
     // A shared result outranks a `?url=` beside it: nothing is filled in.
     await page.goto(
@@ -321,13 +352,73 @@ test("a shared link opens recipient-first: the result, then Check another link @
 
     const top = async (locator: ReturnType<Page["getByText"]>) =>
       (await locator.boundingBox())!.y;
-    const order = [await top(band), await top(anatomy)];
+    const notice = "Scans visit links and may send them to outside services.";
+    const action = band.getByRole("button", {
+      name:
+        typeof bandLabel === "string" ? "Scan this link" : "Run a fresh scan",
+    });
+    await expect(action).toHaveAccessibleDescription(notice);
+    await expect(band.getByText(notice)).toBeVisible();
+    const order = [await top(band), await top(action), await top(anatomy)];
     if (typeof bandLabel !== "string") {
+      expect(
+        await top(band.getByText(/^Verified Scrutinix result/)),
+      ).toBeLessThan(await top(action));
+      await openChecks(page);
       order.push(await top(page.getByRole("list", { name: "Checks" })));
     }
     order.push(await top(another), await top(input));
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(scans).toEqual([]);
   }
+});
+
+test("Batch on a shared visit puts the editor before its rows and retains the recipient's place", async ({
+  page,
+}) => {
+  await isolateRateLimit(page);
+  const payload = encodeSharedPayload({
+    ...maliciousShare,
+    capturedAt: new Date().toISOString(),
+  });
+  await page.goto(sharedPath(payload, signSharedPayload(payload)));
+  await urlField(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  const single = page.getByRole("tab", { name: "Single" });
+  const batch = page.getByRole("tab", { name: "Batch" });
+  await batch.press("Enter");
+  await expect(batch).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Check a list of links" }),
+  ).toBeVisible();
+  await single.press("Enter");
+  await expect(single).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Run a fresh scan" }),
+  ).toBeVisible();
+  await batch.press("Enter");
+  await page
+    .getByRole("textbox", { name: "URLs to analyze, one per line" })
+    .fill("example.org\nexample.com");
+  await page.getByRole("button", { name: "Start batch" }).press("Enter");
+  const row = page.getByRole("button", {
+    name: "View report for example.org/",
+  });
+  await expect(row).toBeVisible();
+  const editor = page.getByRole("button", { name: "Edit 2 links" });
+  expect((await editor.boundingBox())!.y).toBeLessThan(
+    (await row.boundingBox())!.y,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Check another link" }),
+  ).toHaveCount(0);
+  await row.press("Enter");
+  await expect(page.locator("#sx-verdict-heading")).toBeFocused();
+  await page
+    .getByRole("button", { name: "Back to batch results" })
+    .press("Enter");
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 test("a fresh scan from a shared link clears it from the address @smoke", async ({
@@ -363,6 +454,58 @@ test("a fresh scan from a shared link clears it from the address @smoke", async 
     page.getByRole("heading", { name: "Is this link what it says it is?" }),
   ).toBeVisible();
 });
+
+for (const launch of ["prefill", "share"] as const) {
+  test(`a completed ${launch} scan takes precedence when returning from About`, async ({
+    page,
+  }) => {
+    await isolateRateLimit(page);
+    const scans = recordScans(page);
+    const payload = encodeSharedPayload({
+      ...maliciousShare,
+      url: LINK,
+      capturedAt: new Date().toISOString(),
+    });
+    await page.goto(
+      launch === "prefill"
+        ? `/?url=${encodeURIComponent(LINK)}`
+        : sharedPath(payload, signSharedPayload(payload)),
+    );
+    const field = await urlField(page);
+    await page
+      .getByRole("button", {
+        name: launch === "prefill" ? "Analyze URL" : "Run a fresh scan",
+      })
+      .press("Enter");
+    const rescan = page.getByRole("button", { name: "Re-scan" });
+    await expect(rescan).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await openChecks(page);
+    const view = page.getByRole("switch", { name: "Summary Full signal list" });
+    await view.getByText("Full").click();
+    const draft = "draft.example.org/still-editing";
+    await openEditor(page);
+    await field.fill(draft);
+    if (launch === "prefill") {
+      await expect(rescan).toBeHidden();
+      await page
+        .getByRole("button", { name: "Show report", exact: true })
+        .press("Enter");
+    }
+    await openScoring(page);
+    await expect(page).toHaveURL("/about#scoring");
+    await page.goBack();
+    await expect(page).toHaveURL("/");
+    await expect(rescan).toBeVisible();
+    await expect(view).toBeChecked();
+    await expect(field).toHaveValue(draft);
+    await expect(page.locator("#sx-verdict-heading")).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Run a fresh scan" }),
+    ).toHaveCount(0);
+    expect(scans).toHaveLength(1);
+  });
+}
 
 /** The page's meta description: the shared result's own sentence. */
 function metaDescription(page: Page) {

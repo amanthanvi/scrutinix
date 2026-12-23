@@ -1,3 +1,8 @@
+import {
+  openChecks,
+  openHistory,
+  openScoring,
+} from "../../../../tests/e2e/helpers";
 import { expect, test, type Page } from "@playwright/test";
 
 import { capture, readEvidence, saveDownload } from "./evidence";
@@ -176,7 +181,7 @@ test("about and privacy", async ({ page }) => {
     "Points for each finding",
     "The rules",
     "Confidence",
-    "Reading the eight cells",
+    "Reading the eight checks",
     "Which site a link belongs to",
     "Using the scanner",
     "The name",
@@ -293,7 +298,7 @@ test("hostile and empty inputs", async ({ page }) => {
   await page.getByRole("button", { name: "Start batch" }).click();
   await expect(
     page.getByText(
-      "That's 11 links. A batch checks up to 10 — remove some and try again.",
+      "That's 11 links. A batch checks up to 10. Remove the extra links starting on line 11.",
     ),
   ).toBeVisible();
 
@@ -391,9 +396,13 @@ test("single scan share and rescan", async ({ page }) => {
   const verdict = await scanSingle(page, "example.com", "safe");
   await expect.poll(() => scans.length).toBe(1);
   await expect(verdict.getByText("Looks safe to open.")).toBeVisible();
-  // The registered domain sits under the verdict word.
-  await expect(verdict).toContainText("example.com");
-  const meter = verdict.getByRole("meter", { name: "Threat score" });
+  // The address holds the registered domain once.
+  await expect(page.locator("#sx-link-anatomy .sx-anat-owner")).toContainText(
+    "example.com",
+  );
+  await expect(page.getByRole("meter")).toBeHidden();
+  await openChecks(page);
+  const meter = page.getByRole("meter", { name: "Threat score" });
   await expect(meter).toBeVisible();
   const score = Number(await meter.getAttribute("aria-valuenow"));
   expect(score).toBeGreaterThanOrEqual(0);
@@ -481,6 +490,11 @@ test("single scan share and rescan", async ({ page }) => {
   await expect(
     sharedVerdict.getByRole("button", { name: "Run a fresh scan" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "8 checks" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await openChecks(page);
   await expect(
     page.getByRole("list", { name: "Checks" }).getByRole("listitem"),
   ).toHaveCount(8);
@@ -548,6 +562,11 @@ test("verdicts and history", async ({ page }) => {
     "malicious",
   );
   await expect(malicious.getByText("Don't open this link.")).toBeVisible();
+  await expect(
+    malicious.getByText("7 VirusTotal engines flagged this link."),
+  ).toBeVisible();
+  await capture(page, "verdict-compact.png");
+  await openChecks(page);
   // The "Has it been reported?" question states the conviction.
   await expect(page.locator('[data-question="reported"]')).toContainText(
     "7 of 70 VirusTotal engines flag it as malicious and 2 as suspicious.",
@@ -557,11 +576,11 @@ test("verdicts and history", async ({ page }) => {
   await expect(strip.getByRole("button")).toHaveCount(8);
   await strip.getByRole("button", { name: /^DNS:/ }).click();
   await expect(
-    page.getByRole("heading", { name: "What did the other checks find?" }),
+    page.getByRole("heading", { name: "What does DNS show?" }),
   ).toBeFocused();
   await strip.getByRole("button", { name: /^Registration:/ }).click();
   await expect(
-    page.getByRole("heading", { name: "What else raises concern?" }),
+    page.getByRole("heading", { name: "Any other warnings?" }),
   ).toBeFocused();
   await capture(page, "verdict-malicious.png");
 
@@ -589,6 +608,7 @@ test("verdicts and history", async ({ page }) => {
     "URLhaus lists this link as active malware distribution (listed 6 hours ago).",
   );
   // In Full, the same strip cell opens and focuses its row.
+  await openChecks(page);
   await page.getByRole("switch", { name: "Summary Full signal list" }).click();
   const feeds = page
     .getByRole("list", { name: "Signals" })
@@ -606,6 +626,7 @@ test("verdicts and history", async ({ page }) => {
   await expect(
     history.getByRole("heading", { name: /^History \(4 scans\)$/ }),
   ).toBeVisible();
+  await openHistory(page);
   await expect(history.getByLabel("Filter scan history")).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitForHydration(page);
@@ -732,7 +753,9 @@ test("link taken apart on paste, then a look-alike", async ({ page }) => {
   await expect(
     verdict.getByRole("heading", { level: 2, name: "Look-alike" }),
   ).toBeVisible();
-  await expect(verdict).toContainText("secure-login.xyz");
+  await expect(page.locator("#sx-link-anatomy .sx-anat-owner")).toContainText(
+    "secure-login.xyz",
+  );
   await expect(
     verdict.getByText("Don't sign in or enter details here."),
   ).toBeVisible();
@@ -740,12 +763,14 @@ test("link taken apart on paste, then a look-alike", async ({ page }) => {
   await expect(verdict.getByText(/High confidence/)).toHaveCount(0);
   await expect(ownerSentence(page)).toContainText(LOOK_ALIKE_OWNER);
   await expect(ownerSentence(page)).toBeVisible();
+  await openChecks(page);
   await page.getByText("How we reached this verdict", { exact: true }).click();
   await expect(
     page.getByText(
       /^No check flagged it: on their own, the checks scored it Safe, \d+ out of 100\.$/,
     ),
   ).toBeVisible();
+  await openHistory(page);
   await expect(
     page
       .getByRole("region", { name: "Scan history" })
@@ -769,6 +794,7 @@ test("error and critical verdicts", async ({ page }) => {
   await expect(error.getByRole("meter")).toHaveCount(0);
   // The score's place offers what the instruction says.
   await expect(error.getByRole("button", { name: "Try again" })).toBeVisible();
+  await openChecks(page);
   await expect(page.getByRole("list", { name: "Questions" })).toHaveCount(0);
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(
@@ -786,16 +812,17 @@ test("error and critical verdicts", async ({ page }) => {
   await expect(
     critical.getByText("Don't open this link — it's a known threat."),
   ).toBeVisible();
+  await openChecks(page);
   const score = Number(
-    await critical
+    await page
       .getByRole("meter", { name: "Threat score" })
       .getAttribute("aria-valuenow"),
   );
   expect(score).toBeGreaterThanOrEqual(80);
   await capture(page, "verdict-critical.png");
 
-  // The band's scoring link opens the method.
-  await critical.getByRole("link", { name: "How scoring works" }).click();
+  // The scoring link in the verdict details opens the method.
+  await openScoring(page);
   await expect(page).toHaveURL(/\/about#scoring$/);
   await expect(
     page.getByRole("heading", { name: "Scoring", exact: true }),
@@ -808,6 +835,7 @@ test("a long destination host stays on the page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoApp(page);
   await scanSingle(page, "https://long-hop.scrutinix.test/", "safe");
+  await openChecks(page);
   const destination = page.locator('[data-question="destination"]');
   const host =
     "accountverificationandsecuritycheckpointforyoursigninportalnowx.com";
@@ -888,6 +916,7 @@ test("an address check that fails to load reads Unconfirmed", async ({
   ).toBeVisible();
   await expect(verdict.getByRole("meter")).toHaveCount(0);
   await expect(verdict).not.toContainText(/Safe|High confidence|Looks safe/);
+  await openHistory(page);
   await expect(
     page
       .getByRole("region", { name: "Scan history" })
@@ -1021,13 +1050,13 @@ test("batch scan", async ({ page }) => {
   await expect(results).toContainText("2/2");
   await expect(
     results.getByRole("button", {
-      name: "Open result for example.org/",
+      name: "View report for example.org/",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
     results.getByRole("button", {
-      name: "Open result for example.net/",
+      name: "View report for example.net/",
       exact: true,
     }),
   ).toBeVisible();
@@ -1048,15 +1077,17 @@ test("batch scan", async ({ page }) => {
   expect(csv).toContain("example.net");
 
   await results
-    .getByRole("button", { name: "Open result for example.org/", exact: true })
+    .getByRole("button", { name: "View report for example.org/", exact: true })
     .click();
-  await expect(page.getByRole("tab", { name: "Single" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: "Back to batch results" }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scan console" })).toBeHidden();
   const verdict = page.getByRole("region", { name: /^scan result: safe$/i });
   await expect(verdict).toBeVisible();
-  await expect(verdict).toContainText("example.org");
+  await expect(page.locator("#sx-link-anatomy .sx-anat-owner")).toContainText(
+    "example.org",
+  );
   await capture(page, "batch-opened.png");
 });
 
@@ -1109,6 +1140,7 @@ test("larger default text reflows without sideways scrolling", async ({
 
   await scanSingle(page, "https://critical.scrutinix.test/login", "critical");
   expect(await scrollsSideways(page), "result").toBe(false);
+  await openChecks(page);
   await page.getByRole("switch", { name: "Summary Full signal list" }).click();
   await page.locator("li[data-signal] details").first().waitFor();
   await page.evaluate(() => {

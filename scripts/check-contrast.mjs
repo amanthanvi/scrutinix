@@ -38,7 +38,15 @@ export const PAIRS = [
   ),
   ["--sx-accent", "--sx-bg", TEXT, "link text"],
   ["--sx-accent", "--sx-subtle", TEXT, "link text on hover"],
-  // Buttons are ink; the accent never fills one.
+  // The lightest and darkest stops under the navigation and form.
+  ...["--sx-sky", "--sx-horizon", "--sx-selection"].flatMap((bg) => [
+    ...["--sx-text", "--sx-text-muted", "--sx-accent", "--sx-danger-fg"].map(
+      (fg) => [fg, bg, TEXT, "scanner text"],
+    ),
+    ["--sx-focus-ring", bg, GRAPHIC, "scanner focus"],
+  ]),
+  ["--sx-lamp-ink", "--sx-lamp", TEXT, "registered site"],
+  ["--sx-foam", "--sx-deep", TEXT, "footer on water"],
   ["--sx-button-fg", "--sx-button", TEXT, "primary button label"],
   ["--sx-button-fg", "--sx-button-hover", TEXT, "primary button hover"],
   // UI danger (form and stream errors, destructive confirm): not a verdict.
@@ -50,8 +58,21 @@ export const PAIRS = [
   ]),
   ["--sx-danger-border", "--sx-surface", GRAPHIC, "invalid field border"],
   ["--sx-danger-border", "--sx-bg", GRAPHIC, "invalid field border"],
-  // Verdict words on the ground (history, batch, about).
+  // Reports fade from the reading surface into the sky. Check the
+  // headline and qualifications at both ends of that gradient.
+  ...VERDICTS.flatMap((v) => [
+    [`--sx-${v}-fg`, "--sx-sky", TEXT, "report verdict"],
+    [`--sx-${v}-ink`, "--sx-bg", TEXT, "report qualification"],
+    [`--sx-${v}-ink`, "--sx-sky", TEXT, "report qualification"],
+  ]),
+  // Verdict words on the ground (report, history, batch, about).
   ...VERDICTS.map((v) => [`--sx-${v}-fg`, "--sx-bg", TEXT, "verdict word"]),
+  ...VERDICTS.map((v) => [
+    `--sx-${v}-fg`,
+    `--sx-${v}-surface`,
+    TEXT,
+    "verdict on band",
+  ]),
   // Ink inside each verdict band.
   ...[...VERDICTS, "pending"].flatMap((v) => [
     ["--sx-text", `--sx-${v}-surface`, TEXT, "band ink"],
@@ -59,6 +80,10 @@ export const PAIRS = [
     [`--sx-${v}-ink`, `--sx-${v}-surface`, TEXT, "band tinted secondary"],
     ["--sx-accent", `--sx-${v}-surface`, TEXT, "band link"],
     ["--sx-focus-ring", `--sx-${v}-surface`, GRAPHIC, "focus in band"],
+  ]),
+  ...["malicious", "critical"].flatMap((v) => [
+    ["--sx-button", `--sx-${v}-surface`, GRAPHIC, "warning action"],
+    ["--sx-button-hover", `--sx-${v}-surface`, GRAPHIC, "warning action hover"],
   ]),
   // Graphics and boundaries.
   ["--sx-focus-ring", "--sx-bg", GRAPHIC, "focus ring"],

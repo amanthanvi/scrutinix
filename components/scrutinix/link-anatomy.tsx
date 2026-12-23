@@ -2,6 +2,8 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 
+import { ButtonTooltip } from "@/components/ui/button";
+import { Chevron } from "@/components/ui/icons";
 import { countOf } from "@/lib/domain/copy";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import { formatDisplayUrl } from "@/lib/domain/url";
@@ -75,11 +77,28 @@ const LINK_SIZE = {
 function OwnershipSentence({
   registeredDomain,
   impersonates,
+  preview,
 }: {
   registeredDomain: string;
   impersonates: string;
+  preview: boolean;
 }) {
   const sentence = ownershipSentence(registeredDomain, impersonates);
+  if (preview) {
+    return (
+      <p className="sx-owner">
+        <span className="sr-only select-none">{sentence}</span>
+        <span aria-hidden="true" className="sx-compare">
+          <span>
+            Belongs to <bdi>{registeredDomain}</bdi>
+          </span>{" "}
+          <span>
+            Looks like <bdi>{impersonates}</bdi>
+          </span>
+        </span>
+      </p>
+    );
+  }
   const ownerAt = sentence.indexOf(registeredDomain);
   const brandAt = sentence.lastIndexOf(impersonates);
   const between = sentence.slice(ownerAt + registeredDomain.length, brandAt);
@@ -152,17 +171,43 @@ export function LinkAnatomyView({
 }) {
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
   const expanded = expandedFor === url;
+  const [labelledUrl, setLabelledUrl] = useState<string | null>(null);
+  const labelled = labelledUrl === url;
   const truncates = Boolean(anatomy && anatomy.path.length > PATH_LIMIT);
 
   return (
     <div className="flex flex-col gap-4">
-      {anatomy ? (
-        <CaptionedLink
-          id={id}
-          anatomy={anatomy}
-          path={expanded ? anatomy.path : shorten(anatomy.path)}
-          className={LINK_SIZE[size]}
+      {anatomy?.impersonates ? (
+        <OwnershipSentence
+          registeredDomain={anatomy.registeredDomain}
+          impersonates={anatomy.impersonates}
+          preview={size === "form"}
         />
+      ) : null}
+
+      {anatomy ? (
+        <div className="sx-address-line">
+          <CaptionedLink
+            labelled={labelled}
+            id={id}
+            anatomy={anatomy}
+            path={expanded ? anatomy.path : shorten(anatomy.path)}
+            className={LINK_SIZE[size]}
+          />
+          <button
+            type="button"
+            className="sx-parts-toggle relative"
+            aria-label="Link parts"
+            aria-controls={id}
+            aria-expanded={labelled}
+            onClick={() => setLabelledUrl(labelled ? null : url)}
+          >
+            <Chevron />
+            <ButtonTooltip
+              text={labelled ? "Hide link parts" : "Show link parts"}
+            />
+          </button>
+        </div>
       ) : (
         <p
           id={id}
@@ -186,13 +231,6 @@ export function LinkAnatomyView({
           {expanded ? "Shorten link" : "Show full link"}
         </button>
       ) : null}
-
-      {anatomy?.impersonates ? (
-        <OwnershipSentence
-          registeredDomain={anatomy.registeredDomain}
-          impersonates={anatomy.impersonates}
-        />
-      ) : null}
     </div>
   );
 }
@@ -205,11 +243,13 @@ export function LinkAnatomyView({
  * breakdown isn't only visual.
  */
 function CaptionedLink({
+  labelled,
   id,
   anatomy,
   path,
   className,
 }: {
+  labelled: boolean;
   id: string;
   anatomy: LinkAnatomy;
   path: string;
@@ -221,21 +261,23 @@ function CaptionedLink({
     <p
       id={id}
       className={cn(
-        "sx-anat",
-        hasShortMiddlePart(anatomy, path) && "sx-anat-stacked",
+        labelled ? "sx-anat" : "sx-anat-inline",
+        labelled && hasShortMiddlePart(anatomy, path) && "sx-anat-stacked",
         className,
       )}
     >
       {/* Phones stack the named parts; the bare scheme steps out of sight
           there (the certificate check below still speaks for it). */}
-      <span className="max-sm:sr-only">{`${anatomy.scheme}://`}</span>
+      <span
+        className={labelled ? "max-sm:sr-only" : undefined}
+      >{`${anatomy.scheme}://`}</span>
       {anatomy.userinfo ? (
         <LinkPart caption="Ignored by browsers" spoken={userinfo}>
           <span className="break-all line-through">{userinfo}</span>
         </LinkPart>
       ) : null}
       {anatomy.subdomain ? (
-        <LinkPart caption="A label anyone can add" spoken={subdomain}>
+        <LinkPart caption="Subdomain" spoken={subdomain}>
           <span className="break-all text-[var(--sx-text-muted)]">
             {subdomain}
           </span>
@@ -263,16 +305,21 @@ function CaptionedLink({
 
 /**
  * Whether a captioned part with another after it is too short to carry its
- * caption inline. The caption never widens its part, so its longest word
- * must fit over the part's text at the form's smaller size: "anyone" over
- * four mono characters, "browsers" over five, "Registered" over seven.
- * Otherwise the link is shown stacked, as on phones.
+ * caption inline. The first caption can also use the space beneath
+ * "https://". Elsewhere, allow room for the gap between captions and
+ * for a whole word in the smaller form preview, even with wider fonts.
  */
 function hasShortMiddlePart(anatomy: LinkAnatomy, path: string): boolean {
   const middle: [string | null, number][] = [
     [anatomy.userinfo ? `${anatomy.userinfo}@` : null, 5],
-    [anatomy.subdomain ? `${anatomy.subdomain}.` : null, 4],
-    [path ? anatomy.registeredDomain : null, 7],
+    [
+      anatomy.subdomain ? `${anatomy.subdomain}.` : null,
+      anatomy.userinfo ? 10 : 4,
+    ],
+    [
+      path || anatomy.port ? anatomy.registeredDomain : null,
+      anatomy.userinfo || anatomy.subdomain ? 9 : 5,
+    ],
   ];
   return middle.some(([part, min]) => part !== null && part.length < min);
 }
@@ -307,7 +354,7 @@ function LinkPart({
         {children}
       </span>
       <span aria-hidden="true" className="sx-anat-caption">
-        {caption}
+        <span>{caption}</span>
       </span>
     </span>
   );
@@ -379,7 +426,7 @@ export function LinkAnatomyCompact({
           aria-hidden="true"
           data-part="owner"
           className={cn(
-            "font-semibold whitespace-nowrap text-[var(--sx-text)]",
+            "max-w-[calc(100%-2.5ch)] font-semibold wrap-anywhere text-[var(--sx-text)]",
             longOwner ? "min-w-0 shrink-[0.01] truncate" : "shrink-0",
           )}
         >
@@ -390,7 +437,7 @@ export function LinkAnatomyCompact({
           <span
             aria-hidden="true"
             data-part="path"
-            className="min-w-0 shrink-[100] truncate text-[var(--sx-text-soft)]"
+            className="min-w-[min(2.5ch,12%)] shrink-[100] truncate text-[var(--sx-text-soft)]"
           >
             {anatomy.path}
           </span>

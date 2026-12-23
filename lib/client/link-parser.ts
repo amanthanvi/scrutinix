@@ -7,7 +7,10 @@
  * the same triggers, rather than with the page.
  */
 export { parse } from "tldts";
-export { compareExpectedSite } from "@/lib/domain/expected-site";
+export {
+  compareExpectedSite,
+  expectedAddress,
+} from "@/lib/domain/expected-site";
 export {
   registrableDomainOf,
   splitLinkAnatomy,

@@ -1,137 +1,175 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BatchFrame } from "@/components/scrutinix/input-panels";
 import { Button } from "@/components/ui/button";
-import { getToast } from "@/components/ui/lazy-toaster";
 import { Textarea } from "@/components/ui/textarea";
-import { loadLinkParser } from "@/hooks/use-link-anatomy";
-import { downloadTextFile } from "@/lib/client/export";
-import { resultsToCsv, resultsToJson } from "@/lib/client/export-formats";
-import type { AnalysisResult } from "@/lib/domain/types";
+import { countOf } from "@/lib/domain/copy";
+import { mayBeOneTimeLink, normalizeUrlInput } from "@/lib/domain/url";
 
 interface BatchInputProps {
   value: string;
+  onReady: (field: HTMLTextAreaElement) => void;
   onChange: (v: string) => void;
-  error?: string | null;
   streaming: boolean;
-  onSubmit: () => void;
+  onSubmit: (urls: string[]) => void;
   onCancel: () => void;
-  /** The batch's finished results, which its export buttons save. */
-  results: AnalysisResult[];
+  submitted: boolean;
+}
+
+/** Keep the original line and selection even when blank lines are skipped. */
+function batchLines(value: string) {
+  let start = 0;
+  return value.split("\n").flatMap((line, index) => {
+    const url = line.trim();
+    const end = start + line.length;
+    const entry = { url, number: index + 1, start, end };
+    start = end + 1;
+    return url ? [entry] : [];
+  });
 }
 
 export function BatchInput({
   value,
+  onReady,
   onChange,
-  error,
   streaming,
   onSubmit,
   onCancel,
-  results,
+  submitted,
 }: BatchInputProps) {
-  const urlCount = useMemo(
-    () =>
-      value
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean).length,
-    [value],
-  );
-  const hasResults = results.length > 0;
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const compact = submitted && !editing && !error;
+  const lines = useMemo(() => batchLines(value), [value]);
 
-  // The export formats load with this panel, not the page.
-  const onCsv = async () => {
-    const parser = await loadLinkParser();
-    downloadTextFile("batch.csv", resultsToCsv(results, parser));
-    (await getToast()).success("Downloaded batch.csv");
-  };
-  const onJson = async () => {
-    downloadTextFile("batch.json", resultsToJson(results), "application/json");
-    (await getToast()).success("Downloaded batch.json");
+  useEffect(() => {
+    if (editing) field.current?.focus();
+  }, [editing]);
+
+  const sensitive = lines
+    .slice(0, 10)
+    .find((line) => mayBeOneTimeLink(line.url));
+
+  const submit = () => {
+    if (streaming) return;
+    const flag = (message: string, line?: (typeof lines)[number]) => {
+      setError(message);
+      field.current?.focus();
+      if (line) field.current?.setSelectionRange(line.start, line.end);
+    };
+
+    if (!lines.length) return flag("Paste at least one link to check.");
+    const extra = lines[10];
+    if (extra) {
+      return flag(
+        `That's ${lines.length} links. A batch checks up to 10. Remove the extra links starting on line ${extra.number}.`,
+        extra,
+      );
+    }
+
+    for (const line of lines) {
+      const result = normalizeUrlInput(line.url);
+      if (!result.ok) return flag(`Line ${line.number}: ${result.error}`, line);
+    }
+    setError(null);
+    // Cmd/Ctrl+Enter can hide the editor. Keep focus in the form.
+    if (field.current === document.activeElement) start.current?.focus();
+    setEditing(false);
+    onSubmit(lines.map((line) => line.url));
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <BatchFrame
+      count={lines.length}
+      warning={
+        sensitive
+          ? `Line ${sensitive.number} may contain a one-time link.`
+          : undefined
+      }
+      error={error}
+      editAction={
+        compact ? (
+          <button
+            type="button"
+            aria-controls="sx-batch-input"
+            aria-expanded={false}
+            className="sx-edit-list sx-link inline-flex min-h-11 items-center text-left font-medium"
+            onClick={() => setEditing(true)}
+          >
+            Edit {countOf(lines.length, "link")}
+          </button>
+        ) : null
+      }
+      actions={
+        <>
+          <Button
+            ref={start}
+            type="button"
+            onClick={submit}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && streaming) onCancel();
+            }}
+            aria-disabled={streaming || undefined}
+            aria-describedby="sx-scan-notice"
+            variant={submitted ? "outline" : "primary"}
+            className="h-12 px-6"
+          >
+            {compact && !streaming ? "Check again" : "Start batch"}
+          </Button>
+          {streaming ? (
+            <Button
+              type="button"
+              onClick={() => {
+                onCancel();
+                start.current?.focus();
+              }}
+              variant="ghost"
+              size="sm"
+            >
+              Cancel batch
+            </Button>
+          ) : null}
+        </>
+      }
+    >
       <Textarea
-        id="sx-batch-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && streaming) {
-            onCancel();
-            return;
-          }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !streaming)
-            onSubmit();
+        ref={(node) => {
+          field.current = node;
+          if (node) onReady(node);
         }}
-        rows={5}
+        id="sx-batch-input"
+        hidden={compact}
+        value={value}
+        onChange={(e) => {
+          setError(null);
+          onChange(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && streaming) onCancel();
+          if (
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.nativeEvent.isComposing
+          ) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        rows={4}
         spellCheck={false}
         autoCapitalize="none"
-        placeholder={"https://example.com\nhttps://another-link.example/offer"}
+        placeholder={"https://example.com\nhttps://example.org/news"}
         aria-label="URLs to analyze, one per line"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? "sx-batch-error" : "sx-batch-hint"}
-        className="text-body resize-y font-mono"
+        aria-describedby={
+          compact ? undefined : error ? "sx-batch-error" : "sx-batch-hint"
+        }
+        className="text-body resize-y font-mono leading-7"
       />
-
-      {error ? (
-        <p
-          id="sx-batch-error"
-          role="alert"
-          className="text-meta text-[var(--sx-danger-fg)]"
-        >
-          {error}
-        </p>
-      ) : (
-        // The field's description, so a reading cursor doesn't meet it a
-        // second time right after the field.
-        <p
-          id="sx-batch-hint"
-          aria-hidden="true"
-          className="text-meta text-[var(--sx-text-soft)]"
-        >
-          One link per line, up to 10. Cmd/Ctrl+Enter starts the batch.
-          {urlCount > 0 ? (
-            <span className="text-[var(--sx-text-muted)] tabular-nums">
-              {" "}
-              {urlCount} of 10 entered.
-            </span>
-          ) : null}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {/* aria-disabled while running: focus stays on the button. */}
-        <Button
-          type="button"
-          onClick={() => {
-            if (!streaming) onSubmit();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && streaming) onCancel();
-          }}
-          aria-disabled={streaming || undefined}
-          variant="primary"
-          className="h-12 px-6"
-        >
-          Start batch
-        </Button>
-        {streaming ? (
-          <Button type="button" onClick={onCancel} variant="ghost" size="sm">
-            Cancel batch
-          </Button>
-        ) : null}
-        {hasResults ? (
-          <>
-            <Button type="button" onClick={onCsv} variant="ghost" size="sm">
-              Export batch CSV
-            </Button>
-            <Button type="button" onClick={onJson} variant="ghost" size="sm">
-              Export batch JSON
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </div>
+    </BatchFrame>
   );
 }

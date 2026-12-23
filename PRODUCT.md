@@ -86,18 +86,17 @@ Honesty is the mechanism a neighboring scanner cannot truthfully copy:
   costume, terminal / CRT / radar / glow theater, cream-and-purple SaaS.
 - One encoding per fact: a number or severity renders once. No score rings,
   threat gauges, or stacked per-signal badges repeating the same fact.
-- Visual lane (owner decision, 2026-10-24, P29.6): the editorial
-  fact-checker — the link is the claim under review, reported like a careful
-  fact-check (plain question, rated answer, every source named) with no
-  newspaper costume. Chosen from a 16-draft bake-off with blind panels: P09
-  editorial as the base, P11's registered-domain serif line under the verdict,
-  P09's link taken apart and numbered citations. Newsreader (two static cuts)
-  tells the story; the system sans runs the interface; the system mono carries
-  the link. Light stays a cool, crisp near-white sheet, not warm paper; dark is
-  warm paper ink on a cool ground. Buttons are ink; the accent marks links and
-  focus only. Supersedes the 2026-10-06 "canonical minimal product tool"
-  lane, which remains the record of why the page must not be bland and must
-  make the site a link belongs to legible.
+- The harbor lookout (P38) frames the first decision, whether to check a
+  public link. A lighthouse marks the service in both day and night scenes.
+  The question, the field and the blue Analyze button come first. The
+  illustrated shore stays below the report when a scan starts.
+- Give the verdict, instruction and main finding the first reading position.
+  Highlight the registered domain once in the address. Open **8 checks**
+  for the score where applicable and the evidence. Newsreader
+  carries the question and verdict. System sans carries controls, instructions
+  and answers. System mono distinguishes links and data.
+- Use blue for actions and focus, gold for the registered domain and a
+  distinct hue for each verdict. Never give an unchecked link a safety color.
 
 ## Evidence on Hand
 
@@ -114,8 +113,9 @@ Honesty is the mechanism a neighboring scanner cannot truthfully copy:
    said out loud.
 3. **Every fact once.** One encoding per fact; evidence explains, it does not
    repeat.
-4. **Private by default.** Nothing about a scan needs to leave the device
-   except the scan request itself.
+4. **Public links only.** Typing or trying the example shows the address
+   breakdown in the browser. An actual scan can visit the link and send it
+   to outside providers. Explain that before submission. History stays local.
 5. **Calm under stakes.** Clear, direct, never alarmist — even when the answer
    is "don't open this".
 

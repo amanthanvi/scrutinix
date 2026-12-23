@@ -44,6 +44,21 @@ export const LONG_REDIRECT_CHAIN_HOPS = 3;
 export const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
   301, 302, 303, 307, 308,
 ]);
+
+/** Both URLs are absolute. Reloading the inspected page adds no destination. */
+export function pageForward(data: SignalPayloadMap["redirectChain"]) {
+  const target = data.content?.metaRefreshTarget;
+  return target && target !== data.finalUrl ? target : null;
+}
+
+/** A browser would continue beyond the response the scanner inspected. */
+export function hasUnfollowedRedirect(data: SignalPayloadMap["redirectChain"]) {
+  const last = data.hops?.at(-1);
+  return Boolean(
+    (last?.location && REDIRECT_STATUSES.has(last.status)) || pageForward(data),
+  );
+}
+
 export const MANY_FRAMES = 3;
 export const OBFUSCATION_HINTS = 2;
 export const FRESH_CERTIFICATE_DAYS = 7;
@@ -139,10 +154,10 @@ function getBaseSeverity(
     return "clear";
   }
   if (name === "redirectChain") {
-    const d = data as { totalHops: number; reachable?: boolean };
+    const d = data as SignalPayloadMap["redirectChain"];
     if (d.reachable === false) return "neutral";
     if (d.totalHops > 3) return "suspicious";
-    return "clear";
+    return hasUnfollowedRedirect(d) ? "neutral" : "clear";
   }
   if (name === "dns") {
     const d = data as { anomalies?: string[]; observations?: string[] };

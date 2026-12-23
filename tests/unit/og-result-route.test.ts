@@ -74,6 +74,7 @@ describe("GET /og/result", () => {
         verdict: "safe",
         domain: "secure-login.xyz",
         impersonates: "paypal.com",
+        waterline: expect.stringContaining('viewBox="0 0 360 112"'),
       }),
     ]);
     // Revocable: a forged image must age out after a leaked key is pulled.

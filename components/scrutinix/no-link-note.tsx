@@ -41,5 +41,9 @@ export function NoLinkNote({ note }: { note: string }) {
   }, [note, settled]);
 
   if (settled) return null;
-  return <p className="text-meta mt-3 text-[var(--sx-text-muted)]">{note}</p>;
+  return (
+    <p className="sx-no-link text-meta mt-3 text-[var(--sx-text-muted)]">
+      {note}
+    </p>
+  );
 }

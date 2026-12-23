@@ -17,15 +17,15 @@ export function AppHeader() {
   const isHome = pathname === "/";
 
   const wordmark = (
-    <span className="flex items-center gap-[0.5625rem] font-serif text-[1.3125rem] leading-none font-semibold tracking-[-0.012em] text-[var(--sx-text)] sm:gap-[0.6875rem] sm:text-[1.4375rem]">
-      <BrandMark className="mt-px h-[0.5625rem] w-auto sm:h-2.5" />
+    <span className="sx-wordmark">
+      <BrandMark className="text-[var(--sx-accent)]" />
       Scrutinix
     </span>
   );
 
   return (
-    <header className="border-b border-[var(--sx-border)]">
-      <div className="sx-gutter mx-auto flex min-h-[3.75rem] w-full max-w-[71rem] flex-wrap items-center justify-between sm:min-h-[4.5rem]">
+    <header className="sx-topbar">
+      <div className="sx-gutter mx-auto flex min-h-16 w-full max-w-[77rem] flex-wrap items-center justify-between sm:min-h-[5.5rem]">
         {isHome ? (
           wordmark
         ) : (
@@ -40,7 +40,7 @@ export function AppHeader() {
 
         <nav
           aria-label="Primary"
-          className="-mr-[8px] flex flex-wrap items-center gap-0.5"
+          className="flex flex-wrap items-center gap-0.5 sm:gap-3"
         >
           {NAV.map(({ href, label }) => (
             <Link
@@ -50,8 +50,8 @@ export function AppHeader() {
               className={cn(
                 "text-meta inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-medium transition-colors sm:px-3",
                 pathname === href
-                  ? "text-[var(--sx-text)]"
-                  : "text-[var(--sx-text-muted)] hover:text-[var(--sx-text)]",
+                  ? "bg-[var(--sx-selection)] text-[var(--sx-accent)]"
+                  : "text-[var(--sx-text)] hover:text-[var(--sx-accent)]",
               )}
             >
               {label}
