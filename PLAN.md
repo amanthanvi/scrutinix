@@ -13,6 +13,8 @@ and `CLAUDE.md` for the component map.
 
 ## Current snapshot
 
+- [P44](#p44-reduce-scan-and-history-wait-times-2026-12-22) passed local verification with the P43 reports. Scans still require submission. Batch sends the app one copy of each result. The default API response is unchanged.
+
 - [P43](#p43-one-decision-at-a-glance-2026-12-22) puts the verdict, advice and main finding above the highlighted address. Open **8 checks** for the score, readings, sources and reasoning. The report keeps coverage and destination warnings visible.
 
 - [P42](#p42-shorter-reports-2026-12-22) folds the submitted field and history, preserves unsent drafts and groups the report actions above the verdict.
@@ -471,6 +473,20 @@ score band. No score or verdict changes.
 - [x] Fixed 3px of overflow in the About scoring table at 320px and 200% text with DejaVu Sans. All 28 Linux Chromium and Firefox layout checks passed.
 - [x] Escape from Checking cancels the scan and restores focus to the draft. Icon buttons keep hover hints without a second spoken label. Both regressions reproduced before the fix and passed in all three engines afterward.
 - [x] Build `udsiCSXEXuWtsnkuDVWdj` passed trace and bundle checks. Across three engines 371 tests passed with seven WebKit skips. All 26 Linux Chromium accessibility and reading-page tests passed, including both failing reflow cases.
+
+### P44 Reduce scan and history wait times (2026-12-22)
+
+- [x] Port the five-pass performance work onto `78d4c8b3`. Preserve P43 controls, warnings, Back navigation, shared exports and keyboard behavior. Keep scoring, provider limits, cache eligibility and lifetime, and the IndexedDB schema unchanged.
+- [x] Overlap the hosting lookup with pending IPv6 records when a usable IPv4 address is ready. Next tracks the bounded shared cache write after the local result is available. A second instance may miss until that write finishes. Reuse form boundaries and resolved destinations within one captured page. Bound ownership checks by hostname length.
+- [x] Run the bundled model directly on one ONNX thread. All 316 classifications and 65 ensembles matched. In six local runs of 316 classifications, median process CPU fell from 5,766 to 666 ms and warm resident memory from 162 to 130 MiB. Elapsed time was 648 and 649 ms. Per-link p95 rose from 3.18 to 5.23 ms.
+- [x] Load client panels as soon as their imports finish. Render the owner of a prefilled link on the server and position it after focusing Analyze. At 80 ms simulated latency and 10 Mbps, Batch opened in 90 ms instead of 303 ms. The owner and button were ready together by 268 ms instead of 623 ms, using the later of first contentful paint and the first frame where both fit.
+- [x] Use Zod Mini for the validation downloaded before the first scan. In ten alternating Chromium pairs at 150 ms and 1.6 Mbps, median click to the Safe verdict fell from 697 to 535 ms. The validators fell from 34,152 to 20,397 compressed bytes. At 80 ms and 10 Mbps the median fell from 222 to 185 ms.
+- [x] Request `?results=stream` in the app and prepare the site parser on Batch focus. For ten links at 150 ms and 1.6 Mbps, response bytes fell from 93,653 to 47,664. Median submit to settled results fell from 909 to 432 ms after 700 ms of entry time and from 911 to 671 ms on immediate submission. Batch focus and shared re-scan hover or focus may load code that goes unused.
+- [x] Match a completed row to its position and normalized link exactly once. A full legacy array can fill a missing row and its history entry. Invalid elements preserve their positions. A missing result leaves a warning, including on Back.
+- [x] Read history in groups of 512 in one snapshot. Start the panel download when the store has rows, yield during validation and parse engine records in a single transform. Across 20 input timings with 3,000 rows at 4× CPU slowdown, p90 focus delay fell from 205 to 23 ms. Checked history with 300 rows appeared in 614 ms instead of 728 ms at 80 ms and 10 Mbps.
+- [x] Yield during large JSON exports while preserving the selection at click time. Group Clear and Undo work within one transaction per action. Roll back failed restores and reread other tabs’ saves. Longer transactions can delay a writer. Protect the Undo snapshot and keep focus on a visible control without interrupting typing.
+- [x] Build the closed checks on first open and retain their state afterward. In an isolated 4× CPU trial, median submit to the next frame after the verdict fell from 740 to 717 ms. First opening rose from 37 to 41 ms. Skip redundant route prefetches. Cache only the two opening drawings for a day. Repeat-visit largest contentful paint at 150 ms and 1.6 Mbps fell from 328 to 206 ms. Page responses still use `no-store`.
+- [x] Application revision `7a9adb64` passed lint, format, types, 874 unit, 63 integration, 210 DOM and 173 verification helper tests, build, bundle (195,015 gzip JS bytes), trace, 262 contrast pairs and audit. Across Chromium, Firefox and WebKit, 377 tests passed with seven documented skips. All 14 fixture journeys passed. Three Lighthouse runs gave median performance 0.96 and 1.00 in the other categories. These local measurements exclude live providers and deployment.
 
 ### P24 Resolve September dependency maintenance
 
