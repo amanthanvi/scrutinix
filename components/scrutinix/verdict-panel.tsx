@@ -800,6 +800,7 @@ export function VerdictDetails({
 
         {result.verdict !== "error" ? (
           <Link
+            prefetch={false}
             href="/about#scoring"
             className="sx-link inline-flex min-h-11 items-center"
           >

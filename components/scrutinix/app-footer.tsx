@@ -11,10 +11,10 @@ export function AppFooter() {
           aria-label="Footer"
           className="flex flex-wrap items-center gap-x-5"
         >
-          <Link href="/about" className={LINK}>
+          <Link prefetch={false} href="/about" className={LINK}>
             About
           </Link>
-          <Link href="/privacy" className={LINK}>
+          <Link prefetch={false} href="/privacy" className={LINK}>
             Privacy
           </Link>
           <a
