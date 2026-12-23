@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
+import { normalizeUrlInput } from "@/lib/domain/url";
 import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 
 export interface BatchItem {
@@ -29,11 +30,12 @@ function completedResults(items: BatchItem[]): AnalysisResult[] {
 export function useBatchStream(
   onUrlComplete?: (result: AnalysisResult) => void,
   initialItems: BatchItem[] = [],
+  initialError: ApiError | null = null,
 ) {
   const [state, setState] = useState<BatchState>({
     items: initialItems,
     isStreaming: false,
-    error: null,
+    error: initialError,
     total: null,
     activeIndex: null,
   });
@@ -60,6 +62,26 @@ export function useBatchStream(
         activeIndex: null,
       });
 
+      // A position can complete once, and only for its submitted link.
+      // Keep duplicate URLs separate and allow the server's normalized form.
+      const pending = urls.map((url) => {
+        const parsed = normalizeUrlInput(url);
+        return parsed.ok ? parsed.value.normalizedUrl : null;
+      });
+      const complete = (index: number, result: AnalysisResult | null) => {
+        if (!result || pending[index] !== result.url) return;
+        pending[index] = null;
+        setState((previous) => ({
+          ...previous,
+          items: previous.items.map((item) =>
+            item.index === index
+              ? { ...item, url: result.url, status: "complete", result }
+              : item,
+          ),
+        }));
+        onUrlComplete?.(result);
+      };
+
       await request.start(
         { urls },
         {
@@ -84,50 +106,30 @@ export function useBatchStream(
             }
 
             if (event.type === "url_complete") {
-              setState((previous) => ({
-                ...previous,
-                items: previous.items.map((item) =>
-                  item.index === event.index
-                    ? {
-                        ...item,
-                        url: event.result.url,
-                        status: "complete",
-                        result: event.result,
-                      }
-                    : item,
-                ),
-              }));
-              onUrlComplete?.(event.result);
+              complete(event.index, event.result);
             }
 
             if (event.type === "batch_complete") {
-              setState((previous) => {
-                // Validation drops invalid rows. A shortened legacy array
-                // can no longer be matched to the inputs by position.
-                const full = event.results.length === previous.items.length;
-                const items = previous.items.map((item): BatchItem => {
-                  const result = full && event.results[item.index];
-                  return result
-                    ? { ...item, url: result.url, status: "complete", result }
-                    : item;
-                });
-                // A malformed line can be skipped. If even the final event
-                // leaves a gap, keep the other results and say what happened.
-                return {
-                  ...previous,
-                  isStreaming: false,
-                  activeIndex: null,
-                  items,
-                  error: items.some((item) => !item.result)
-                    ? {
-                        code: "stream_truncated",
-                        message:
-                          "Some results didn't arrive. Check the missing links again.",
-                        retryable: true,
-                      }
-                    : null,
-                };
-              });
+              // A full legacy response can recover missed lines. Only a
+              // matching position can add a row to the report and history.
+              if (event.results.length === urls.length) {
+                event.results.forEach((result, index) =>
+                  complete(index, result),
+                );
+              }
+              setState((previous) => ({
+                ...previous,
+                isStreaming: false,
+                activeIndex: null,
+                error: previous.items.some((item) => !item.result)
+                  ? {
+                      code: "stream_truncated",
+                      message:
+                        "Some results didn't arrive. Check the missing links again.",
+                      retryable: true,
+                    }
+                  : null,
+              }));
             }
 
             if (event.type === "batch_error") {

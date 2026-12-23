@@ -647,7 +647,8 @@ export const batchEventSchema = z.discriminatedUnion("type", [
   z.pipe(
     z.object({
       type: z.literal("url_complete"),
-      index: nonNegativeNumber,
+      // An invalid position must never replace the first result.
+      index: z.int().check(z.gte(0)),
       url: optionalString,
       result: completedResult,
     }),
@@ -658,7 +659,12 @@ export const batchEventSchema = z.discriminatedUnion("type", [
   ),
   z.object({
     type: z.literal("batch_complete"),
-    results: lenientArray(completedResult),
+    // Preserve positions when reading older responses. Removing one bad
+    // row would shift every later result onto a different input.
+    results: z.pipe(
+      unknownArray,
+      z.transform((rows) => rows.map((row) => parseAnalysisResult(row))),
+    ),
   }),
   z.object({
     type: z.literal("batch_error"),
@@ -666,7 +672,11 @@ export const batchEventSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-export type BatchEvent = z.infer<typeof batchEventSchema>;
+export type ParsedBatchEvent = z.infer<typeof batchEventSchema>;
+// Only the reader needs placeholders. The server always emits complete rows.
+export type BatchEvent =
+  | Exclude<ParsedBatchEvent, { type: "batch_complete" }>
+  | { type: "batch_complete"; results: AnalysisResult[] };
 
 /**
  * Shared snapshots ride in a URL query parameter, so unlike stored results

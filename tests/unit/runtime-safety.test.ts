@@ -102,11 +102,24 @@ describe("runtime boundary sanitizers", () => {
     });
   });
 
-  it("sanitizes batch events and filters invalid completion results", () => {
+  it.each([undefined, "1", -3, 0.5])(
+    "drops a completion with invalid index %s instead of assigning it to the first link",
+    (index) => {
+      expect(
+        sanitizeBatchEvent({
+          type: "url_complete",
+          index,
+          result: buildResult("https://example.com/"),
+        }),
+      ).toBeNull();
+    },
+  );
+
+  it("sanitizes batch events without shifting results around invalid rows", () => {
     expect(
       sanitizeBatchEvent({
         type: "url_complete",
-        index: -3,
+        index: 0,
         result: buildResult("https://example.com/"),
       }),
     ).toMatchObject({
@@ -125,11 +138,7 @@ describe("runtime boundary sanitizers", () => {
       }),
     ).toMatchObject({
       type: "batch_complete",
-      results: [
-        {
-          url: "https://example.com/",
-        },
-      ],
+      results: [null, { url: "https://example.com/" }, null],
     });
 
     expect(
