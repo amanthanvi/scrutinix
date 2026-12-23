@@ -5,7 +5,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { preloadLinkParser } from "@/hooks/use-link-anatomy";
-import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
+import {
+  loadHistory,
+  resetHistoryDatabaseForTests,
+} from "@/lib/client/scan-history";
 import { useScanHistory } from "@/hooks/use-scan-history";
 import { PublicError } from "@/lib/domain/public-error";
 import {
@@ -575,6 +578,52 @@ describe("useScanHistory", () => {
     await act(() => result.current.clearHistory());
     await act(() => result.current.retryHistory());
     expect(result.current.entries).toHaveLength(0);
+  });
+
+  it("reads a large history in bounded groups from one snapshot", async () => {
+    await loadHistory(() => {});
+    const other = await openDB("scrutinix-v2");
+    const last = "1100";
+    try {
+      const seed = other.transaction("scans", "readwrite");
+      for (let index = 1; index <= Number(last); index++) {
+        const id = String(index).padStart(4, "0");
+        const url = `https://example.org/${id}`;
+        // Unreadable records still have a storage key to advance past.
+        const row =
+          index % 512 === 0
+            ? { id }
+            : {
+                ...buildResult(id, url),
+                urlKey: url,
+                savedAt: "2026-07-02T00:00:00.000Z",
+                batchOrder: index,
+              };
+        void seed.store.put(row);
+      }
+      await seed.done;
+
+      let removal: Promise<void> | undefined;
+      const reads = vi.spyOn(IDBObjectStore.prototype, "getAll");
+      try {
+        const rows = await loadHistory(
+          () => {},
+          () => {
+            removal = other.delete("scans", last);
+          },
+        );
+        await removal;
+        expect(await other.get("scans", last)).toBeUndefined();
+        expect(reads.mock.calls.length).toBeGreaterThan(1);
+        expect(rows).toHaveLength(1098);
+        expect(rows[0]?.id).toBe(last);
+        expect(rows.at(-1)?.id).toBe("0001");
+      } finally {
+        reads.mockRestore();
+      }
+    } finally {
+      other.close();
+    }
   });
 
   it("keeps a large read private until it finishes and queues a new scan behind it", async () => {

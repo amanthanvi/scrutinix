@@ -196,8 +196,27 @@ export async function loadHistory(
   const db = await getDatabase(onBlocked);
   // Never expose Clear or Export while an import could still bring rows back.
   await migrateLegacyHistory(db, onBlocked);
-  const values = await db.getAll(STORE);
-  if (values.length) onStoredRows?.();
+  // Each getAll clones its records on the main thread. Bound each copy
+  // while keeping one snapshot, even if another tab writes during the read.
+  const tx = db.transaction(STORE);
+  async function readPages() {
+    const limit = 512;
+    const values: StoredEntry[] = [];
+    while (true) {
+      const previous = values.at(-1);
+      const page = await tx.store.getAll(
+        previous ? IDBKeyRange.lowerBound(previous.id, true) : undefined,
+        limit,
+      );
+      if (!previous && page.length) {
+        onStoredRows?.();
+        if (page.length === limit) warmResultValidators();
+      }
+      values.push(...page);
+      if (page.length < limit) return values;
+    }
+  }
+  const [values] = await Promise.all([readPages(), tx.done]);
   const entries = await readEntries(values);
 
   // Older results lack the check list used by the evidence strip. Load
