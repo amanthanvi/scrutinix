@@ -313,7 +313,13 @@ describe("lists, rows, and cells", () => {
 });
 
 describe("history", () => {
-  function History({ write }: { write?: () => Promise<void> }) {
+  function History({
+    write,
+    afterReport = false,
+  }: {
+    write?: () => Promise<void>;
+    afterReport?: boolean;
+  }) {
     const [entries, setEntries] = useState<HistoryEntry[]>(() => [
       {
         ...resultFrom("safe", cleanSignals(), "https://example.com/"),
@@ -324,6 +330,7 @@ describe("history", () => {
     return (
       <>
         <HistoryPanel
+          afterReport={afterReport}
           exportingJson={false}
           onExportingJsonChange={() => {}}
           entries={entries}
@@ -423,8 +430,33 @@ describe("history", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
+  it("returns focus to folded history when Undo restores a list after a report", async () => {
+    const { rerender } = render(<History />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear all history" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm clear all history" }),
+    );
+    const undo = await screen.findByRole("button", {
+      name: "Undo clear history",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(undo));
+    rerender(<History afterReport />);
+    fireEvent.click(undo);
+    const toggle = await screen.findByRole("button", {
+      name: "History 1 scan",
+      expanded: false,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+  });
+
   it("says what Clear and Undo did, and keeps focus on the button that reverses it", async () => {
-    render(<History />);
+    render(
+      <main tabIndex={-1}>
+        <History />
+      </main>,
+    );
+    // WebKit can leave pointer focus on the nearest focusable ancestor.
+    screen.getByRole("main").focus();
     const status = screen.getByRole("status");
     expect(
       screen.getByRole("heading", { level: 2, name: "History (1 scan)" }),

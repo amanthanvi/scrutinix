@@ -286,18 +286,28 @@ export const HistoryPanel = memo(function HistoryPanel({
 
   // A successful write removes the button that triggered it. A failed
   // write leaves it in place and must not announce a later scan as Undo.
-  const pressedRef = useRef<"clear" | "undo" | null>(null);
+  const pressedRef = useRef<{
+    action: "clear" | "undo";
+    focus: Element | null;
+  } | null>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (updating || !pressedRef.current) return;
-    const cleared = pressedRef.current === "clear";
+    const { action, focus } = pressedRef.current;
     pressedRef.current = null;
-    if (cleared !== canUndoClear) return;
+    if ((action === "clear") !== canUndoClear) return;
     announce(canUndoClear ? CLEARED : "History restored.");
-    // A large write can finish after the user has started another scan.
-    if (!document.activeElement || document.activeElement === document.body) {
-      (canUndoClear ? undoRef : clearRef).current?.focus();
+    // A pointer click in Safari can leave focus on the surrounding main.
+    // Respect a move to another control while the write was pending.
+    const active = document.activeElement;
+    if (!active || active === document.body || active === focus) {
+      // After a scan the restored list may be folded, hiding Clear.
+      const next = canUndoClear
+        ? undoRef.current
+        : (clearRef.current ?? toggleRef.current);
+      next?.focus();
     }
   }, [canUndoClear, updating]);
 
@@ -308,7 +318,7 @@ export const HistoryPanel = memo(function HistoryPanel({
         clearTimeout(clearTimerRef.current);
         clearTimerRef.current = null;
       }
-      pressedRef.current = "clear";
+      pressedRef.current = { action: "clear", focus: document.activeElement };
       startUpdate(onClear);
       setConfirmClear(false);
       return;
@@ -357,6 +367,7 @@ export const HistoryPanel = memo(function HistoryPanel({
           >
             {collapsible ? (
               <button
+                ref={toggleRef}
                 type="button"
                 className="sx-history-toggle inline-flex min-h-11 items-center"
                 onClick={() => setExpanded(!expanded)}
@@ -380,7 +391,10 @@ export const HistoryPanel = memo(function HistoryPanel({
               aria-disabled={updating || undefined}
               onClick={() => {
                 if (updating) return;
-                pressedRef.current = "undo";
+                pressedRef.current = {
+                  action: "undo",
+                  focus: document.activeElement,
+                };
                 startUpdate(onUndoClear);
               }}
               variant="ghost"
