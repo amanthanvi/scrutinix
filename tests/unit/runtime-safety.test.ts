@@ -244,6 +244,32 @@ describe("runtime boundary sanitizers", () => {
     expect(sanitizeBatchEvent({ type: "url_complete" })).toBeNull();
   });
 
+  it("keeps engine order and field defaults while dropping invalid entries and extra keys", () => {
+    const read = (results: unknown) =>
+      sanitizeHistoryEntry({
+        ...buildResult("https://fixture.scrutinix.test/"),
+        signals: { virusTotal: { status: "success", data: { results } } },
+      })?.signals.virusTotal.data?.results;
+    expect(read(null)).toEqual([]);
+    expect(read(undefined)).toEqual([]);
+    expect(
+      read([
+        null,
+        { engine: "A", category: "harmless", result: "clean", extra: true },
+        [],
+        { engine: 1, result: false },
+        "invalid",
+        { engine: "", category: "", result: null },
+        { engine: "B", category: "malicious", result: "phishing" },
+      ]),
+    ).toStrictEqual([
+      { engine: "A", category: "harmless", result: "clean" },
+      { engine: "Unknown engine", category: "unknown", result: null },
+      { engine: "", category: "", result: null },
+      { engine: "B", category: "malicious", result: "phishing" },
+    ]);
+  });
+
   it("restores legacy history entries and backfills savedAt", () => {
     const entry = sanitizeHistoryEntry({
       ...buildResult("https://example.com/legacy"),

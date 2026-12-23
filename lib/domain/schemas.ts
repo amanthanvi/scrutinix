@@ -90,13 +90,18 @@ export const virusTotalDataSchema = z.object({
   harmless: finiteNumber(0),
   undetected: finiteNumber(0),
   timeout: finiteNumber(0),
-  results: lenientArray(
-    z.object({
-      engine: tolerantString("Unknown engine"),
-      category: tolerantString("unknown"),
-      result: nullableString,
-    }),
-  ),
+  // A saved scan can contain dozens of engines. Sanitize the list in one
+  // transform to avoid starting a separate Zod parse for each engine.
+  results: z
+    .array(z.unknown())
+    .catch([])
+    .transform((items) =>
+      items.filter(isRecord).map(({ engine, category, result }) => ({
+        engine: typeof engine === "string" ? engine : "Unknown engine",
+        category: typeof category === "string" ? category : "unknown",
+        result: typeof result === "string" ? result : null,
+      })),
+    ),
   permalink: tolerantString(""),
   /** ISO timestamp of the VT analysis this verdict is based on. */
   lastAnalysisDate: z.string().nullable().optional().catch(undefined),
