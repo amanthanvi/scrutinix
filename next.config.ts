@@ -70,6 +70,17 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      {
+        // Files in public/ are revalidated on every visit by default. The
+        // opening view waits for these two decorative drawings.
+        source: "/:drawing(harbor|sky).svg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400",
+          },
+        ],
+      },
     ];
   },
 };

@@ -21,6 +21,21 @@ import {
 
 const legacyHistoryEntry = buildLegacyHistoryEntry();
 
+test("the opening drawings can stay cached while scan pages stay private", async ({
+  request,
+}) => {
+  for (const path of ["/harbor.svg", "/sky.svg"]) {
+    const drawing = await request.get(path);
+    expect(drawing.status()).toBe(200);
+    expect(drawing.headers()["cache-control"]).toBe("public, max-age=86400");
+  }
+  for (const path of ["/", "/?url=example.org", "/?shared=invalid"]) {
+    const page = await request.get(path);
+    expect(page.status()).toBe(200);
+    expect(page.headers()["cache-control"]).toContain("no-store");
+  }
+});
+
 /** The site's default title: the home headline, which every preview states. */
 const SITE_TITLE = "Scrutinix — Is this link what it says it is?";
 /** The approved line under that title in the site's own previews. */
