@@ -577,6 +577,44 @@ describe("useScanHistory", () => {
     expect(result.current.entries).toHaveLength(0);
   });
 
+  it("keeps a large read private until it finishes and queues a new scan behind it", async () => {
+    const first = renderHook(() => useScanHistory());
+    const rows = Array.from({ length: 130 }, (_, index) =>
+      buildResult(String(index), `https://example.org/${index}`),
+    );
+    await act(() => first.result.current.addResults(...rows));
+    first.unmount();
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pause = vi.fn(() => held);
+    vi.stubGlobal("scheduler", { yield: pause });
+    let time = 0;
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => (time += 20));
+    try {
+      const { result } = renderHook(() => useScanHistory());
+      await waitFor(() => expect(pause).toHaveBeenCalled());
+      expect(result.current.entries).toHaveLength(0);
+      const saving = result.current.addResults(
+        buildResult("new", "https://new.example/"),
+      );
+      await act(async () => {
+        release();
+        await saving;
+      });
+      expect(result.current.entries).toHaveLength(131);
+      expect(result.current.entries[0]?.id).toBe("new");
+    } finally {
+      release();
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rolls back an interrupted upgrade and retries across multiple groups of old rows", async () => {
     const db = await openOriginalHistory();
     const rows = Array.from({ length: 260 }, (_, index) => ({

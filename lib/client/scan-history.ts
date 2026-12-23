@@ -120,18 +120,23 @@ async function readEntries(values: StoredEntry[]): Promise<HistoryEntry[]> {
   const { sanitizeHistoryEntry } = await loadResultValidators();
   // The index holds the original timestamp. Sort by the recovered time,
   // with undated entries last, before choosing the latest scan per link.
-  const rows = values.flatMap((value) => {
+  const rows: { entry: HistoryEntry; time: number; order: number }[] = [];
+  const { scheduler } = globalThis as {
+    scheduler?: { yield?: () => Promise<void> };
+  };
+  let started = performance.now();
+  for (const [index, value] of values.entries()) {
+    // A large history can take several frames to validate. Let the browser
+    // handle input between slices, without publishing a partial list.
+    if (index && index % 64 === 0 && performance.now() - started >= 16) {
+      await (scheduler?.yield?.() ??
+        new Promise((resolve) => setTimeout(resolve, 0)));
+      started = performance.now();
+    }
     const entry = sanitizeHistoryEntry(value);
-    return entry
-      ? [
-          {
-            entry,
-            time: savedTime(entry),
-            order: value.batchOrder,
-          },
-        ]
-      : [];
-  });
+    if (entry)
+      rows.push({ entry, time: savedTime(entry), order: value.batchOrder });
+  }
   rows.sort((a, b) => b.time - a.time || b.order - a.order);
   return rows.map(({ entry }) => entry);
 }
