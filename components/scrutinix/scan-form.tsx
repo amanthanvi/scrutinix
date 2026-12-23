@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { announce, retract } from "@/components/ui/announcer";
 import { getToast } from "@/components/ui/lazy-toaster";
@@ -19,16 +18,13 @@ import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 
 // A failed chunk stays inside the Batch panel: Single and any result on
 // screen keep working.
-const loadBatchInput = retryableChunk(
+const BatchInput = retryableChunk(
   () =>
     import("@/components/scrutinix/batch-input").then(
       (module) => module.BatchInput,
     ),
   "Batch didn't load. Check your connection and try again.",
-);
-
-const BatchInput = dynamic(() => loadBatchInput(), {
-  loading: () => (
+  () => (
     <BatchFrame
       loading
       actions={
@@ -46,7 +42,7 @@ const BatchInput = dynamic(() => loadBatchInput(), {
       />
     </BatchFrame>
   ),
-});
+);
 
 const PRESS_ANALYZE = "Press Analyze to check it.";
 

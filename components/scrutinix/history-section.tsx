@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useTransition } from "react";
 
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
@@ -9,20 +8,17 @@ import { Button } from "@/components/ui/button";
 import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { useScanHistory } from "@/hooks/use-scan-history";
 
-const loadHistoryPanel = retryableChunk(
+const HistoryPanel = retryableChunk(
   () =>
     import("@/components/scrutinix/history-panel").then(
       (module) => module.HistoryPanel,
     ),
   "History didn't load. Check your connection and try again.",
-);
-
-const HistoryPanel = dynamic(() => loadHistoryPanel(), {
-  loading: () => (
+  () => (
     // Nothing visible while history loads: most visits have none.
     <div role="region" aria-label="Scan history" aria-busy="true" />
   ),
-});
+);
 
 export function HistorySection() {
   const {

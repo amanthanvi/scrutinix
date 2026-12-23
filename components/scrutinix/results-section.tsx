@@ -1,7 +1,6 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import dynamic from "next/dynamic";
 import {
   memo,
   type ReactNode,
@@ -75,21 +74,18 @@ import {
 
 // Opened with the Batch tab, like Batch's input: a failed chunk stays here
 // rather than hiding the scan form.
-const loadBatchTable = retryableChunk(
+const BatchTable = retryableChunk(
   () =>
     import("@/components/scrutinix/batch-table").then(
       (module) => module.BatchTable,
     ),
   "Batch results didn't load. Check your connection and try again.",
-);
-
-const BatchTable = dynamic(() => loadBatchTable(), {
-  loading: () => (
+  () => (
     <p className="text-meta text-[var(--sx-text-soft)]">
       Loading batch results…
     </p>
   ),
-});
+);
 
 function RuntimeSignalRow<N extends SignalName>({
   evidenceTime,

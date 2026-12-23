@@ -22,10 +22,18 @@ for (const width of [1440, 375]) {
       await held;
       await route.continue();
     });
-    await page.getByRole("tab", { name: "Batch", exact: true }).click();
+    const batch = page.getByRole("tab", { name: "Batch", exact: true });
+    await batch.click();
     const panel = page.getByRole("tabpanel", { name: "Batch" });
     await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
     const before = await panel.boundingBox();
+    // Leave and come back while both panels are still downloading.
+    await page.getByRole("tab", { name: "Single", exact: true }).click();
+    await expect(
+      page.getByRole("textbox", { name: "URL to analyze" }),
+    ).toBeEditable();
+    await batch.click();
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
     release();
     await expect(
       page.getByRole("textbox", { name: "URLs to analyze, one per line" }),
