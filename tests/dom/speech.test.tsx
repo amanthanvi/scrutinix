@@ -386,6 +386,43 @@ describe("history", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("doesn't announce a restoration when a new scan follows a failed Undo", async () => {
+    vi.useFakeTimers();
+    const fresh = {
+      ...resultFrom("fresh", cleanSignals(), "https://example.com/"),
+      savedAt: new Date().toISOString(),
+    };
+    const panel = (entries: HistoryEntry[]) => (
+      <>
+        <HistoryPanel
+          entries={entries}
+          totalCount={entries.length}
+          exportingJson={false}
+          onExportingJsonChange={() => {}}
+          historyQuery=""
+          onHistoryQueryChange={() => {}}
+          onSelect={() => {}}
+          onClear={() => {}}
+          canUndoClear={!entries.length}
+          // The hook reports a failed write and keeps the Undo option.
+          onUndoClear={async () => {}}
+        />
+        <Announcer />
+      </>
+    );
+    const { rerender } = render(panel([]));
+    const undo = screen.getByRole("button", { name: "Undo clear history" });
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    expect(undo.hasAttribute("aria-busy")).toBe(false);
+    rerender(panel([fresh]));
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("says what Clear and Undo did, and keeps focus on the button that reverses it", async () => {
     render(<History />);
     const status = screen.getByRole("status");
@@ -401,7 +438,7 @@ describe("history", () => {
     const undo = await screen.findByRole("button", {
       name: "Undo clear history",
     });
-    expect(document.activeElement).toBe(undo);
+    await waitFor(() => expect(document.activeElement).toBe(undo));
     await waitFor(() =>
       expect(status.textContent).toBe(
         "History was cleared. Undo restores the previous list.",
@@ -412,7 +449,7 @@ describe("history", () => {
     const clear = await screen.findByRole("button", {
       name: "Clear all history",
     });
-    expect(document.activeElement).toBe(clear);
+    await waitFor(() => expect(document.activeElement).toBe(clear));
     await waitFor(() => expect(status.textContent).toBe("History restored."));
   });
 });
