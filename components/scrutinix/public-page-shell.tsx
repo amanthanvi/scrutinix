@@ -60,6 +60,7 @@ export function PublicPageShell({
             ))}
             <div className="flex flex-wrap justify-between gap-4">
               <Link
+                prefetch={false}
                 href="/#scan-console"
                 className="sx-link inline-flex min-h-11 items-center"
               >

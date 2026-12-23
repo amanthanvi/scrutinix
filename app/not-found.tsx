@@ -15,6 +15,7 @@ export default function NotFound() {
           This page could not be found.
         </h1>
         <Link
+          prefetch={false}
           className="sx-link text-lead mt-4 inline-flex min-h-11 items-center font-medium"
           href="/"
         >

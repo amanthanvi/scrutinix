@@ -139,6 +139,7 @@ export function SignalRow<N extends SignalName>({
           ))}
         </dl>
         <Link
+          prefetch={false}
           href={`/about#points-${name}`}
           className="sx-link text-meta mb-2 ml-[2.375rem] inline-flex min-h-11 items-center lg:ml-[22rem]"
         >
