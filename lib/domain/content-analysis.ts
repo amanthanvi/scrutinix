@@ -15,29 +15,28 @@ export function analyzePageContent(
   html: string,
   finalUrl: string,
 ): PageContentFindings {
-  const formFindings = extractFormFindings(html, finalUrl);
+  // The capture can stop inside a tag. Only the coarse counts and text
+  // hints include that tail. Scan complete tags once per pattern.
+  const complete = html.slice(0, html.lastIndexOf(">") + 1);
 
   return {
-    title: extractTitle(html),
-    ...formFindings,
-    passwordInputCount: countMatches(
-      html,
-      /<input\b[^>]*type\s*=\s*["']?password/gi,
-    ),
-    iframeCount: countMatches(html, /<iframe\b/gi),
-    hiddenIframeCount: countHiddenIframes(html),
+    title: extractTitle(complete),
+    ...extractFormFindings(complete, finalUrl),
+    passwordInputCount: countPasswordInputs(html),
+    iframeCount: html.match(/<iframe\b/gi)?.length ?? 0,
+    hiddenIframeCount: countHiddenIframes(complete),
     obfuscationHints: extractObfuscationHints(html),
-    metaRefreshTarget: extractMetaRefreshTarget(html, finalUrl),
+    metaRefreshTarget: extractMetaRefreshTarget(complete, finalUrl),
   };
 }
 
 function extractTitle(html: string): string | null {
-  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  if (!match?.[1]) {
-    return null;
-  }
-
-  const title = match[1].replace(/\s+/g, " ").trim();
+  const open = /<title[^>]*>/i.exec(html);
+  if (!open) return null;
+  const rest = html.slice(open.index + open[0].length);
+  const end = rest.search(/<\/title>/i);
+  if (end < 0) return null;
+  const title = rest.slice(0, end).replace(/\s+/g, " ").trim();
   return title ? title.slice(0, MAX_TITLE_LENGTH) : null;
 }
 
@@ -115,6 +114,16 @@ interface FormControl {
 
 interface SubmitControl extends FormControl {
   formAction: string;
+}
+
+// The displayed count includes partial inputs. Form ownership below
+// requires a complete input with an exact type attribute.
+function countPasswordInputs(html: string): number {
+  let count = 0;
+  for (const [tag] of html.matchAll(/<input\b[^>]*/gi)) {
+    if (/type\s*=\s*["']?password/i.test(tag)) count += 1;
+  }
+  return count;
 }
 
 function extractPasswordInputs(html: string): FormControl[] {
@@ -274,14 +283,14 @@ function extractMetaRefreshTarget(
   html: string,
   finalUrl: string,
 ): string | null {
-  const meta = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/i.exec(
-    html,
-  );
+  const meta = html
+    .match(/<meta\b[^>]*>/gi)
+    ?.find((tag) => /http-equiv\s*=\s*["']?refresh/i.test(tag));
   if (!meta) {
     return null;
   }
 
-  const content = extractAttribute(meta[0], "content");
+  const content = extractAttribute(meta, "content");
   const urlPart = content ? /url\s*=\s*['"]?([^'">\s]+)/i.exec(content) : null;
   if (!urlPart?.[1]) {
     return null;
@@ -311,8 +320,4 @@ function extractAttribute(tag: string, name: string): string | null {
 
 function hasAttribute(tag: string, name: string): boolean {
   return new RegExp(`(?:^|\\s)${name}(?=\\s|=|/?>)`, "i").test(tag);
-}
-
-function countMatches(html: string, pattern: RegExp): number {
-  return html.match(pattern)?.length ?? 0;
 }

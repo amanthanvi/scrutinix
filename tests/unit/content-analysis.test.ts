@@ -15,6 +15,31 @@ describe("analyzePageContent", () => {
     expect(findings.title).toBe("Secure Login");
   });
 
+  it("counts a cut-off field without treating it as a complete form control", () => {
+    const clipped = analyzePageContent(
+      '<form action="https://other.test"><input type=password',
+      FINAL_URL,
+    );
+    expect(clipped.passwordInputCount).toBe(1);
+    expect(clipped.crossOriginPasswordFormHosts).toEqual([]);
+
+    const frame = analyzePageContent('<iframe style="display:none"', FINAL_URL);
+    expect(frame.iframeCount).toBe(1);
+    expect(frame.hiddenIframeCount).toBe(0);
+  });
+
+  it("uses the first title and the first refresh tag even with an incomplete capture", () => {
+    const findings = analyzePageContent(
+      '<title lang="en">First</TITLE><title>Next</title>' +
+        '<meta charset="UTF-8"><meta http-equiv="Refresh" content="0; url=/first">' +
+        '<meta http-equiv="refresh" content="0; url=/next"><title>Partial',
+      FINAL_URL,
+    );
+    expect(findings.title).toBe("First");
+    expect(findings.metaRefreshTarget).toBe(new URL("/first", FINAL_URL).href);
+    expect(analyzePageContent("<title>No end", FINAL_URL).title).toBeNull();
+  });
+
   it("flags forms posting to a different registrable domain", () => {
     const html = `
       <form action="https://collector.evil/steal" method="post"></form>
