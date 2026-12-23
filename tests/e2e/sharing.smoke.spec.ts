@@ -183,6 +183,21 @@ test("a prefilled link names its owner before the parser arrives, until edited",
   expect(scans).toEqual([]);
 });
 
+test("a prefilled link the browser encodes differently keeps the server's page", async ({
+  page,
+}) => {
+  // Chromium writes "|" in a path as "%7C". The server doesn't.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`/?url=${encodeURIComponent("https://example.org/a|b")}`);
+  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+  // This button waits for the browser's parser, so hydration is done.
+  await expect(
+    anatomy.getByRole("button", { name: /Expecting/ }),
+  ).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke", async ({
   page,
 }) => {

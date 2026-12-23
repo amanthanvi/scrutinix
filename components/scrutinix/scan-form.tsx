@@ -152,7 +152,11 @@ export function ScanForm({
   // so a fragment alone doesn't make it a different link.
   const pasteUrl =
     typed.ok && typed.value.normalizedUrl !== shownUrl
-      ? displayUrlOf(typed.value)
+      ? // The browser can encode an arrived link differently from the
+        // server. Hydrate with the spelling the server rendered.
+        singleUrl === prefill
+        ? prefill
+        : displayUrlOf(typed.value)
       : null;
 
   return (

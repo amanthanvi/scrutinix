@@ -62,15 +62,18 @@ export function useBatchStream(
         activeIndex: null,
       });
 
-      // A position can complete once, and only for its submitted link.
-      // Keep duplicate URLs separate and allow the server's normalized form.
-      const pending = urls.map((url) => {
+      // A position completes once, and never with another submitted link's
+      // result. A different address alone proves nothing: Chromium encodes
+      // "|" in a path and the server doesn't.
+      const links = urls.map((url) => {
         const parsed = normalizeUrlInput(url);
         return parsed.ok ? parsed.value.normalizedUrl : null;
       });
+      const waiting = new Set(links.keys());
       const complete = (index: number, result: AnalysisResult | null) => {
-        if (!result || pending[index] !== result.url) return;
-        pending[index] = null;
+        if (!result || !waiting.has(index)) return;
+        if (links[index] !== result.url && links.includes(result.url)) return;
+        waiting.delete(index);
         setState((previous) => ({
           ...previous,
           items: previous.items.map((item) =>

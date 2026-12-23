@@ -294,6 +294,34 @@ describe("matching legacy batch positions", () => {
   );
 });
 
+it("keeps a result whose address the server encodes differently", async () => {
+  // Chromium writes "|" in a path as "%7C". Node keeps it as typed.
+  const piped = minimalResult("piped", "https://a.example/x%7Cy");
+  const plain = minimalResult("plain", "https://b.example/");
+  const events = [
+    { type: "url_complete", index: 0, result: plain },
+    { type: "url_complete", index: 0, result: piped },
+    { type: "url_complete", index: 1, result: plain },
+    { type: "batch_complete", results: [] },
+  ];
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(events.map((event) => JSON.stringify(event)).join("\n")),
+  );
+  const save = vi.fn();
+  const { result } = renderHook(() => useBatchStream(save));
+  await act(() =>
+    result.current.startBatch(["https://a.example/x|y", "https://b.example/"]),
+  );
+  expect(result.current.state.results.map((row) => row.id)).toEqual([
+    "piped",
+    "plain",
+  ]);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(result.current.state.error).toBeNull();
+});
+
 vi.mock("@/components/ui/lazy-toaster", () => ({
   getToast: async () => (await import("sonner")).toast,
 }));
