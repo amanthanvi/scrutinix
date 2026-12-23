@@ -102,8 +102,11 @@ export function useBatchStream(
 
             if (event.type === "batch_complete") {
               setState((previous) => {
+                // Validation drops invalid rows. A shortened legacy array
+                // can no longer be matched to the inputs by position.
+                const full = event.results.length === previous.items.length;
                 const items = previous.items.map((item): BatchItem => {
-                  const result = event.results[item.index];
+                  const result = full && event.results[item.index];
                   return result
                     ? { ...item, url: result.url, status: "complete", result }
                     : item;

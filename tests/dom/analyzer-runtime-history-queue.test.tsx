@@ -125,15 +125,33 @@ describe("analyzer runtime history queue", () => {
   });
 });
 
-it.each([true, false])(
-  "recovers a missing result from a full terminal array or reports the gap (stream only %s)",
-  async (streamOnly) => {
-    const urls = ["https://a.example/", "https://b.example/"];
+it.each([
+  { terminal: "full", missing: true },
+  { terminal: "empty", missing: true },
+  { terminal: "malformed", missing: true },
+  { terminal: "malformed", missing: false },
+])(
+  "keeps batch positions with a $terminal terminal array and missing row $missing",
+  async ({ terminal, missing }) => {
+    const urls = [
+      "https://a.example/",
+      "https://b.example/",
+      "https://c.example/",
+    ];
     const final = urls.map((url, index) => minimalResult(String(index), url));
     const events = [
-      { type: "url_complete", index: 0, result: null },
-      { type: "url_complete", index: 1, result: final[1] },
-      { type: "batch_complete", results: streamOnly ? [] : final },
+      { type: "url_complete", index: 0, result: final[0] },
+      { type: "url_complete", index: 1, result: missing ? null : final[1] },
+      { type: "url_complete", index: 2, result: final[2] },
+      {
+        type: "batch_complete",
+        results:
+          terminal === "empty"
+            ? []
+            : terminal === "full"
+              ? final
+              : [final[0], null, final[2]],
+      },
     ];
     vi.stubGlobal(
       "fetch",
@@ -142,12 +160,13 @@ it.each([true, false])(
     );
     const { result } = renderHook(() => useBatchStream());
     await act(() => result.current.startBatch(urls));
-    const { error, isStreaming, results } = result.current.state;
+    const { error, isStreaming, items } = result.current.state;
     expect(isStreaming).toBe(false);
-    expect(results.map((item) => item.url)).toEqual(
-      streamOnly ? urls.slice(1) : urls,
+    const gap = missing && terminal !== "full";
+    expect(items.map((item) => item.result?.url)).toEqual(
+      gap ? [urls[0], undefined, urls[2]] : urls,
     );
-    if (streamOnly) expect(error?.code).toBe("stream_truncated");
+    if (gap) expect(error?.code).toBe("stream_truncated");
     else expect(error).toBeNull();
   },
 );
