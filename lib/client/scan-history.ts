@@ -4,6 +4,7 @@ import {
   unwrap,
   type DBSchema,
   type IDBPDatabase,
+  type IDBPObjectStore,
 } from "idb";
 
 import {
@@ -186,6 +187,26 @@ async function migrateLegacyHistory(
   await deleteDB(LEGACY_DATABASE_NAME, { blocked: onBlocked });
 }
 
+// Each getAll clones its records on the main thread. Bound each copy
+// without yielding the transaction to another tab between groups.
+async function readStoredRows(
+  store: Pick<IDBPObjectStore<HistoryDatabase>, "getAll">,
+  onFirstPage?: (full: boolean) => void,
+) {
+  const limit = 512;
+  const values: StoredEntry[] = [];
+  while (true) {
+    const previous = values.at(-1);
+    const page = await store.getAll(
+      previous ? IDBKeyRange.lowerBound(previous.id, true) : undefined,
+      limit,
+    );
+    if (!previous && page.length) onFirstPage?.(page.length === limit);
+    values.push(...page);
+    if (page.length < limit) return values;
+  }
+}
+
 export async function loadHistory(
   onBlocked: () => void,
   onStoredRows?: () => void,
@@ -193,27 +214,12 @@ export async function loadHistory(
   const db = await getDatabase(onBlocked);
   // Never expose Clear or Export while an import could still bring rows back.
   await migrateLegacyHistory(db, onBlocked);
-  // Each getAll clones its records on the main thread. Bound each copy
-  // while keeping one snapshot, even if another tab writes during the read.
   const tx = db.transaction(STORE);
-  async function readPages() {
-    const limit = 512;
-    const values: StoredEntry[] = [];
-    while (true) {
-      const previous = values.at(-1);
-      const page = await tx.store.getAll(
-        previous ? IDBKeyRange.lowerBound(previous.id, true) : undefined,
-        limit,
-      );
-      if (!previous && page.length) {
-        onStoredRows?.();
-        if (page.length === limit) warmResultValidators();
-      }
-      values.push(...page);
-      if (page.length < limit) return values;
-    }
-  }
-  const [values] = await Promise.all([readPages(), tx.done]);
+  const read = readStoredRows(tx.store, (full) => {
+    onStoredRows?.();
+    if (full) warmResultValidators();
+  });
+  const [values] = await Promise.all([read, tx.done]);
   const entries = await readEntries(values);
 
   // Older results lack the check list used by the evidence strip. Load
@@ -279,11 +285,11 @@ export async function clearStoredHistory() {
   const db = await getDatabase();
   // The scan that just finished may not be in React's last render yet.
   const tx = db.transaction(STORE, "readwrite");
-  const [snapshot] = await Promise.all([
-    tx.store.getAll(),
-    tx.store.clear(),
-    tx.done,
-  ]);
+  const clear = readStoredRows(tx.store).then(async (snapshot) => {
+    await tx.store.clear();
+    return snapshot;
+  });
+  const [snapshot] = await Promise.all([clear, tx.done]);
   return snapshot;
 }
 
@@ -293,7 +299,7 @@ export async function restoreStoredHistory(snapshot: HistorySnapshot) {
     loadResultValidators(),
   ]);
   const tx = db.transaction(STORE, "readwrite");
-  const restore = tx.store.getAll().then((current) => {
+  const restore = readStoredRows(tx.store).then(async (current) => {
     const ids = new Set(current.map((entry) => entry.id));
     const byUrl = new Map<string, StoredEntry[]>();
     for (const row of current) {
@@ -303,26 +309,43 @@ export async function restoreStoredHistory(snapshot: HistorySnapshot) {
       byUrl.set(row.urlKey, matches);
     }
 
-    const writes: Promise<unknown>[] = [];
-    for (const row of snapshot) {
-      if (ids.has(row.id)) continue;
+    function queueRow(row: StoredEntry, writes: Promise<unknown>[]) {
+      if (ids.has(row.id)) return;
       const matches = byUrl.get(row.urlKey);
       if (matches) {
         // A response saved after Clear may have completed before it. On
         // a tie, keep the scan already saved by the other tab.
         const restored = sanitizeHistoryEntry(row);
-        if (!restored) continue;
+        if (!restored) return;
         const keepCurrent = matches.some((match) => {
           const entry = sanitizeHistoryEntry(match);
           return entry && !isNewerScan(restored, entry);
         });
-        if (keepCurrent) continue;
+        if (keepCurrent) return;
         for (const match of matches) writes.push(tx.store.delete(match.id));
         byUrl.set(row.urlKey, [row]);
       }
       writes.push(tx.store.add(row));
     }
-    return Promise.all(writes);
+
+    // Adding a row clones it synchronously. Give the browser time to
+    // process requests between groups, keeping Undo in one transaction.
+    const limit = 128;
+    for (let i = 0; i < snapshot.length; i += limit) {
+      const writes: Promise<unknown>[] = [];
+      try {
+        for (const row of snapshot.slice(i, i + limit)) {
+          queueRow(row, writes);
+        }
+      } catch (error) {
+        // Synchronous errors don't abort IndexedDB the way failed requests
+        // do. Roll back earlier groups and handle the canceled requests.
+        void Promise.allSettled(writes);
+        tx.abort();
+        throw error;
+      }
+      await Promise.all(writes);
+    }
   });
   await Promise.all([restore, tx.done]);
 }

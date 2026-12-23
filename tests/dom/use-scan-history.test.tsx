@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { preloadLinkParser } from "@/hooks/use-link-anatomy";
 import {
+  clearStoredHistory,
   loadHistory,
   resetHistoryDatabaseForTests,
+  restoreStoredHistory,
 } from "@/lib/client/scan-history";
 import { useScanHistory } from "@/hooks/use-scan-history";
 import { PublicError } from "@/lib/domain/public-error";
@@ -578,6 +580,76 @@ describe("useScanHistory", () => {
     await act(() => result.current.clearHistory());
     await act(() => result.current.retryHistory());
     expect(result.current.entries).toHaveLength(0);
+  });
+
+  it("keeps Clear and Undo atomic across groups and allows retry after abort", async () => {
+    await loadHistory(() => {});
+    const other = await openDB("scrutinix-v2");
+    const rows = Array.from({ length: 620 }, (_, i) => ({
+      id: String(i).padStart(4, "0"),
+      extra: i,
+    }));
+    try {
+      const seed = other.transaction("scans", "readwrite");
+      await Promise.all([seed.done, ...rows.map((row) => seed.store.add(row))]);
+
+      const getAll = IDBObjectStore.prototype.getAll;
+      let pages = 0;
+      const reads = vi
+        .spyOn(IDBObjectStore.prototype, "getAll")
+        .mockImplementation(function (this: IDBObjectStore, ...args) {
+          const request = getAll.apply(this, args);
+          if (++pages === 2)
+            request.addEventListener("success", () => this.transaction.abort());
+          return request;
+        });
+      try {
+        await expect(clearStoredHistory()).rejects.toThrow();
+      } finally {
+        reads.mockRestore();
+      }
+      expect(await other.getAll("scans")).toEqual(rows);
+      const snapshot = await clearStoredHistory();
+      expect(snapshot).toEqual(rows);
+      expect(await other.count("scans")).toBe(0);
+
+      // Unlike a request error, a synchronous clone failure doesn't
+      // automatically roll back the writes in earlier groups.
+      const uncloneable = { ...snapshot[145]!, extra: () => {} };
+      await expect(
+        restoreStoredHistory(snapshot.with(145, uncloneable)),
+      ).rejects.toMatchObject({ name: "DataCloneError" });
+      expect(await other.count("scans")).toBe(0);
+
+      const add = IDBObjectStore.prototype.add;
+      let queued = 0;
+      let firstGroup = 0;
+      const writes = vi
+        .spyOn(IDBObjectStore.prototype, "add")
+        .mockImplementation(function (this: IDBObjectStore, ...args) {
+          const request = add.apply(this, args);
+          const index = ++queued;
+          request.addEventListener("success", () => {
+            if (index === 1) firstGroup = queued;
+            if (index === 145) this.transaction.abort();
+          });
+          return request;
+        });
+      try {
+        await expect(restoreStoredHistory(snapshot)).rejects.toThrow();
+        expect(firstGroup).toBeLessThan(rows.length);
+      } finally {
+        writes.mockRestore();
+      }
+      expect(await other.count("scans")).toBe(0);
+      // Never replace a row saved by another tab under the same key.
+      const later = { id: "0500", extra: -1 };
+      await other.add("scans", later);
+      await restoreStoredHistory(snapshot);
+      expect(await other.getAll("scans")).toEqual(rows.with(500, later));
+    } finally {
+      other.close();
+    }
   });
 
   it("reads a large history in bounded groups from one snapshot", async () => {
