@@ -137,6 +137,7 @@ test("a /?url= link fills in the field and waits for Analyze @smoke", async ({
 test("a prefilled link names its owner before the parser arrives, until edited", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 375, height: 440 });
   const scans = recordScans(page);
   let parserRequested = false;
   let release!: () => void;
@@ -164,6 +165,10 @@ test("a prefilled link names its owner before the parser arrives, until edited",
     await expect(statusRegion(page)).toContainText(
       "This link belongs to scrutinix.test, not paypal.com.",
     );
+    await expect(ownerSentence(anatomy)).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Analyze URL" }),
+    ).toBeInViewport({ ratio: 1 });
     await field.fill("https://other.example.org/");
     await expect(anatomy).toHaveCount(0);
     await expect(statusRegion(page)).toBeEmpty();

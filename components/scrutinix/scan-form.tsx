@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { announce, retract } from "@/components/ui/announcer";
 import { getToast } from "@/components/ui/lazy-toaster";
 
@@ -78,7 +78,9 @@ export function ScanForm({
   // Arrived through `?url=`: the link is in the field and taken apart
   // below it, and Analyze holds focus for the tap (or Enter) that scans it.
   // Not the field: on a phone that would raise the keyboard over the link.
-  useEffect(() => {
+  // The owner may already be rendered. Focus before the preview's
+  // effect checks how much of the link fits beside the action.
+  useLayoutEffect(() => {
     if (prefill) {
       document.getElementById("sx-analyze")?.focus();
       return;
