@@ -243,7 +243,8 @@ npm run lighthouse
 - `lib/server/`: orchestration, provider adapters, caching, logging, and stream
   helpers
 - Complete, non-partial results may be cached for 15 minutes; partial, error,
-  and aborted scans are never reused.
+  and aborted scans are never reused. The local copy is available immediately.
+  Other instances can reuse it once the optional shared cache finishes writing.
 - `components/scrutinix/`: the analyzer UI: verdict band, link anatomy, the
   eight-cell signal strip, evidence rows, history, and client runtime islands
 - `app/og/result/`: per-result share images for `?shared=` links

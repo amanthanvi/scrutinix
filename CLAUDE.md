@@ -163,6 +163,9 @@ tests/
   writes in the same millisecond. Neither storage key is exported. Search and
   export take all matches. Only the displayed list is paged.
   A rollback must retain version 2 reads and writes. See `SPEC.md` section 8.
+- The local cache entry must be visible before a completed scan returns.
+  Next.js `after` tracks the optional shared write so a slow Redis response
+  does not delay the verdict. Outside a request, await the bounded write.
 - **Abort plumbing**: request abort, stream cancel, and scan budget signals
   reach network-bound providers. Local ML and Node DNS use internal timeouts.
 - **Local ML**: `lib/server/ml/` runs a bundled quantized ONNX classifier via

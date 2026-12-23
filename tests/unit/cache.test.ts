@@ -198,8 +198,11 @@ describe("ResultCache", () => {
       set: vi.fn(() => new Promise(() => undefined)),
     };
     const cache = new ResultCache(2, () => remote);
-    const write = cache.set("key", buildResult("https://example.com/"), 60_000);
+    const result = buildResult("https://example.com/");
+    const write = cache.set("key", result, 60_000);
 
+    expect(await cache.get("key")).toEqual(result);
+    expect(remote.get).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(write).resolves.toBeUndefined();
     vi.useRealTimers();

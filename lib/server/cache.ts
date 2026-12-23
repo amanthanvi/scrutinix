@@ -28,10 +28,8 @@ interface CacheEntry {
 
 /**
  * Layered result cache: per-process LRU in front of an optional shared
- * Upstash store, so serverless instances stop re-running full scans the
- * moment any sibling instance has a fresh result. Remote values are
- * revalidated with the domain schema on read - Redis contents are never
- * trusted blindly.
+ * Upstash store. Sibling instances can reuse a result once the shared
+ * write finishes. Revalidate remote values with the domain schema on read.
  */
 export class ResultCache {
   constructor(
@@ -79,6 +77,8 @@ export class ResultCache {
     result: AnalysisResult,
     ttlMs = FULL_RESULT_TTL_MS,
   ): Promise<void> {
+    // A scan can return before the shared write finishes. An immediate
+    // repeat in this process must hit, so keep this before the first await.
     this.setLocal(key, result, ttlMs);
 
     const remote = this.getRemote();
