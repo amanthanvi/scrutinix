@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   act,
   fireEvent,
@@ -10,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HistoryPanel } from "@/components/scrutinix/history-panel";
 import { getLinkParserStatus } from "@/hooks/use-link-anatomy";
 import { downloadTextFile } from "@/lib/client/export";
+import * as formats from "@/lib/client/export-formats";
 import type { HistoryEntry } from "@/lib/domain/types";
 import {
   LOOK_ALIKE_URL,
@@ -46,16 +48,18 @@ vi.mock("@/lib/client/export", async (importOriginal) => ({
 }));
 
 const download = vi.mocked(downloadTextFile);
+const exportError = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/lazy-toaster", () => ({
+  getToast: async () => ({ error: exportError }),
+}));
 
-function renderHistory(savedAt = "2026-10-06T00:00:02.000Z") {
-  const entries: HistoryEntry[] = [
-    {
-      ...storedResult("safe", LOOK_ALIKE_URL),
-      savedAt,
-    },
-  ];
-  return render(
+function History({ entries }: { entries: HistoryEntry[] }) {
+  const [exportingJson, setExportingJson] = useState(false);
+  if (!entries.length) return null;
+  return (
     <HistoryPanel
+      exportingJson={exportingJson}
+      onExportingJsonChange={setExportingJson}
       entries={entries}
       totalCount={entries.length}
       historyQuery=""
@@ -64,6 +68,14 @@ function renderHistory(savedAt = "2026-10-06T00:00:02.000Z") {
       onClear={() => {}}
       canUndoClear={false}
       onUndoClear={() => {}}
+    />
+  );
+}
+
+function renderHistory(savedAt = "2026-10-06T00:00:02.000Z") {
+  return render(
+    <History
+      entries={[{ ...storedResult("safe", LOOK_ALIKE_URL), savedAt }]}
     />,
   );
 }
@@ -72,6 +84,44 @@ function exportedRow(): string {
   const csv = String(download.mock.calls.at(-1)?.[1] ?? "");
   return csv.replace(/^\uFEFF/, "").split("\r\n")[1] ?? "";
 }
+
+it("keeps one JSON download for the selection at click time and allows retry", async () => {
+  download.mockClear();
+  const entry = { ...storedResult("safe", LOOK_ALIKE_URL), savedAt: "" };
+  let release!: (json: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  const format = vi
+    .spyOn(formats, "historyToJson")
+    .mockReturnValueOnce(pending)
+    .mockRejectedValueOnce(new Error("interrupted"));
+  try {
+    const { rerender } = render(<History entries={[entry]} />);
+    const button = () =>
+      screen.getByRole("button", { name: "Export history JSON" });
+    fireEvent.click(button());
+    rerender(<History entries={[]} />);
+    rerender(<History entries={[entry]} />);
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(button());
+    expect(format).toHaveBeenCalledTimes(1);
+    await act(async () => release("first selection"));
+    expect(download).toHaveBeenCalledWith(
+      "scan-history.json",
+      "first selection",
+      "application/json",
+    );
+    fireEvent.click(button());
+    await waitFor(() => expect(exportError).toHaveBeenCalledOnce());
+    expect(button().hasAttribute("aria-disabled")).toBe(false);
+    fireEvent.click(button());
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+  } finally {
+    format.mockRestore();
+    download.mockClear();
+  }
+});
 
 it("refreshes a saved time at local midnight without another scan", () => {
   const saved = new Date(2026, 6, 1, 23, 59, 59);

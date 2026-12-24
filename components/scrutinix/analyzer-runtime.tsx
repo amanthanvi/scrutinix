@@ -153,7 +153,11 @@ function useCreateAnalyzerRuntime(
   }, []);
 
   const scan = useScanStream(pushHistoryEvent, previous?.result);
-  const batch = useBatchStream(pushHistoryEvent, previous?.items);
+  const batch = useBatchStream(
+    pushHistoryEvent,
+    previous?.items,
+    previous?.batchError,
+  );
 
   // Restore only inputs and data already received. Navigating away stops
   // in-flight requests. A return never replays a scan or a history write.
@@ -172,6 +176,7 @@ function useCreateAnalyzerRuntime(
         viewMode,
         history: historyPosition,
         items: batch.state.items,
+        batchError: batch.state.error,
         result: scan.state.result,
       });
   }, [
@@ -187,6 +192,7 @@ function useCreateAnalyzerRuntime(
     viewMode,
     historyPosition,
     batch.state.items,
+    batch.state.error,
     scan.state.result,
     visitKey,
     slot,

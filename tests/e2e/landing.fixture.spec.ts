@@ -352,12 +352,19 @@ for (const viewport of VIEWPORTS) {
           const after = await layout(page);
           const still = { said: true, items: true };
           expectStill(after, before, link, still);
-          if (word === "Error") {
+          if (!expanded) {
+            expect(before.items).toHaveLength(0);
+            expect(after.items).toHaveLength(0);
+          } else if (word === "Error") {
             expect([before.list, after.list]).toEqual(["rows", "rows"]);
             expect(before.items).toHaveLength(8);
           }
           expectStillAtEveryFrame(landed.frames, before, link, still);
           expectNoLayoutShift(landed, browserName, link);
+          if (!expanded && word === "Error") {
+            await openChecks(page);
+            expect((await layout(page)).items).toHaveLength(8);
+          }
         }
       });
     }

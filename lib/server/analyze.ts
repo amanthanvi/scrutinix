@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { getEnv } from "@/lib/config/env";
 import { CHECK_FAILURE } from "@/lib/domain/copy";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
@@ -201,7 +203,17 @@ export async function runAnalysis(
     !result.metadata.partialFailure &&
     !signal?.aborted
   ) {
-    await analysisCache.set(cacheKey, result, FULL_RESULT_TTL_MS);
+    // set() updates the local cache synchronously. Start the bounded Redis
+    // write now and let Next keep it alive without holding up the verdict
+    // or the next URL in a batch.
+    const write = analysisCache.set(cacheKey, result, FULL_RESULT_TTL_MS);
+    try {
+      after(write);
+    } catch {
+      // Standalone callers and adapters without waitUntil have no request
+      // lifetime to extend.
+      await write;
+    }
   }
 
   logInfo(

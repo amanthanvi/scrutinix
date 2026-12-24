@@ -114,7 +114,8 @@ function searchText(entry: HistoryEntry, status: LinkParserStatus) {
     .toLowerCase();
 }
 
-export function useScanHistory() {
+// Keep onStoredRows stable. Changing it starts another read.
+export function useScanHistory(onStoredRows?: () => void) {
   const [saved, setSaved] = useState<EntriesByUrl>(() => new Map());
   const [cleared, setCleared] = useHistoryUndo();
   const [historyQuery, setHistoryQuery] = useHistoryPosition("query");
@@ -151,10 +152,10 @@ export function useScanHistory() {
           "Close other Scrutinix tabs to finish updating scan history.",
         ),
       );
-    });
+    }, onStoredRows);
     setSaved(newestByUrl(loaded));
     setHistoryUnavailable(false);
-  }, []);
+  }, [onStoredRows]);
   const retryHistory = useCallback(
     () => run("loading", refresh),
     [run, refresh],

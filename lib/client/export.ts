@@ -5,7 +5,7 @@
  */
 export function downloadTextFile(
   filename: string,
-  content: string,
+  content: string | Blob,
   type = "text/plain;charset=utf-8",
 ) {
   const blob = new Blob([content], { type });

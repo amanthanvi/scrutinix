@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
   },
   // The local URL classifier: keep the ONNX runtime native and make sure the
   // bundled model weights ride along with the analyze routes.
-  serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node"],
+  serverExternalPackages: ["onnxruntime-node"],
   outputFileTracingIncludes: {
     // Share images read Geist from the installed package and the vendored
     // Newsreader cuts from fonts/newsreader (lib/og/fonts.ts).
@@ -54,10 +54,8 @@ const nextConfig: NextConfig = {
     ],
     "/api/analyze/**": [
       "./lib/server/ml/model/**",
-      // transformers loads the runtime via createRequire(), which file tracing
-      // cannot follow. Ship it by hand: JS + the Vercel (linux-x64) CPU
-      // binaries only. Name them exactly: on linux-x64 the postinstall also
-      // drops ~250MB of CUDA providers into that directory.
+      // Trace the Vercel CPU runtime explicitly. The Linux installer also
+      // downloads GPU libraries, which the URL model never uses.
       "./node_modules/onnxruntime-node/package.json",
       "./node_modules/onnxruntime-node/dist/**",
       "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/onnxruntime_binding.node",
@@ -71,6 +69,17 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        // Files in public/ are revalidated on every visit by default. The
+        // opening view waits for these two decorative drawings.
+        source: "/:drawing(harbor|sky).svg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400",
+          },
+        ],
       },
     ];
   },

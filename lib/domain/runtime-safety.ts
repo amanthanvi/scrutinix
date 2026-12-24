@@ -9,7 +9,7 @@ import {
   type SharedSnapshot,
   type AnalyzeEvent,
   type ApiError,
-  type BatchEvent,
+  type ParsedBatchEvent,
   type HistoryEntry,
 } from "@/lib/domain/schemas";
 
@@ -67,7 +67,7 @@ export function sanitizeAnalyzeEvent(value: unknown): AnalyzeEvent | null {
   return result.success ? result.data : null;
 }
 
-export function sanitizeBatchEvent(value: unknown): BatchEvent | null {
+export function sanitizeBatchEvent(value: unknown): ParsedBatchEvent | null {
   const result = batchEventSchema.safeParse(value);
   return result.success ? result.data : null;
 }

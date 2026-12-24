@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { announce } from "@/components/ui/announcer";
 
@@ -33,8 +27,9 @@ function loadToaster() {
   }));
 }
 const load = () => (loaded ??= loadToaster());
-const Toaster = lazy(load);
-let requested = false;
+// Publish the component when its chunk arrives. Suspending on the first
+// notification delays both the toast and its announcement by up to 300 ms.
+let toaster: ReactNode = null;
 let mounted = false;
 const listeners = new Set<() => void>();
 let ready: Promise<void> | undefined;
@@ -64,9 +59,11 @@ export async function getToast() {
   ready ??= new Promise<void>((resolve) => {
     markReady = resolve;
   });
-  requested = true;
-  listeners.forEach((listener) => listener());
-  const { toast } = await load();
+  const { default: Toaster, toast } = await load();
+  if (!toaster) {
+    toaster = <Toaster />;
+    listeners.forEach((listener) => listener());
+  }
   if (!mounted) await ready;
   return Object.assign(spoken(toast), {
     success: spoken(toast.success),
@@ -87,10 +84,10 @@ function subscribe(listener: () => void) {
 }
 
 export function LazyToaster() {
-  const enabled = useSyncExternalStore(
+  const notificationRegion = useSyncExternalStore(
     subscribe,
-    () => requested,
-    () => false,
+    () => toaster,
+    () => null,
   );
   useEffect(
     () => () => {
@@ -99,11 +96,7 @@ export function LazyToaster() {
     },
     [],
   );
-  return enabled ? (
-    <Suspense fallback={null}>
-      <Toaster />
-    </Suspense>
-  ) : null;
+  return notificationRegion;
 }
 
 // Keep critical copy/share fallbacks usable even when the optional chunk fails.

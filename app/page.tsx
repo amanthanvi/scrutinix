@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { parse } from "tldts";
 
 import { ScannerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { AppFooter } from "@/components/scrutinix/app-footer";
@@ -9,6 +10,7 @@ import { NoLinkNote } from "@/components/scrutinix/no-link-note";
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
 import { SharedScanner } from "@/components/scrutinix/shared-scanner";
+import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
   NO_LINK_NOTE,
   NO_LINK_PARAM,
@@ -77,6 +79,9 @@ export default async function HomePage({
   const prefill = shared
     ? null
     : resolvePrefill(paramOf(params, PREFILL_PARAM));
+  // Show the owner with the link, before hydration and the browser's
+  // Public Suffix List download. This does not start a scan.
+  const prefillAnatomy = prefill ? splitLinkAnatomy(parse, prefill) : null;
   // The share target found no link to fill in (`/?nolink=1`): say so under
   // the form. Anything the page did open on outranks it.
   const noLink = !shared && !prefill && paramOf(params, NO_LINK_PARAM) === "1";
@@ -128,7 +133,7 @@ export default async function HomePage({
                 <ScrutinixErrorBoundary>
                   <div className="sx-scan-stack flex flex-col">
                     <div className="sx-measure">
-                      <ScanForm />
+                      <ScanForm prefillAnatomy={prefillAnatomy} />
                       {noLink ? <NoLinkNote note={NO_LINK_NOTE} /> : null}
                     </div>
                     <ResultsSection />

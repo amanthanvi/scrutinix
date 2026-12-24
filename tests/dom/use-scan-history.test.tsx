@@ -5,7 +5,12 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { preloadLinkParser } from "@/hooks/use-link-anatomy";
-import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
+import {
+  clearStoredHistory,
+  loadHistory,
+  resetHistoryDatabaseForTests,
+  restoreStoredHistory,
+} from "@/lib/client/scan-history";
 import { useScanHistory } from "@/hooks/use-scan-history";
 import { PublicError } from "@/lib/domain/public-error";
 import {
@@ -575,6 +580,160 @@ describe("useScanHistory", () => {
     await act(() => result.current.clearHistory());
     await act(() => result.current.retryHistory());
     expect(result.current.entries).toHaveLength(0);
+  });
+
+  it("keeps Clear and Undo atomic across groups and allows retry after abort", async () => {
+    await loadHistory(() => {});
+    const other = await openDB("scrutinix-v2");
+    const rows = Array.from({ length: 620 }, (_, i) => ({
+      id: String(i).padStart(4, "0"),
+      extra: i,
+    }));
+    try {
+      const seed = other.transaction("scans", "readwrite");
+      await Promise.all([seed.done, ...rows.map((row) => seed.store.add(row))]);
+
+      const getAll = IDBObjectStore.prototype.getAll;
+      let pages = 0;
+      const reads = vi
+        .spyOn(IDBObjectStore.prototype, "getAll")
+        .mockImplementation(function (this: IDBObjectStore, ...args) {
+          const request = getAll.apply(this, args);
+          if (++pages === 2)
+            request.addEventListener("success", () => this.transaction.abort());
+          return request;
+        });
+      try {
+        await expect(clearStoredHistory()).rejects.toThrow();
+      } finally {
+        reads.mockRestore();
+      }
+      expect(await other.getAll("scans")).toEqual(rows);
+      const snapshot = await clearStoredHistory();
+      expect(snapshot).toEqual(rows);
+      expect(await other.count("scans")).toBe(0);
+
+      // Unlike a request error, a synchronous clone failure doesn't
+      // automatically roll back the writes in earlier groups.
+      const uncloneable = { ...snapshot[145]!, extra: () => {} };
+      await expect(
+        restoreStoredHistory(snapshot.with(145, uncloneable)),
+      ).rejects.toMatchObject({ name: "DataCloneError" });
+      expect(await other.count("scans")).toBe(0);
+
+      const add = IDBObjectStore.prototype.add;
+      let queued = 0;
+      let firstGroup = 0;
+      const writes = vi
+        .spyOn(IDBObjectStore.prototype, "add")
+        .mockImplementation(function (this: IDBObjectStore, ...args) {
+          const request = add.apply(this, args);
+          const index = ++queued;
+          request.addEventListener("success", () => {
+            if (index === 1) firstGroup = queued;
+            if (index === 145) this.transaction.abort();
+          });
+          return request;
+        });
+      try {
+        await expect(restoreStoredHistory(snapshot)).rejects.toThrow();
+        expect(firstGroup).toBeLessThan(rows.length);
+      } finally {
+        writes.mockRestore();
+      }
+      expect(await other.count("scans")).toBe(0);
+      // Never replace a row saved by another tab under the same key.
+      const later = { id: "0500", extra: -1 };
+      await other.add("scans", later);
+      await restoreStoredHistory(snapshot);
+      expect(await other.getAll("scans")).toEqual(rows.with(500, later));
+    } finally {
+      other.close();
+    }
+  });
+
+  it("reads a large history in bounded groups from one snapshot", async () => {
+    await loadHistory(() => {});
+    const other = await openDB("scrutinix-v2");
+    const last = "1100";
+    try {
+      const seed = other.transaction("scans", "readwrite");
+      for (let index = 1; index <= Number(last); index++) {
+        const id = String(index).padStart(4, "0");
+        const url = `https://example.org/${id}`;
+        // Unreadable records still have a storage key to advance past.
+        const row =
+          index % 512 === 0
+            ? { id }
+            : {
+                ...buildResult(id, url),
+                urlKey: url,
+                savedAt: "2026-07-02T00:00:00.000Z",
+                batchOrder: index,
+              };
+        void seed.store.put(row);
+      }
+      await seed.done;
+
+      let removal: Promise<void> | undefined;
+      const reads = vi.spyOn(IDBObjectStore.prototype, "getAll");
+      try {
+        const rows = await loadHistory(
+          () => {},
+          () => {
+            removal = other.delete("scans", last);
+          },
+        );
+        await removal;
+        expect(await other.get("scans", last)).toBeUndefined();
+        expect(reads.mock.calls.length).toBeGreaterThan(1);
+        expect(rows).toHaveLength(1098);
+        expect(rows[0]?.id).toBe(last);
+        expect(rows.at(-1)?.id).toBe("0001");
+      } finally {
+        reads.mockRestore();
+      }
+    } finally {
+      other.close();
+    }
+  });
+
+  it("keeps a large read private until it finishes and queues a new scan behind it", async () => {
+    const first = renderHook(() => useScanHistory());
+    const rows = Array.from({ length: 130 }, (_, index) =>
+      buildResult(String(index), `https://example.org/${index}`),
+    );
+    await act(() => first.result.current.addResults(...rows));
+    first.unmount();
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pause = vi.fn(() => held);
+    vi.stubGlobal("scheduler", { yield: pause });
+    let time = 0;
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => (time += 20));
+    try {
+      const { result } = renderHook(() => useScanHistory());
+      await waitFor(() => expect(pause).toHaveBeenCalled());
+      expect(result.current.entries).toHaveLength(0);
+      const saving = result.current.addResults(
+        buildResult("new", "https://new.example/"),
+      );
+      await act(async () => {
+        release();
+        await saving;
+      });
+      expect(result.current.entries).toHaveLength(131);
+      expect(result.current.entries[0]?.id).toBe("new");
+    } finally {
+      release();
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("rolls back an interrupted upgrade and retries across multiple groups of old rows", async () => {

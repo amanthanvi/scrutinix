@@ -102,11 +102,24 @@ describe("runtime boundary sanitizers", () => {
     });
   });
 
-  it("sanitizes batch events and filters invalid completion results", () => {
+  it.each([undefined, "1", -3, 0.5])(
+    "drops a completion with invalid index %s instead of assigning it to the first link",
+    (index) => {
+      expect(
+        sanitizeBatchEvent({
+          type: "url_complete",
+          index,
+          result: buildResult("https://example.com/"),
+        }),
+      ).toBeNull();
+    },
+  );
+
+  it("sanitizes batch events without shifting results around invalid rows", () => {
     expect(
       sanitizeBatchEvent({
         type: "url_complete",
-        index: -3,
+        index: 0,
         result: buildResult("https://example.com/"),
       }),
     ).toMatchObject({
@@ -125,11 +138,7 @@ describe("runtime boundary sanitizers", () => {
       }),
     ).toMatchObject({
       type: "batch_complete",
-      results: [
-        {
-          url: "https://example.com/",
-        },
-      ],
+      results: [null, { url: "https://example.com/" }, null],
     });
 
     expect(
@@ -242,6 +251,32 @@ describe("runtime boundary sanitizers", () => {
     });
     expect(sanitizeAnalyzeEvent({ type: "scan_complete" })).toBeNull();
     expect(sanitizeBatchEvent({ type: "url_complete" })).toBeNull();
+  });
+
+  it("keeps engine order and field defaults while dropping invalid entries and extra keys", () => {
+    const read = (results: unknown) =>
+      sanitizeHistoryEntry({
+        ...buildResult("https://fixture.scrutinix.test/"),
+        signals: { virusTotal: { status: "success", data: { results } } },
+      })?.signals.virusTotal.data?.results;
+    expect(read(null)).toEqual([]);
+    expect(read(undefined)).toEqual([]);
+    expect(
+      read([
+        null,
+        { engine: "A", category: "harmless", result: "clean", extra: true },
+        [],
+        { engine: 1, result: false },
+        "invalid",
+        { engine: "", category: "", result: null },
+        { engine: "B", category: "malicious", result: "phishing" },
+      ]),
+    ).toStrictEqual([
+      { engine: "A", category: "harmless", result: "clean" },
+      { engine: "Unknown engine", category: "unknown", result: null },
+      { engine: "", category: "", result: null },
+      { engine: "B", category: "malicious", result: "phishing" },
+    ]);
   });
 
   it("restores legacy history entries and backfills savedAt", () => {

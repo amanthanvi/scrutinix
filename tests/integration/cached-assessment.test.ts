@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { after } from "next/server";
+import { describe, expect, it, vi } from "vitest";
 
 import { createCacheKey, normalizeUrlInput } from "@/lib/domain/url";
 import type { AnalysisResult } from "@/lib/domain/types";
@@ -8,7 +9,59 @@ import { runAnalysis } from "@/lib/server/analyze";
 import { analysisCache, FULL_RESULT_TTL_MS } from "@/lib/server/cache";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
 
+vi.mock("next/server", () => ({ after: vi.fn() }));
+
 describe("cached results", () => {
+  it("returns the verdict and serves a local hit while the shared write is pending", async () => {
+    vi.stubEnv("SCRUTINIX_TEST_FIXTURES", "1");
+    const target = normalizeUrlInput("https://safe.scrutinix.test/");
+    if (!target.ok) throw new Error("bad target");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const set = analysisCache.set.bind(analysisCache);
+    const write = vi
+      .spyOn(analysisCache, "set")
+      .mockImplementationOnce((...args) => set(...args).then(() => pending));
+    try {
+      const scan = runAnalysis(target.value);
+      await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+      expect(after).toHaveBeenCalledWith(write.mock.results[0]?.value);
+      const first = await scan;
+      expect(first.metadata.cacheHit).toBe(false);
+      const retry = await runAnalysis(target.value);
+      expect(retry.metadata.cacheHit).toBe(true);
+      expect(retry.metadata.checkedAt).toBe(first.metadata.checkedAt);
+      expect(write).toHaveBeenCalledOnce();
+    } finally {
+      release();
+      write.mockRestore();
+    }
+  });
+
+  it("awaits the write when the request lifetime cannot be extended", async () => {
+    vi.stubEnv("SCRUTINIX_TEST_FIXTURES", "1");
+    const target = normalizeUrlInput("https://safe.scrutinix.test/");
+    if (!target.ok) throw new Error("bad target");
+    vi.mocked(after).mockImplementationOnce(() => {
+      throw new Error("No request scope");
+    });
+    let finished = false;
+    const write = vi
+      .spyOn(analysisCache, "set")
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        finished = true;
+      });
+    try {
+      await runAnalysis(target.value);
+      expect(finished).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("re-derive the verdict so older cache entries get current copy", async () => {
     const target = normalizeUrlInput("https://cached-feed.example/");
     if (!target.ok) throw new Error("bad target");

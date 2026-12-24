@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parse } from "tldts";
 
-import { resultsToCsv } from "@/lib/client/export-formats";
+import { historyToJson, resultsToCsv } from "@/lib/client/export-formats";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
   createPendingSignalResults,
@@ -27,6 +27,19 @@ function buildResult(url: string): AnalysisResult {
     },
   };
 }
+
+describe("historyToJson", () => {
+  it.each([0, 1, 512, 513, 1024, 1025])(
+    "preserves the pretty-printed file and order for %i results",
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, i) =>
+        buildResult(`https://example.com/café/${i}?q="x"`),
+      );
+      const json = await historyToJson(rows);
+      expect(await new Blob([json]).text()).toBe(JSON.stringify(rows, null, 2));
+    },
+  );
+});
 
 describe("resultsToCsv", () => {
   it("neutralizes spreadsheet formula injection in scanned URLs", () => {

@@ -147,13 +147,18 @@ tests/
 
 ## Key Patterns
 
-- `lib/domain/schemas.ts` defines the schemas once and infers both event
-  types. `lib/domain/runtime-safety.ts` validates history, cache entries, stream
+- `lib/domain/schemas.ts` uses `zod/mini` to define the schemas and infer both
+  event types. `lib/domain/runtime-safety.ts` validates history, cache entries, stream
   events and shared snapshots. Keep eager client imports of schemas type-only.
   The ordered signal names and missing-data message live in `lib/domain/types.ts`.
 - `use-ndjson-request.ts` loads the validators before the POST. Cancelling or
   leaving during that import sends nothing. The reader cancels the body after
   the first terminal event, even if the server keeps the connection open.
+- The batch hook requests `?results=stream` and keeps each `url_complete` by
+  input index once. Its `batch_complete` has an empty `results` array. Keep the
+  default full array for other clients. Use it to fill missing results and
+  history entries when an older server sends it.
+  A gap after that fallback leaves the other results usable and shows an alert.
 - `lib/client/scan-history.ts` upgrades `scrutinix-v2` to version 2. It keeps
   the original spelling in the result and uses `by-url` to replace older
   spellings in one transaction per group of completions. A delayed write
@@ -163,11 +168,15 @@ tests/
   writes in the same millisecond. Neither storage key is exported. Search and
   export take all matches. Only the displayed list is paged.
   A rollback must retain version 2 reads and writes. See `SPEC.md` section 8.
+- The local cache entry must be visible before a completed scan returns.
+  Next.js `after` tracks the optional shared write so a slow Redis response
+  does not delay the verdict. Outside a request, await the bounded write.
 - **Abort plumbing**: request abort, stream cancel, and scan budget signals
   reach network-bound providers. Local ML and Node DNS use internal timeouts.
 - **Local ML**: `lib/server/ml/` runs a bundled quantized ONNX classifier via
-  `@huggingface/transformers`; lexical heuristics are the second ensemble
-  member. No hosted inference call is required. User-facing copy names the
+  `onnxruntime-node` and `@huggingface/tokenizers`. Each writing gets its own
+  unpadded inference on one CPU thread. Lexical heuristics are the second
+  ensemble member. No hosted inference call is required. User-facing copy names the
   two members "link pattern model" and "structure checks" everywhere
   (details rows, consensus notes, verdict reasons). The model reads only
   the host and path (no query; no fragment, which scans drop anyway,
@@ -419,9 +428,9 @@ tests/
   kind, never dumped.
 
 - **Links from outside**: nothing starts a scan on its own. `/?url=`
-  fills in the Single field (normalized on the server by
-  `resolvePrefill`), the anatomy on paste takes the link apart, and
-  Analyze takes focus (not the field, so a phone's keyboard doesn't cover
+  fills in the Single field. The server normalizes it with `resolvePrefill`
+  and renders the link's anatomy. Edits and expected-site comparisons use
+  the lazy browser parser. Analyze takes focus (not the field, so a phone's keyboard doesn't cover
   the link); it scans only when the person taps Analyze. An invalid or
   unscannable value prefills nothing, silently. The installed app's
   share target (`share_target` in `public/site.webmanifest` →
@@ -503,7 +512,7 @@ tests/
 
 - Node 24 LTS, Next.js 16, React 19, TypeScript 5.9 (strict + noUncheckedIndexedAccess)
 - Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), native mode buttons, inline SVG icons, Zod 4, idb, sonner,
-  next-themes, local `@huggingface/transformers`
+  next-themes, local `onnxruntime-node` and `@huggingface/tokenizers`
 - ESLint 10 with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
 - Vitest, MSW, fake-indexeddb, Playwright, axe-core, Lighthouse
 
@@ -540,6 +549,8 @@ or pulled with `vercel env pull`.
 `npm run check:bundle` measures browser requests after a production build.
 The limits in `package.json` are 200,000 gzip bytes of JavaScript and 48,000
 font bytes. The two Newsreader cuts total 46,864 bytes. History opens storage
-on arrival. A fresh visit loads the result validators on scanner focus or
-submission. A visit with saved scans also needs them to read history. Batch
-panels, the history list and notifications load when needed.
+on arrival. The scanner loads result validators on focus or submission.
+Hovering over or focusing a shared scan or retry button also starts that
+download. Only activation can send a link. Saved scans need the validators
+to read history. Batch panels, the history list and notifications load when
+needed. Focusing the Batch field loads the site parser.

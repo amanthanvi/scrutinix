@@ -15,29 +15,28 @@ export function analyzePageContent(
   html: string,
   finalUrl: string,
 ): PageContentFindings {
-  const formFindings = extractFormFindings(html, finalUrl);
+  // The capture can stop inside a tag. Only the coarse counts and text
+  // hints include that tail. Scan complete tags once per pattern.
+  const complete = html.slice(0, html.lastIndexOf(">") + 1);
 
   return {
-    title: extractTitle(html),
-    ...formFindings,
-    passwordInputCount: countMatches(
-      html,
-      /<input\b[^>]*type\s*=\s*["']?password/gi,
-    ),
-    iframeCount: countMatches(html, /<iframe\b/gi),
-    hiddenIframeCount: countHiddenIframes(html),
+    title: extractTitle(complete),
+    ...extractFormFindings(complete, finalUrl),
+    passwordInputCount: countPasswordInputs(html),
+    iframeCount: html.match(/<iframe\b/gi)?.length ?? 0,
+    hiddenIframeCount: countHiddenIframes(complete),
     obfuscationHints: extractObfuscationHints(html),
-    metaRefreshTarget: extractMetaRefreshTarget(html, finalUrl),
+    metaRefreshTarget: extractMetaRefreshTarget(complete, finalUrl),
   };
 }
 
 function extractTitle(html: string): string | null {
-  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  if (!match?.[1]) {
-    return null;
-  }
-
-  const title = match[1].replace(/\s+/g, " ").trim();
+  const open = /<title[^>]*>/i.exec(html);
+  if (!open) return null;
+  const rest = html.slice(open.index + open[0].length);
+  const end = rest.search(/<\/title>/i);
+  if (end < 0) return null;
+  const title = rest.slice(0, end).replace(/\s+/g, " ").trim();
   return title ? title.slice(0, MAX_TITLE_LENGTH) : null;
 }
 
@@ -61,42 +60,50 @@ function extractFormFindings(
   }
 
   const documentBaseUrl = extractDocumentBaseUrl(html, pageUrl);
+  // Reuse the destination, never another form’s password evidence.
+  const resolved = new Map<string, string | null>();
   const hosts = new Set<string>();
   const passwordHosts = new Set<string>();
   const passwordInputs = extractPasswordInputs(html);
   const submitControls = extractSubmitControls(html);
   const formPattern = /<form\b[^>]*>/gi;
+  const closePattern = /<\/form\s*>/gi;
+  let contentEnd = 0;
   let form: RegExpExecArray | null;
 
   while ((form = formPattern.exec(html)) !== null) {
     const action = extractAttribute(form[0], "action");
     const destinations = action?.trim() ? [action] : [];
+
+    // Consecutive opening tags can share a close or the end of the capture.
+    const contentStart = formPattern.lastIndex;
+    if (contentEnd < contentStart) {
+      closePattern.lastIndex = contentStart;
+      contentEnd = closePattern.exec(html)?.index ?? html.length;
+    }
+    const formId = extractAttribute(form[0], "id");
+    const owns = (control: FormControl) =>
+      control.ownerId !== null
+        ? Boolean(formId) && control.ownerId === formId
+        : control.index >= contentStart && control.index < contentEnd;
+
     for (const control of submitControls) {
-      if (formOwnsElement(html, form, control)) {
+      if (owns(control)) {
         destinations.push(control.formAction);
       }
     }
 
-    const ownsPassword = formOwnsPasswordInput(html, form, passwordInputs);
+    const ownsPassword = passwordInputs.some(owns);
     for (const destination of destinations) {
-      let target: URL;
-      try {
-        target = new URL(destination, documentBaseUrl);
-      } catch {
-        continue;
+      let host = resolved.get(destination);
+      if (host === undefined) {
+        host = otherSite(destination, documentBaseUrl, pageDomain);
+        resolved.set(destination, host);
       }
-
-      if (target.protocol !== "http:" && target.protocol !== "https:") {
-        continue;
-      }
-
-      if (getRegistrableDomain(target.hostname) !== pageDomain) {
-        if (hosts.size < MAX_FORM_HOSTS) {
-          hosts.add(target.hostname);
-        }
-        if (passwordHosts.size < MAX_FORM_HOSTS && ownsPassword) {
-          passwordHosts.add(target.hostname);
-        }
+      if (!host) continue;
+      if (hosts.size < MAX_FORM_HOSTS) hosts.add(host);
+      if (passwordHosts.size < MAX_FORM_HOSTS && ownsPassword) {
+        passwordHosts.add(host);
       }
     }
   }
@@ -107,19 +114,40 @@ function extractFormFindings(
   };
 }
 
-interface PasswordInput {
+function otherSite(destination: string, base: URL, pageDomain: string) {
+  let target: URL;
+  try {
+    target = new URL(destination, base);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== "http:" && target.protocol !== "https:") return null;
+  return getRegistrableDomain(target.hostname) !== pageDomain
+    ? target.hostname
+    : null;
+}
+
+interface FormControl {
   index: number;
   ownerId: string | null;
 }
 
-interface SubmitControl {
-  index: number;
-  ownerId: string | null;
+interface SubmitControl extends FormControl {
   formAction: string;
 }
 
-function extractPasswordInputs(html: string): PasswordInput[] {
-  const inputs: PasswordInput[] = [];
+// The displayed count includes partial inputs. Form ownership below
+// requires a complete input with an exact type attribute.
+function countPasswordInputs(html: string): number {
+  let count = 0;
+  for (const [tag] of html.matchAll(/<input\b[^>]*/gi)) {
+    if (/type\s*=\s*["']?password/i.test(tag)) count += 1;
+  }
+  return count;
+}
+
+function extractPasswordInputs(html: string): FormControl[] {
+  const inputs: FormControl[] = [];
   const inputPattern = /<input\b[^>]*>/gi;
   let input: RegExpExecArray | null;
 
@@ -178,32 +206,6 @@ function isSubmitControl(tag: string, tagName: string): boolean {
     return false;
   }
   return !hasAttribute(tag, "command") && !hasAttribute(tag, "commandfor");
-}
-
-function formOwnsPasswordInput(
-  html: string,
-  form: RegExpExecArray,
-  passwordInputs: PasswordInput[],
-): boolean {
-  return passwordInputs.some((input) => formOwnsElement(html, form, input));
-}
-
-function formOwnsElement(
-  html: string,
-  form: RegExpExecArray,
-  element: Pick<PasswordInput, "index" | "ownerId">,
-): boolean {
-  const formId = extractAttribute(form[0], "id");
-  const contentStart = form.index + form[0].length;
-  const closingFormPattern = /<\/form\s*>/gi;
-  closingFormPattern.lastIndex = contentStart;
-  const closingForm = closingFormPattern.exec(html);
-  const contentEnd = closingForm?.index ?? html.length;
-
-  if (element.ownerId !== null) {
-    return Boolean(formId) && element.ownerId === formId;
-  }
-  return element.index >= contentStart && element.index < contentEnd;
 }
 
 function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
@@ -284,14 +286,14 @@ function extractMetaRefreshTarget(
   html: string,
   finalUrl: string,
 ): string | null {
-  const meta = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/i.exec(
-    html,
-  );
+  const meta = html
+    .match(/<meta\b[^>]*>/gi)
+    ?.find((tag) => /http-equiv\s*=\s*["']?refresh/i.test(tag));
   if (!meta) {
     return null;
   }
 
-  const content = extractAttribute(meta[0], "content");
+  const content = extractAttribute(meta, "content");
   const urlPart = content ? /url\s*=\s*['"]?([^'">\s]+)/i.exec(content) : null;
   if (!urlPart?.[1]) {
     return null;
@@ -321,8 +323,4 @@ function extractAttribute(tag: string, name: string): string | null {
 
 function hasAttribute(tag: string, name: string): boolean {
   return new RegExp(`(?:^|\\s)${name}(?=\\s|=|/?>)`, "i").test(tag);
-}
-
-function countMatches(html: string, pattern: RegExp): number {
-  return html.match(pattern)?.length ?? 0;
 }

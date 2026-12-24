@@ -1,7 +1,6 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import dynamic from "next/dynamic";
 import {
   memo,
   type ReactNode,
@@ -75,21 +74,18 @@ import {
 
 // Opened with the Batch tab, like Batch's input: a failed chunk stays here
 // rather than hiding the scan form.
-const loadBatchTable = retryableChunk(
+const BatchTable = retryableChunk(
   () =>
     import("@/components/scrutinix/batch-table").then(
       (module) => module.BatchTable,
     ),
   "Batch results didn't load. Check your connection and try again.",
-);
-
-const BatchTable = dynamic(() => loadBatchTable(), {
-  loading: () => (
+  () => (
     <p className="text-meta text-[var(--sx-text-soft)]">
       Loading batch results…
     </p>
   ),
-});
+);
 
 function RuntimeSignalRow<N extends SignalName>({
   evidenceTime,
@@ -790,6 +786,9 @@ function Checks({
   shared?: boolean;
   children: ReactNode;
 }) {
+  // Keep opened questions and Full rows intact when the reader folds
+  // the report. A scan whose checks were never opened needs neither.
+  const [opened, setOpened] = useState(open);
   return (
     <section aria-labelledby="sx-evidence-heading" className="sx-evidence">
       <h3
@@ -802,7 +801,10 @@ function Checks({
           className="sx-checks-toggle"
           aria-expanded={open}
           aria-controls="sx-check-index"
-          onClick={() => onChange(!open)}
+          onClick={() => {
+            setOpened(true);
+            onChange(!open);
+          }}
         >
           {SIGNAL_COUNT} checks
           <span className="sx-check-marks" aria-hidden="true">
@@ -819,7 +821,7 @@ function Checks({
         </button>
       </h3>
       <div id="sx-check-index" hidden={!open}>
-        {children}
+        {opened || open ? children : null}
       </div>
     </section>
   );

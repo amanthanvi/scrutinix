@@ -313,23 +313,39 @@ describe("lists, rows, and cells", () => {
 });
 
 describe("history", () => {
-  function History() {
-    const [entries, setEntries] = useState<HistoryEntry[]>(saved);
+  function History({
+    write,
+    afterReport = false,
+  }: {
+    write?: () => Promise<void>;
+    afterReport?: boolean;
+  }) {
+    const [entries, setEntries] = useState<HistoryEntry[]>(() => [
+      {
+        ...resultFrom("safe", cleanSignals(), "https://example.com/"),
+        savedAt: new Date().toISOString(),
+      },
+    ]);
     const [cleared, setCleared] = useState<HistoryEntry[]>([]);
     return (
       <>
         <HistoryPanel
+          afterReport={afterReport}
+          exportingJson={false}
+          onExportingJsonChange={() => {}}
           entries={entries}
           totalCount={entries.length}
           historyQuery=""
           onHistoryQueryChange={() => {}}
           onSelect={() => {}}
-          onClear={() => {
+          onClear={async () => {
+            if (write) await write();
             setCleared(entries);
             setEntries([]);
           }}
           canUndoClear={cleared.length > 0}
-          onUndoClear={() => {
+          onUndoClear={async () => {
+            if (write) await write();
             setEntries(cleared);
             setCleared([]);
           }}
@@ -338,16 +354,109 @@ describe("history", () => {
       </>
     );
   }
-  let saved: HistoryEntry[] = [];
+
+  it("ignores repeated writes and keeps focus where the user moved it", async () => {
+    let release!: () => void;
+    const write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    render(
+      <>
+        <input aria-label="New link" />
+        <History write={write} />
+      </>,
+    );
+    const input = screen.getByRole("textbox", { name: "New link" });
+    const clear = screen.getByRole("button", { name: "Clear all history" });
+    clear.focus();
+    // A second confirm used to replace the snapshot with an empty one.
+    for (let i = 0; i < 4; i++) fireEvent.click(clear);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(clear.getAttribute("aria-busy")).toBe("true");
+    input.focus();
+    await act(async () => release());
+    const undo = await screen.findByRole("button", {
+      name: "Undo clear history",
+    });
+    expect(document.activeElement).toBe(input);
+    undo.focus();
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    input.focus();
+    await act(async () => release());
+    expect(screen.getByRole("listitem")).toBeTruthy();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("doesn't announce a restoration when a new scan follows a failed Undo", async () => {
+    vi.useFakeTimers();
+    const fresh = {
+      ...resultFrom("fresh", cleanSignals(), "https://example.com/"),
+      savedAt: new Date().toISOString(),
+    };
+    const panel = (entries: HistoryEntry[]) => (
+      <>
+        <HistoryPanel
+          entries={entries}
+          totalCount={entries.length}
+          exportingJson={false}
+          onExportingJsonChange={() => {}}
+          historyQuery=""
+          onHistoryQueryChange={() => {}}
+          onSelect={() => {}}
+          onClear={() => {}}
+          canUndoClear={!entries.length}
+          // The hook reports a failed write and keeps the Undo option.
+          onUndoClear={async () => {}}
+        />
+        <Announcer />
+      </>
+    );
+    const { rerender } = render(panel([]));
+    const undo = screen.getByRole("button", { name: "Undo clear history" });
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    expect(undo.hasAttribute("aria-busy")).toBe(false);
+    rerender(panel([fresh]));
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("returns focus to folded history when Undo restores a list after a report", async () => {
+    const { rerender } = render(<History />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear all history" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm clear all history" }),
+    );
+    const undo = await screen.findByRole("button", {
+      name: "Undo clear history",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(undo));
+    rerender(<History afterReport />);
+    fireEvent.click(undo);
+    const toggle = await screen.findByRole("button", {
+      name: "History 1 scan",
+      expanded: false,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+  });
 
   it("says what Clear and Undo did, and keeps focus on the button that reverses it", async () => {
-    saved = [
-      {
-        ...resultFrom("safe", cleanSignals(), "https://example.com/"),
-        savedAt: new Date().toISOString(),
-      },
-    ];
-    render(<History />);
+    render(
+      <main tabIndex={-1}>
+        <History />
+      </main>,
+    );
+    // WebKit can leave pointer focus on the nearest focusable ancestor.
+    screen.getByRole("main").focus();
     const status = screen.getByRole("status");
     expect(
       screen.getByRole("heading", { level: 2, name: "History (1 scan)" }),
@@ -361,7 +470,7 @@ describe("history", () => {
     const undo = await screen.findByRole("button", {
       name: "Undo clear history",
     });
-    expect(document.activeElement).toBe(undo);
+    await waitFor(() => expect(document.activeElement).toBe(undo));
     await waitFor(() =>
       expect(status.textContent).toBe(
         "History was cleared. Undo restores the previous list.",
@@ -372,7 +481,7 @@ describe("history", () => {
     const clear = await screen.findByRole("button", {
       name: "Clear all history",
     });
-    expect(document.activeElement).toBe(clear);
+    await waitFor(() => expect(document.activeElement).toBe(clear));
     await waitFor(() => expect(status.textContent).toBe("History restored."));
   });
 });

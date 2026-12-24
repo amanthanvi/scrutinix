@@ -84,6 +84,7 @@ describe("when the link parser fails to load", () => {
     ).toBeTruthy();
     expect(shown.textContent).not.toMatch(VERDICT_SAFE);
     // The stored verdict and score are stated in the details.
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(
       screen.getByText(
         "No check flagged it: on their own, the checks scored it Safe, 4 out of 100.",
@@ -109,6 +110,8 @@ describe("when the link parser fails to load", () => {
     const savedAt = "2026-10-06T00:00:02.000Z";
     render(
       <HistoryPanel
+        exportingJson={false}
+        onExportingJsonChange={() => {}}
         entries={[
           { ...storedResult("safe", "https://example.com/"), savedAt },
           {

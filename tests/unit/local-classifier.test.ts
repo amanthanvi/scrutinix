@@ -52,7 +52,7 @@ describe("classifyUrlLocally (bundled model)", () => {
     ]);
   });
 
-  it("reuses the initialized pipeline across calls", async () => {
+  it("reuses the initialized model across calls", async () => {
     await classifyUrlLocally("https://example.org/");
     const started = performance.now();
     await classifyUrlLocally("https://example.net/");

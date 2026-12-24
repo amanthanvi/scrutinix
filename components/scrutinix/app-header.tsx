@@ -7,6 +7,8 @@ import { BrandMark } from "@/components/scrutinix/signal-cell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
+// These routes are dynamic. Next prefetches their tree and metadata but
+// still needs the page on click. Skip those background requests.
 const NAV = [
   { href: "/about", label: "About" },
   { href: "/privacy", label: "Privacy" },
@@ -30,6 +32,7 @@ export function AppHeader() {
           wordmark
         ) : (
           <Link
+            prefetch={false}
             href="/"
             aria-label="Scrutinix home"
             className="-mx-[6px] flex min-h-11 items-center rounded-md px-[6px]"
@@ -45,6 +48,7 @@ export function AppHeader() {
           {NAV.map(({ href, label }) => (
             <Link
               key={href}
+              prefetch={false}
               href={href}
               aria-current={pathname === href ? "page" : undefined}
               className={cn(

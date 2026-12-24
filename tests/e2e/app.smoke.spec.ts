@@ -21,6 +21,21 @@ import {
 
 const legacyHistoryEntry = buildLegacyHistoryEntry();
 
+test("the opening drawings can stay cached while scan pages stay private", async ({
+  request,
+}) => {
+  for (const path of ["/harbor.svg", "/sky.svg"]) {
+    const drawing = await request.get(path);
+    expect(drawing.status()).toBe(200);
+    expect(drawing.headers()["cache-control"]).toBe("public, max-age=86400");
+  }
+  for (const path of ["/", "/?url=example.org", "/?shared=invalid"]) {
+    const page = await request.get(path);
+    expect(page.status()).toBe(200);
+    expect(page.headers()["cache-control"]).toContain("no-store");
+  }
+});
+
 /** The site's default title: the home headline, which every preview states. */
 const SITE_TITLE = "Scrutinix — Is this link what it says it is?";
 /** The approved line under that title in the site's own previews. */
@@ -230,11 +245,17 @@ test("a failed history download can be retried without clearing unseen scans", a
   page,
 }) => {
   await seedHistory(page, [legacyHistoryEntry]);
-  // Only block the result validators. The page and its scanner still hydrate.
+  // Lose both downloads. A single retry after recovery must restore the list.
   const chunks = "**/_next/static/chunks/**/*.js";
+  const requested = new Set<string>();
   await page.route(chunks, async (route) => {
     const response = await route.fetch();
     const body = await response.text();
+    if (body.includes("kitakyushu")) requested.add("parser");
+    if (body.includes("Filter scan history")) {
+      requested.add("panel");
+      return route.abort();
+    }
     if (body.includes("Scan completion result is invalid."))
       return route.abort();
     await route.fulfill({ response, body });
@@ -243,7 +264,10 @@ test("a failed history download can be retried without clearing unseen scans", a
   const history = page.getByRole("region", { name: "Scan history" });
   const retry = history.getByRole("button", { name: "Retry history" });
   await expect(retry).toBeVisible();
+  // Both downloads start without waiting for successful validation.
+  await expect.poll(() => requested).toEqual(new Set(["parser", "panel"]));
 
+  await page.waitForLoadState("networkidle");
   await page.unroute(chunks);
   await submitSingleScan(page, "https://malicious.scrutinix.test/");
   await expect(

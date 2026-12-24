@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BatchFrame } from "@/components/scrutinix/input-panels";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { countOf } from "@/lib/domain/copy";
 import { mayBeOneTimeLink, normalizeUrlInput } from "@/lib/domain/url";
 
@@ -141,6 +142,7 @@ export function BatchInput({
           if (node) onReady(node);
         }}
         id="sx-batch-input"
+        onFocus={warmLinkParser}
         hidden={compact}
         value={value}
         onChange={(e) => {

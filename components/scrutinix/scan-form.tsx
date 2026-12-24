@@ -1,7 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { announce, retract } from "@/components/ui/announcer";
 import { getToast } from "@/components/ui/lazy-toaster";
 
@@ -14,21 +13,19 @@ import { ScanModes } from "@/components/scrutinix/scan-modes";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { warmResultValidators } from "@/lib/client/result-validators";
+import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import { displayUrlOf } from "@/lib/domain/url";
 import { ownershipSentence } from "@/lib/domain/verdict-guidance";
 
 // A failed chunk stays inside the Batch panel: Single and any result on
 // screen keep working.
-const loadBatchInput = retryableChunk(
+const BatchInput = retryableChunk(
   () =>
     import("@/components/scrutinix/batch-input").then(
       (module) => module.BatchInput,
     ),
   "Batch didn't load. Check your connection and try again.",
-);
-
-const BatchInput = dynamic(() => loadBatchInput(), {
-  loading: () => (
+  () => (
     <BatchFrame
       loading
       actions={
@@ -46,11 +43,15 @@ const BatchInput = dynamic(() => loadBatchInput(), {
       />
     </BatchFrame>
   ),
-});
+);
 
 const PRESS_ANALYZE = "Press Analyze to check it.";
 
-export function ScanForm() {
+export function ScanForm({
+  prefillAnatomy,
+}: {
+  prefillAnatomy?: LinkAnatomy | null;
+}) {
   const {
     active,
     activeTab,
@@ -77,7 +78,9 @@ export function ScanForm() {
   // Arrived through `?url=`: the link is in the field and taken apart
   // below it, and Analyze holds focus for the tap (or Enter) that scans it.
   // Not the field: on a phone that would raise the keyboard over the link.
-  useEffect(() => {
+  // The owner may already be rendered. Focus before the preview's
+  // effect checks how much of the link fits beside the action.
+  useLayoutEffect(() => {
     if (prefill) {
       document.getElementById("sx-analyze")?.focus();
       return;
@@ -112,7 +115,8 @@ export function ScanForm() {
   // page moves focus away from Analyze. Only while the link still waits
   // untouched: once the visitor edits it, scans, or switches to Batch, an
   // arrival not yet said never is, and one already said is taken back.
-  const arrival = useLinkAnatomy(prefill);
+  const arrival = useLinkAnatomy(prefillAnatomy ? null : prefill);
+  const original = prefillAnatomy ?? arrival.anatomy;
   // What was said, exactly: a parser that recovers later changes
   // `arrivalMessage`, but only the words said can be taken back.
   const arrivalSaid = useRef<string | null>(null);
@@ -124,8 +128,8 @@ export function ScanForm() {
     activeTab === "single" &&
     singleUrl === prefill &&
     !shownUrl;
-  const owner = arrival.anatomy?.impersonates
-    ? ` ${ownershipSentence(arrival.anatomy.registeredDomain, arrival.anatomy.impersonates)}`
+  const owner = original?.impersonates
+    ? ` ${ownershipSentence(original.registeredDomain, original.impersonates)}`
     : "";
   const arrivalMessage = `${filledIn}${owner} ${PRESS_ANALYZE}`;
   useEffect(() => {
@@ -134,10 +138,10 @@ export function ScanForm() {
       arrivalSaid.current = "";
       return;
     }
-    if (arrival.status === "pending") return;
+    if (!original && arrival.status === "pending") return;
     arrivalSaid.current = arrivalMessage;
     announce(arrivalMessage);
-  }, [filledIn, arrivalWaits, arrival.status, arrivalMessage]);
+  }, [filledIn, arrivalWaits, original, arrival.status, arrivalMessage]);
   useEffect(() => {
     if (!arrivalWaits && arrivalSaid.current) retract(arrivalSaid.current);
   }, [arrivalWaits]);
@@ -148,7 +152,11 @@ export function ScanForm() {
   // so a fragment alone doesn't make it a different link.
   const pasteUrl =
     typed.ok && typed.value.normalizedUrl !== shownUrl
-      ? displayUrlOf(typed.value)
+      ? // The browser can encode an arrived link differently from the
+        // server. Hydrate with the spelling the server rendered.
+        singleUrl === prefill
+        ? prefill
+        : displayUrlOf(typed.value)
       : null;
 
   return (
@@ -218,7 +226,10 @@ export function ScanForm() {
             />
             {pasteUrl ? (
               <div className="sx-address-preview">
-                <InputAnatomy url={pasteUrl} />
+                <InputAnatomy
+                  url={pasteUrl}
+                  initial={pasteUrl === prefill ? prefillAnatomy : null}
+                />
               </div>
             ) : null}
           </>

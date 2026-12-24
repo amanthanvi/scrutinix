@@ -566,6 +566,20 @@ describe("analysis routes", () => {
     expect(events.at(-1)?.type).toBe("batch_complete");
   });
 
+  it("sends each result just once when the caller requests streamed results", async () => {
+    installAnalyzeHandlers();
+    const { POST } = await import("@/app/api/analyze/batch/route");
+    const urls = ["https://example.com/", "https://example.org/"];
+    const response = await POST(
+      scanRequest("/api/analyze/batch?results=stream", { urls }),
+    );
+    const events = await parseNdjsonEvents(response);
+    const completed = events.filter((event) => event.type === "url_complete");
+
+    expect(completed.map((event) => event.result?.url).sort()).toEqual(urls);
+    expect(events.at(-1)).toEqual({ type: "batch_complete", results: [] });
+  });
+
   describe("server-issued share links", () => {
     const SECRET = "integration-share-secret-0123456789abcdef";
 

@@ -776,10 +776,10 @@ describe("Where does it lead?", () => {
         "It passes through example.net and comes back to this site after 2 redirects.",
       why: "Detours through other sites can hide where a link really goes.",
     });
-    // Without the parser no host is judged a detour.
+    // While the parser loads, only the end is known to be on this site.
     expect(
       byId(ask(signals, { registeredDomainOf: null }), "destination").answer,
-    ).toBe("It stays on this site after 2 redirects.");
+    ).toBe("It ends on this site after 2 redirects.");
   });
 
   it("distinguishes a page that forwards again from a final destination", () => {

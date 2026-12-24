@@ -134,6 +134,70 @@ test("a /?url= link fills in the field and waits for Analyze @smoke", async ({
   expect(scans).toHaveLength(1);
 });
 
+test("a prefilled link names its owner before the parser arrives, until edited", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 440 });
+  const scans = recordScans(page);
+  let parserRequested = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes("kitakyushu")) {
+      parserRequested = true;
+      await held;
+    }
+    await route.fulfill({ response, body });
+  });
+  const link = "https://paypal.com.safe.scrutinix.test/login";
+  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+  try {
+    await page.goto(`/?url=${encodeURIComponent(link)}`);
+    const field = await urlField(page);
+    await expect.poll(() => parserRequested).toBe(true);
+    await expect(ownerSentence(anatomy)).toContainText(
+      "This link belongs to scrutinix.test, not paypal.com.",
+    );
+    await expect(statusRegion(page)).toContainText(
+      "This link belongs to scrutinix.test, not paypal.com.",
+    );
+    await expect(ownerSentence(anatomy)).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Analyze URL" }),
+    ).toBeInViewport({ ratio: 1 });
+    await field.fill("https://other.example.org/");
+    await expect(anatomy).toHaveCount(0);
+    await expect(statusRegion(page)).toBeEmpty();
+  } finally {
+    release();
+  }
+  await expect(anatomy).toContainText("example.org");
+  await expect(ownerSentence(anatomy)).toHaveCount(0);
+  await expect(
+    anatomy.getByRole("button", { name: /Expecting/ }),
+  ).toBeEnabled();
+  expect(scans).toEqual([]);
+});
+
+test("a prefilled link the browser encodes differently keeps the server's page", async ({
+  page,
+}) => {
+  // Chromium writes "|" in a path as "%7C". The server doesn't.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`/?url=${encodeURIComponent("https://example.org/a|b")}`);
+  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+  // This button waits for the browser's parser, so hydration is done.
+  await expect(
+    anatomy.getByRole("button", { name: /Expecting/ }),
+  ).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke", async ({
   page,
 }) => {

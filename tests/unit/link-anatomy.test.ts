@@ -138,6 +138,32 @@ describe("impersonation", () => {
       findImpersonatedDomain(parse, "paypal.com.apple.com.x", "evil.xyz"),
     ).toBe("paypal.com");
   });
+
+  it("keeps the longest eligible domain at the first matching label", () => {
+    const labels = "shop.com.au.example.org";
+    expect(findImpersonatedDomain(parse, labels, "other.net")).toBe(
+      "shop.com.au",
+    );
+    expect(findImpersonatedDomain(parse, labels, "shop.com.au")).toBe(
+      "shop.com",
+    );
+    expect(split(`https://${labels}@other.net/`)?.impersonates).toBe(
+      "shop.com.au",
+    );
+  });
+
+  it("checks only hostname-sized runs and still finds a deep suffix late in a login", () => {
+    let longest = 0;
+    const measure: typeof parse = (value, options) => {
+      longest = Math.max(longest, value.length);
+      return parse(value, options);
+    };
+    const login = "section.".repeat(40) + "school.pvt.k12.ma.us";
+    expect(
+      splitLinkAnatomy(measure, `https://${login}@example.test/`)?.impersonates,
+    ).toBe("school.pvt.k12.ma.us");
+    expect(longest).toBeLessThanOrEqual(255);
+  });
 });
 
 describe("registrableDomainOf", () => {

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { HistorySnapshot } from "@/lib/client/scan-history";
-import type { AnalysisResult } from "@/lib/domain/types";
+import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 import type { BatchItem } from "@/hooks/use-batch-stream";
 import type { Tab } from "@/components/scrutinix/analyzer-runtime";
 
@@ -21,6 +21,7 @@ export interface ScannerVisit {
   batchInput: string;
   submittedBatch: string;
   items: BatchItem[];
+  batchError: ApiError | null;
   result: AnalysisResult | null;
   selection: { result: AnalysisResult; batchIndex?: number } | null;
   checksOpen: boolean;

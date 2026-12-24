@@ -2,11 +2,9 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 // Guards the hand-maintained outputFileTracingIncludes in next.config.ts.
-// transformers loads onnxruntime-node through createRequire(), which file
-// tracing cannot follow, so a broken include only shows up in production as
-// a silent fallback to lexical heuristics. And on linux-x64 the onnxruntime
-// postinstall downloads ~250MB of CUDA providers beside the CPU binaries, so
-// an over-broad include fails the Vercel deploy on size instead.
+// The native binding depends on the build platform. A missing Linux CPU
+// library leaves deployed scans with only the lexical heuristics. A broad
+// include can pull in ~250MB of CUDA providers beside the CPU library.
 // Run after `npm run build`.
 
 const ROUTES = ["api/analyze", "api/analyze/batch"];

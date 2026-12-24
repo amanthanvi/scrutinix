@@ -61,6 +61,10 @@ and ML scoring in one place.
   rest of the run. Select a row to open its report without visiting the link.
   **Back to batch results** returns to the same row. You can edit the list
   or download completed results as CSV or JSON.
+  By default the API repeats the results in input order at the end. The app
+  uses `POST /api/analyze/batch?results=stream` to receive each result once,
+  in its indexed `url_complete` event. In that mode `batch_complete` ends
+  the stream with an empty `results` array.
 - The report shows what to do, why, and which site the link belongs to.
   **8 checks** opens the findings and the threat score when available.
   **Summary** answers five questions. Open one for its numbered sources.
@@ -243,7 +247,8 @@ npm run lighthouse
 - `lib/server/`: orchestration, provider adapters, caching, logging, and stream
   helpers
 - Complete, non-partial results may be cached for 15 minutes; partial, error,
-  and aborted scans are never reused.
+  and aborted scans are never reused. The local copy is available immediately.
+  Other instances can reuse it once the optional shared cache finishes writing.
 - `components/scrutinix/`: the analyzer UI: verdict band, link anatomy, the
   eight-cell signal strip, evidence rows, history, and client runtime islands
 - `app/og/result/`: per-result share images for `?shared=` links

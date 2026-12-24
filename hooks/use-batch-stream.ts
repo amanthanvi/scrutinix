@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
+import { normalizeUrlInput } from "@/lib/domain/url";
 import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 
 export interface BatchItem {
@@ -29,16 +30,19 @@ function completedResults(items: BatchItem[]): AnalysisResult[] {
 export function useBatchStream(
   onUrlComplete?: (result: AnalysisResult) => void,
   initialItems: BatchItem[] = [],
+  initialError: ApiError | null = null,
 ) {
   const [state, setState] = useState<BatchState>({
     items: initialItems,
     isStreaming: false,
-    error: null,
+    error: initialError,
     total: null,
     activeIndex: null,
   });
   const request = useNdjsonRequest({
-    endpoint: "/api/analyze/batch",
+    // We already keep every url_complete by index. Older servers can
+    // still send the full array at the end.
+    endpoint: "/api/analyze/batch?results=stream",
     requestLabel: "Batch request",
     streamFailureMessage: "The batch request stream failed unexpectedly.",
   });
@@ -57,6 +61,29 @@ export function useBatchStream(
         total: urls.length,
         activeIndex: null,
       });
+
+      // A position completes once, and never with another submitted link's
+      // result. A different address alone proves nothing: Chromium encodes
+      // "|" in a path and the server doesn't.
+      const links = urls.map((url) => {
+        const parsed = normalizeUrlInput(url);
+        return parsed.ok ? parsed.value.normalizedUrl : null;
+      });
+      const waiting = new Set(links.keys());
+      const complete = (index: number, result: AnalysisResult | null) => {
+        if (!result || !waiting.has(index)) return;
+        if (links[index] !== result.url && links.includes(result.url)) return;
+        waiting.delete(index);
+        setState((previous) => ({
+          ...previous,
+          items: previous.items.map((item) =>
+            item.index === index
+              ? { ...item, url: result.url, status: "complete", result }
+              : item,
+          ),
+        }));
+        onUrlComplete?.(result);
+      };
 
       await request.start(
         { urls },
@@ -82,40 +109,29 @@ export function useBatchStream(
             }
 
             if (event.type === "url_complete") {
-              setState((previous) => ({
-                ...previous,
-                items: previous.items.map((item) =>
-                  item.index === event.index
-                    ? {
-                        ...item,
-                        url: event.result.url,
-                        status: "complete",
-                        result: event.result,
-                      }
-                    : item,
-                ),
-              }));
-              onUrlComplete?.(event.result);
+              complete(event.index, event.result);
             }
 
             if (event.type === "batch_complete") {
+              // A full legacy response can recover missed lines. Only a
+              // matching position can add a row to the report and history.
+              if (event.results.length === urls.length) {
+                event.results.forEach((result, index) =>
+                  complete(index, result),
+                );
+              }
               setState((previous) => ({
                 ...previous,
                 isStreaming: false,
                 activeIndex: null,
-                items: previous.items.map((item) => {
-                  const fromEvent = event.results[item.index];
-                  if (!fromEvent) {
-                    return item;
-                  }
-
-                  return {
-                    ...item,
-                    url: fromEvent.url,
-                    status: "complete",
-                    result: fromEvent,
-                  };
-                }),
+                error: previous.items.some((item) => !item.result)
+                  ? {
+                      code: "stream_truncated",
+                      message:
+                        "Some results didn't arrive. Check the missing links again.",
+                      retryable: true,
+                    }
+                  : null,
               }));
             }
 

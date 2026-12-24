@@ -427,7 +427,7 @@ const sections: ReadingSection[] = [
         </li>
         <li>
           Saved scans stay on this device unless you export or share them. See{" "}
-          <Link href="/privacy" className="sx-link">
+          <Link prefetch={false} href="/privacy" className="sx-link">
             privacy
           </Link>{" "}
           for what the server still processes.

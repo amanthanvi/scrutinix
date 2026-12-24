@@ -58,6 +58,7 @@ function mockEmptyLookups() {
 
 describe("runDnsSignal", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
   });
 
@@ -197,6 +198,38 @@ describe("runDnsSignal", () => {
       controller.signal,
     );
     expect(result.hosting).toEqual(hosting);
+  });
+
+  it("starts the preferred IPv4 hosting lookup while AAAA is still pending", async () => {
+    vi.useFakeTimers();
+    mockEmptyLookups();
+    const ipv4 = "93.184.216.34";
+    const ipv6 = "2606:2800:220:1:248:1893:25c8:1946";
+    resolve4Mock.mockResolvedValue([ipv4]);
+    resolve6Mock.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve([ipv6]), 100)),
+    );
+
+    const pending = runDnsSignal("https://example.test/");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lookupHostingMock).toHaveBeenCalledWith([ipv4], undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await pending).addresses).toEqual([ipv4, ipv6]);
+    expect(lookupHostingMock).toHaveBeenCalledOnce();
+  });
+
+  it("uses IPv6 when all A records are private", async () => {
+    mockEmptyLookups();
+    const ipv6 = "2606:2800:220:1:248:1893:25c8:1946";
+    resolve4Mock.mockResolvedValue(["192.168.1.20"]);
+    resolve6Mock.mockResolvedValue([ipv6]);
+
+    const result = await runDnsSignal("https://example.test/");
+    expect(lookupHostingMock).toHaveBeenCalledExactlyOnceWith(
+      [ipv6],
+      undefined,
+    );
+    expect(result.addresses).toEqual([ipv6]);
   });
 
   it("leaves hosting unset when the lookup has no answer", async () => {

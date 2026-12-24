@@ -19,8 +19,15 @@ import { cn } from "@/lib/utils";
  * that link's result (or scan) is on screen, where the result's own
  * anatomy says the same thing.
  */
-export function InputAnatomy({ url }: { url: string }) {
-  const { anatomy, status } = useLinkAnatomy(url);
+export function InputAnatomy({
+  url,
+  initial,
+}: {
+  url: string;
+  initial?: LinkAnatomy | null;
+}) {
+  const parsed = useLinkAnatomy(url);
+  const anatomy = initial ?? parsed.anatomy;
   const preview = useRef<HTMLElement>(null);
   // CSS draws the light behind the preview. Only the position of the
   // highlighted text depends on the address, fonts and wrapping.
@@ -80,7 +87,7 @@ export function InputAnatomy({ url }: { url: string }) {
     }
   }, [anatomy]);
 
-  if (status === "failed") {
+  if (!anatomy && parsed.status === "failed") {
     return (
       <p className="text-body text-[var(--sx-text-muted)]">
         We couldn&apos;t show the parts of this link. Select the link field to
@@ -102,7 +109,7 @@ export function InputAnatomy({ url }: { url: string }) {
         anatomy={anatomy}
         size="form"
       />
-      <ExpectedSite anatomy={anatomy} />
+      {parsed.status === "ready" ? <ExpectedSite anatomy={anatomy} /> : null}
     </section>
   );
 }

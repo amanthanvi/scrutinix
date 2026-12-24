@@ -29,7 +29,7 @@ interface BatchTableProps {
 /**
  * Batch results. A row without a result is "Checking" only while the batch
  * runs; once it stops (finished, cancelled, rate-limited, or failed) such a
- * row is "Not checked" and stops animating, and the header says the batch
+ * row is "Not checked" after cancellation or "No result" on an error. The header says the batch
  * stopped rather than claiming results.
  */
 export function BatchTable({
@@ -84,7 +84,9 @@ export function BatchTable({
           <BatchRow
             key={`${item.index}-${item.url}`}
             item={item}
-            isStreaming={isStreaming}
+            pendingLabel={
+              isStreaming ? "Checking" : error ? "No result" : "Not checked"
+            }
             onSelectResult={onSelectResult}
             onReturn={onReturn}
           />
@@ -103,12 +105,12 @@ export function BatchTable({
 
 function BatchRow({
   item,
-  isStreaming,
+  pendingLabel,
   onSelectResult,
   onReturn,
 }: {
   item: BatchItem;
-  isStreaming: boolean;
+  pendingLabel: string;
   onSelectResult: BatchTableProps["onSelectResult"];
   onReturn: BatchTableProps["onReturn"];
 }) {
@@ -132,7 +134,7 @@ function BatchRow({
         verdict={item.result?.verdict ?? null}
         impersonates={impersonates}
         anatomyStatus={anatomyStatus}
-        label={isStreaming ? "Checking" : "Not checked"}
+        label={pendingLabel}
       />
       <RowLink url={item.url} anatomy={anatomy} />
 

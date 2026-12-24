@@ -69,10 +69,9 @@ export async function runDnsSignal(
     };
   }
 
-  // The hosting lookup starts as soon as the addresses are known, so it
-  // overlaps the remaining record lookups instead of following them.
+  const ipv4 = withTimeout(resolve4(hostname), 5_000, "A record lookup");
   const addressLookup = Promise.allSettled([
-    withTimeout(resolve4(hostname), 5_000, "A record lookup"),
+    ipv4,
     withTimeout(resolve6(hostname), 5_000, "AAAA record lookup"),
   ]).then(([ipv4Addresses, ipv6Addresses]) => {
     const addressList = unique([
@@ -88,15 +87,27 @@ export async function runDnsSignal(
     };
   });
 
+  // Team Cymru always prefers a public IPv4 address. Only wait for AAAA
+  // when A gave us none. The DNS result itself still includes both.
+  const hostingLookup = ipv4
+    .catch(() => [])
+    .then(async (addresses) => {
+      const { publicAddresses } = partitionAddresses(addresses);
+      return lookupHostingNetwork(
+        publicAddresses.length
+          ? publicAddresses
+          : (await addressLookup).publicAddresses,
+        signal,
+      );
+    });
+
   const [
     { addressList, publicAddresses, blockedCount, lookupErrors },
     hosting,
     [cnames, mxRecords, nameservers, txtRecords],
   ] = await Promise.all([
     addressLookup,
-    addressLookup.then(({ publicAddresses }) =>
-      lookupHostingNetwork(publicAddresses, signal),
-    ),
+    hostingLookup,
     Promise.allSettled([
       withTimeout(resolveCname(hostname), 5_000, "CNAME lookup"),
       withTimeout(resolveMx(hostname), 5_000, "MX lookup"),
