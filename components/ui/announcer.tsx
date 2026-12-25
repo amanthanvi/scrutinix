@@ -41,9 +41,12 @@ export function announce(text: string) {
   }
 }
 
-/** Take back `text` (it no longer holds) unless something else replaced it. */
+/**
+ * Take back `text` (it no longer holds), said alone or inside a longer
+ * message, unless something else replaced it.
+ */
 export function retract(text: string) {
-  if (latest === text) announce("");
+  if (latest.includes(text)) announce("");
 }
 
 function subscribe(listener: () => void) {
