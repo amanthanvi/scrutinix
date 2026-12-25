@@ -1,9 +1,26 @@
 "use client";
 
 import { SectionLink } from "@/components/scrutinix/section-link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 type Entry = { id: string; title: string };
+
+/** Where the reader was on each visit in this document, by the router's
+ * key for the visit and the section in the address. */
+const places = new Map<string, number>();
+
+/** A reload, or Back from another site: the browser places the reader. */
+function loadRestoresPlace() {
+  const [load] = performance.getEntriesByType(
+    "navigation",
+  ) as PerformanceNavigationTiming[];
+  return (
+    places.size === 0 &&
+    (load?.type === "back_forward" || load?.type === "reload") &&
+    new URL(load.name).pathname === window.location.pathname
+  );
+}
 
 /** Ordinary anchors work before hydration. The index then tracks the
  * section being read, including when an expandable scoring table changes
@@ -11,6 +28,7 @@ type Entry = { id: string; title: string };
  * one its disclosure keeps to the top of the screen, names that section
  * and opens over the text, so opening it never moves the reader. */
 export function ReadingIndex({ entries }: { entries: Entry[] }) {
+  const { bfcacheId } = useRouter();
   const [current, setCurrent] = useState(entries[0]?.id);
   // Keep the plain list without JS. Apply sticky positioning before taking
   // the first measurement. On a deep link the page may already be scrolled
@@ -41,9 +59,19 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
       const place = document.getElementById(window.location.hash.slice(1));
       return place?.closest(".sx-reading-body") ? place : undefined;
     };
+    // Back returns to where the reader left instead. The page is drawn after
+    // the browser looks for the section, and Chrome jumps to it once it's
+    // there, over the position it had restored.
+    const place = () => bfcacheId + window.location.hash;
+    const left = places.get(place());
+    const restored = loadRestoresPlace();
     const arrival = requestAnimationFrame(() => {
+      if (left !== undefined) {
+        window.scrollTo({ top: left, behavior: "instant" });
+        return;
+      }
       const linked = destination();
-      if (linked && document.activeElement === document.body) {
+      if (!restored && linked && document.activeElement === document.body) {
         linked.focus({ preventScroll: true });
         linked.scrollIntoView({ block: "start" });
       }
@@ -51,6 +79,9 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
     let frame = 0;
     const readPosition = () => {
       frame = 0;
+      // The next page can be on screen before this one's listeners go.
+      if (!nav.current) return;
+      places.set(place(), window.scrollY);
       // A jump stops short of the top, below the narrow index. Count that
       // heading as reached however short the screen or large the text.
       const landing = headings[0]
@@ -64,8 +95,8 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
       const atEnd =
         window.scrollY + window.innerHeight >=
         document.documentElement.scrollHeight - 1;
-      const place = destination();
-      const target = headings.find((heading) => heading === place);
+      const linkedPlace = destination();
+      const target = headings.find((heading) => heading === linkedPlace);
       const linked = target?.getBoundingClientRect().top;
       // Near the foot the browser cannot always align an anchor to the top.
       if (
@@ -82,9 +113,7 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
         );
         setCurrent((atEnd ? last : (visible ?? headings[0]))?.id);
       }
-      setStuck(
-        Math.abs(nav.current?.getBoundingClientRect().top ?? Infinity) < 1,
-      );
+      setStuck(Math.abs(nav.current.getBoundingClientRect().top) < 1);
     };
     const update = () => {
       if (!frame) frame = requestAnimationFrame(readPosition);
@@ -103,7 +132,7 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
       cancelAnimationFrame(arrival);
       cancelAnimationFrame(frame);
     };
-  }, [entries, mounted]);
+  }, [bfcacheId, entries, mounted]);
 
   // The open list covers the text, so it goes once the reader leaves it.
   useEffect(() => {
