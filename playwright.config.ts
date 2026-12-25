@@ -56,9 +56,9 @@ export default defineConfig({
     },
     {
       name: "firefox",
-      // Going Back, Firefox can restore the old scroll position after the
-      // report has brought its verdict into view. A runner with three
-      // Firefoxes is slow enough to lose that race, so CI runs one.
+      // Going Back, Firefox sometimes leaves the page scrolled away from the
+      // verdict, and the test for it fails. CI has seen that with one worker
+      // and with three. One is a precaution until the cause is fixed.
       ...(process.env.CI ? { workers: 1 } : {}),
       use: {
         ...devices["Desktop Firefox"],
