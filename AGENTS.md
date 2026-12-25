@@ -36,7 +36,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 
 - Install deps: `npm install`
 - Dev server: `npm run dev`
-- Lint: `npm run lint`
+- Lint: `npm run lint`. It skips files that passed and whose imports are unchanged (`scripts/lint.mjs`). CI and `npx eslint .` lint every file. Don't use `eslint --cache`: it misses a floating promise caused by a change in another file.
 - Format check: `npm run format:check`
 - Typecheck: `npm run typecheck`
 - Unit tests: `npm run test:unit -- --run`
