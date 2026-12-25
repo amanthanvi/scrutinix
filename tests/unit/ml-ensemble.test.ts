@@ -25,18 +25,80 @@ describe("runMlEnsembleProvider", () => {
     });
 
     const result = await runMlEnsembleProvider(
-      "https://xn--secure-account.top/login/verify/update?token=%2Fabc",
+      "https://xn--80akhbyknj4f.top/login/verify/update?token=%2Fabc",
     );
 
     expect(result.transformerModel).toMatchObject({
       label: "malicious",
       model: "urlbert-tiny-v4-phishing-q8",
     });
-    expect(result.lexicalModel.label).toBe("risky");
+    expect(result.lexicalModel).toMatchObject({
+      label: "risky",
+      reasons: [
+        "The hostname uses punycode encoding.",
+        "The URL contains high-risk terms such as login, verify, update.",
+        "The query string contains encoded characters.",
+        "The domain uses a high-risk top-level domain (top).",
+      ],
+    });
     expect(result.consensusLabel).toBe("malicious");
     expect(classifierMock).toHaveBeenCalledWith(
-      "https://xn--secure-account.top/login/verify/update?token=%2Fabc",
+      "https://xn--80akhbyknj4f.top/login/verify/update?token=%2Fabc",
     );
+  });
+
+  describe("structure checks", () => {
+    const NOTHING = "Nothing unusual in the link's wording or structure.";
+    const LITERAL_IP =
+      "The URL targets a literal IP address instead of a domain.";
+    const structureOf = async (url: string) => {
+      classifierMock.mockResolvedValue({
+        label: "benign",
+        score: 0.99,
+        reasons: ["The link pattern model read this link as normal."],
+        model: "urlbert-tiny-v4-phishing-q8",
+      });
+      return (await runMlEnsembleProvider(url)).lexicalModel;
+    };
+
+    it.each([
+      [
+        "https://a.b.c.example.com/",
+        0.2,
+        ["The hostname has an unusual number of subdomains."],
+      ],
+      [
+        "https://user:pass@example.com/",
+        0.18,
+        ["The URL includes embedded credentials."],
+      ],
+      [
+        `https://example.com/${"a".repeat(120)}`,
+        0.16,
+        ["The URL is unusually long."],
+      ],
+      [
+        "https://example.com/files/tool.msi",
+        0.22,
+        ["The path or query references executable-style content such as .msi."],
+      ],
+      // The hostname alone never names a file.
+      ["https://www.battle.net/", 0.08, [NOTHING]],
+      ["https://www.iso.org/", 0.08, [NOTHING]],
+      ["https://download.mozilla.org/", 0.08, [NOTHING]],
+      // An IPv6 address counts as an IPv4 one does.
+      ["https://1.1.1.1/", 0.38, [LITERAL_IP]],
+      ["https://[2606:4700:4700::1111]/", 0.38, [LITERAL_IP]],
+      // A trailing dot names the same host.
+      ["https://a.b.example.com./", 0.08, [NOTHING]],
+      [
+        "https://parcel-notice.top./",
+        0.2,
+        ["The domain uses a high-risk top-level domain (top)."],
+      ],
+    ])("reads %s", async (url, score, reasons) => {
+      expect(await structureOf(url)).toMatchObject({ score, reasons });
+    });
   });
 
   it("keeps benign transformer predictions benign for clean URLs", async () => {

@@ -6,7 +6,7 @@ import {
   getRegistrableLabel,
   getRegistrableDomain,
 } from "@/lib/domain/registrable-domain";
-import { normalizeUrlInput } from "@/lib/domain/url";
+import { bareHostname, normalizeUrlInput } from "@/lib/domain/url";
 
 export interface UrlStructureRisk {
   /** Added to the lexical ensemble score before label thresholds (0–1 scale). */
@@ -84,7 +84,7 @@ export function getUrlStructureRisk(url: string): UrlStructureRisk {
   }
 
   const u = new URL(parsed.value.normalizedUrl);
-  const hostname = u.hostname.toLowerCase();
+  const hostname = bareHostname(u).toLowerCase().replace(/\.$/, "");
   /** Script extensions must not be matched in the hostname (e.g. .pl, .py, .sh ccTLDs). */
   const pathSearchHash = `${u.pathname}${u.search}${u.hash}`.toLowerCase();
 
