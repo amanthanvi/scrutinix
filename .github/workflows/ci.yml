@@ -73,14 +73,78 @@ jobs:
             gh issue create --title "$ISSUE_TITLE" --body-file audit-gate-report.md
           fi
 
+  # A squash merge of an up-to-date pull request puts the exact files its CI
+  # just tested on main. This finds that pull request and compares git trees,
+  # so Verify and the two engine jobs don't repeat a finished run. Any doubt
+  # (no pull request, a different tree, a check that didn't pass, an API
+  # error) leaves `tested` unset and everything runs.
+  tested-tree:
+    name: Tested tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push'
+
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+
+    outputs:
+      tested: ${{ steps.compare.outputs.tested }}
+
+    steps:
+      - name: Compare with the merged pull request
+        id: compare
+        # An API error must not turn main red: everything runs instead.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq \
+            "[.[] | select(.merge_commit_sha == \"$GITHUB_SHA\") | .head.sha][0] // empty")
+          if [ -z "$head" ]; then
+            echo "No merged pull request for this commit: running everything."
+            exit 0
+          fi
+
+          main_tree=$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          head_tree=$(gh api "$api/git/commits/$head" --jq .tree.sha)
+          if [ "$main_tree" != "$head_tree" ]; then
+            echo "The files differ from $head: running everything."
+            exit 0
+          fi
+
+          # 15368 is GitHub Actions; another app can't vouch for these names.
+          passed=$(gh api "$api/commits/$head/check-runs?filter=latest&per_page=100" --jq \
+            '[.check_runs[]
+              | select(.app.id == 15368 and .conclusion == "success")
+              | .name
+              | select(. == "Verify" or . == "E2E (firefox)" or . == "E2E (webkit)")]
+              | unique | length')
+          if [ "$passed" != "3" ]; then
+            echo "$passed of 3 checks passed on $head: running everything."
+            exit 0
+          fi
+
+          echo "tested=true" >> "$GITHUB_OUTPUT"
+          echo "Verify, Firefox and WebKit already passed on these exact files (\`$head\`)." >> "$GITHUB_STEP_SUMMARY"
+
   verify:
     name: Verify
+    needs: tested-tree
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     # The scheduled run exists for the audit gate. Rebuilding and re-running
     # the whole suite against an unchanged commit would prove nothing.
-    if: github.event_name != 'schedule'
+    #
+    # GitHub counts a skipped required check as passed, so this must never
+    # skip on a pull request. tested-tree is skipped there; `!cancelled()`
+    # runs Verify anyway, and also when tested-tree fails.
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.tested-tree.outputs.tested != 'true'
 
     steps:
       - name: Checkout
@@ -156,13 +220,18 @@ jobs:
   # engine reads the page differently (tests/e2e is written to pass in all
   # three; AGENTS.md, "Engine-portable e2e tests"). They wait for Verify: when
   # it fails, the fix is a new commit, and these two jobs would spend about
-  # ten runner-minutes on a commit nobody will merge.
+  # ten runner-minutes on a commit nobody will merge. They are skipped with
+  # Verify when main already has a tested tree.
   e2e-engines:
     name: E2E (${{ matrix.engine }})
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event_name != 'schedule'
+    # The default condition also looks at Verify's own needs, and would skip
+    # these on every pull request because tested-tree is skipped there.
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.verify.result == 'success'
 
     strategy:
       fail-fast: false

@@ -285,7 +285,7 @@ The `Proof` check (`.github/workflows/proof.yml`, `scripts/check-pr-proof.mjs`) 
 - INCONCLUSIVE: any step that could not run, and the concrete reason (port busy, browser missing, fixture mode required, live provider keys absent, rate limit window)
 ```
 
-After a squash merge, confirm the push run on the new `main` SHA. The Proof names the pull request head, not that commit.
+After a squash merge, confirm the push run on the new `main` SHA. Verify and the engine jobs show as skipped there when `Tested tree` found the same files already passed on the pull request head; its summary names that head. The Proof names the pull request head, not that commit.
 
 A missing check is `INCONCLUSIVE`. Do not describe it as passed. Do not paste raw logs (`next.log`, `install.log`, `browsers.log`, `smoke.log`, `drive.log`), the Playwright HTML report, traces, or process command lines into the report.
 
