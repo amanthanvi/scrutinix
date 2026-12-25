@@ -196,7 +196,8 @@ describe("shared snapshots", () => {
     // Escapes in the link are the link's own. Decoding them would open
     // another address, or none.
     "https://evil.example/a%20b",
-    "https://evil.example/a%2Fb?q=100%",
+    "https://evil.example/a%2Fb",
+    "https://evil.example/?q=100%",
     "https://evil.example/%22%7D",
   ])("still parses %s, shared before the signature existed", (url) => {
     const old = {
