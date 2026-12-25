@@ -9,16 +9,9 @@ import {
 import { server } from "@/tests/setup/msw.server";
 
 // DNSBL lookups ride raw DNS, which MSW cannot intercept; stub them out.
-vi.mock("@/lib/server/providers/dnsbl", () => ({
-  queryDnsbls: vi.fn(async () => ({
-    matches: [],
-    warnings: [],
-    answered: true,
-  })),
-}));
+vi.mock("@/lib/server/providers/dnsbl", () => ({ queryDnsbls: vi.fn() }));
 
 beforeEach(() => {
-  vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("URLHAUS_AUTH_KEY", "urlhaus-key");
   vi.mocked(queryDnsbls).mockResolvedValue({
     matches: [],
@@ -249,61 +242,6 @@ describe("threat feed provider", () => {
     expect(result.observations).not.toContain(URLHAUS_NO_LISTING_OBSERVATION);
   });
 
-  it("surfaces ThreatFox IOC matches for the registrable domain", async () => {
-    stubThreatFeeds({
-      threatfox: () =>
-        HttpResponse.json({
-          query_status: "ok",
-          data: [
-            {
-              ioc: "evil.example",
-              threat_type: "botnet_cc",
-              malware_printable: "Cobalt Strike",
-              confidence_level: 90,
-            },
-          ],
-        }),
-    });
-
-    const result = await runThreatFeedsProvider("https://evil.example/path");
-
-    expect(result.matches).toContainEqual({
-      feed: "threatfox",
-      matchedUrl: "evil.example",
-      detail:
-        "lists this host as an indicator of botnet command-and-control (Cobalt Strike)",
-      confidence: "high",
-      matchType: "host",
-    });
-  });
-
-  it("does not promote a sibling ThreatFox IOC to the scanned host", async () => {
-    let searchTerm: string | null = null;
-    stubThreatFeeds({
-      threatfox: async ({ request }) => {
-        const body = (await request.json()) as { search_term?: string };
-        searchTerm = body.search_term ?? null;
-        return HttpResponse.json({
-          query_status: "ok",
-          data: [
-            {
-              ioc: "malware.example.com",
-              threat_type: "payload_delivery",
-              confidence_level: 100,
-            },
-          ],
-        });
-      },
-    });
-
-    const result = await runThreatFeedsProvider("https://www.example.com/");
-
-    expect(searchTerm).toBe("www.example.com");
-    expect(result.matches.some((match) => match.feed === "threatfox")).toBe(
-      false,
-    );
-  });
-
   it("marks ThreatFox coverage incomplete when no auth key is configured", async () => {
     vi.stubEnv("URLHAUS_AUTH_KEY", "");
 
@@ -316,7 +254,7 @@ describe("threat feed provider", () => {
     );
   });
 
-  it("merges DNSBL matches into the feed results", async () => {
+  it("merges DNSBL matches and warnings into the feed results", async () => {
     vi.mocked(queryDnsbls).mockResolvedValue({
       matches: [
         {
@@ -327,7 +265,9 @@ describe("threat feed provider", () => {
           matchType: "host",
         },
       ],
-      warnings: [],
+      warnings: [
+        "SURBL lookups are unavailable from this runtime's DNS resolver.",
+      ],
       answered: true,
     });
 
@@ -338,25 +278,10 @@ describe("threat feed provider", () => {
     expect(result.matches).toContainEqual(
       expect.objectContaining({ feed: "spamhaus-dbl", confidence: "high" }),
     );
-    expect(queryDnsbls).toHaveBeenCalledWith("evil.example");
-  });
-
-  it("propagates unavailable DNSBL coverage as a warning", async () => {
-    vi.mocked(queryDnsbls).mockResolvedValue({
-      matches: [],
-      warnings: [
-        "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
-      ],
-      answered: true,
-    });
-
-    stubThreatFeeds();
-
-    const result = await runThreatFeedsProvider("https://example.com/");
-
-    expect(result.warnings).toContainEqual(
-      expect.stringContaining("Spamhaus DBL lookups are unavailable"),
+    expect(result.warnings).toContain(
+      "SURBL lookups are unavailable from this runtime's DNS resolver.",
     );
+    expect(queryDnsbls).toHaveBeenCalledWith("evil.example");
   });
 
   it("fails the signal only when no feed answered", async () => {

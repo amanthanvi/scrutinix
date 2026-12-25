@@ -140,7 +140,6 @@ describe("POST /share", () => {
       const response = await POST(
         streamedRequest(stream.body, {
           "content-type": "application/x-www-form-urlencoded",
-          "sec-fetch-site": "none",
           ...(declared ? { "content-length": declared } : {}),
         }),
       );
@@ -161,10 +160,7 @@ describe("POST /share", () => {
             text: "Your parcel: https://parcel-help.example/track?id=42",
           }).toString(),
         ).body,
-        {
-          "content-type": "application/x-www-form-urlencoded",
-          "sec-fetch-site": "none",
-        },
+        { "content-type": "application/x-www-form-urlencoded" },
       ),
     );
     expect(locationOf(response).searchParams.get("url")).toBe(
@@ -178,7 +174,6 @@ describe("POST /share", () => {
     const multipart = await POST(
       new Request(`${ORIGIN}/share`, {
         method: "POST",
-        headers: { "sec-fetch-site": "none" },
         body: form,
       }),
     );
