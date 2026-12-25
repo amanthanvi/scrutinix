@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  Component,
-  type CSSProperties,
-  type ErrorInfo,
-  type ReactNode,
-} from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -28,16 +23,11 @@ export class ScrutinixErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        // The band's shape on the Error surface: squared, under its rule.
+        // sx-band outlines the panel in forced colors.
         <div
           role="alert"
           className="sx-band px-5 pt-[1.625rem] pb-5 sm:px-11 sm:pt-9 sm:pb-7"
-          style={
-            {
-              backgroundColor: "var(--sx-error-surface)",
-              "--sx-pending": "var(--sx-error)",
-            } as CSSProperties
-          }
+          style={{ backgroundColor: "var(--sx-error-surface)" }}
         >
           <p className="sm:text-question font-serif text-[1.25rem] leading-[1.3] font-semibold text-[var(--sx-text)]">
             This part of the page stopped working.

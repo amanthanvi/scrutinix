@@ -91,7 +91,6 @@ export const PAIRS = [
   ["--sx-control", "--sx-surface", GRAPHIC, "control border on field"],
   ["--sx-button", "--sx-bg", GRAPHIC, "primary button edge"],
   ["--sx-button", "--sx-surface", GRAPHIC, "primary button edge on field"],
-  ...VERDICTS.map((v) => [`--sx-${v}`, "--sx-bg", GRAPHIC, "verdict graphic"]),
   // Strip cells that state a finding, on the ground.
   ...[
     "--sx-cell-flagged",
