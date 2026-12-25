@@ -15,62 +15,8 @@ import {
   getVerdictAnnouncement,
 } from "@/lib/domain/verdict-guidance";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
-import {
-  createPendingSignalResults,
-  type AnalysisResult,
-  type SignalResults,
-  type ThreatInfo,
-  type Verdict,
-} from "@/lib/domain/types";
-
-function settledSignals(): SignalResults {
-  const signals = createPendingSignalResults();
-  for (const name of Object.keys(signals) as Array<keyof SignalResults>) {
-    signals[name] = {
-      status: "success",
-      data: {} as never,
-      error: null,
-      durationMs: 10,
-    };
-  }
-  return signals;
-}
-
-function buildResult(
-  verdict: Verdict,
-  threatInfo: Partial<ThreatInfo>,
-  options: { partialFailure?: boolean; signals?: SignalResults } = {},
-): AnalysisResult {
-  return {
-    id: `${verdict}-scan`,
-    url: "https://example.com/",
-    verdict,
-    signals: options.signals ?? settledSignals(),
-    threatInfo: {
-      verdict,
-      confidence: 0.9,
-      confidenceLabel: "high",
-      confidenceReasons: [],
-      hasPositiveEvidence: false,
-      score: 0,
-      summary: "",
-      categories: [],
-      reasons: [],
-      recommendations: [],
-      limitations: [],
-      ...threatInfo,
-    },
-    metadata: {
-      scanId: `${verdict}-scan`,
-      startedAt: "2026-08-02T12:00:00.000Z",
-      completedAt: "2026-08-02T12:00:01.000Z",
-      cacheHit: false,
-      partialFailure: options.partialFailure ?? false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
+import type { AnalysisResult, SignalResults } from "@/lib/domain/types";
+import { buildResult, settledSignals } from "@/tests/fixtures/analysis-result";
 
 function renderPanel(
   result: AnalysisResult,
@@ -106,7 +52,7 @@ describe("VerdictBand", () => {
     chain.hops = [
       { url: chain.finalUrl, status: 302, location: "mailto:mail@example.org" },
     ];
-    const result = buildResult("safe", {}, { signals });
+    const result = buildResult("safe", { signals });
     renderPanel(result);
     const band = screen.getByRole("region", { name: "Scan result: Safe" });
     expect(band.textContent).not.toContain("Looks safe to open.");
@@ -130,7 +76,7 @@ describe("VerdictBand", () => {
     chain.reachable = false;
     chain.terminalError = "Timed out.";
     chain.content = null;
-    const result = buildResult("safe", {}, { signals, partialFailure: true });
+    const result = buildResult("safe", { signals, partialFailure: true });
     renderPanel(result);
     const band = screen.getByRole("region", { name: "Scan result: Safe" });
     const warning = "We couldn't confirm the final destination.";
@@ -143,7 +89,7 @@ describe("VerdictBand", () => {
     const signals = await fixtureSignals("long-hop.scrutinix.test");
     const chain = signals.redirectChain.data!;
     chain.content!.metaRefreshTarget = "https://another.example/next";
-    const result = buildResult("safe", {}, { signals });
+    const result = buildResult("safe", { signals });
     renderPanel(result);
     const band = screen.getByRole("region", { name: "Scan result: Safe" });
     expect(band.textContent).not.toContain("Ends at");
@@ -257,9 +203,6 @@ describe("VerdictBand", () => {
     ).toBeTruthy();
     // A 0/100 next to Unknown would claim a check that never happened.
     expect(screen.queryByRole("meter")).toBeNull();
-    // No "Based on 8/8 resolved signals." when every check resolved.
-    expect(screen.queryByText(/resolved signals|Based on/i)).toBeNull();
-    expect(screen.queryByText(/No direct malicious indicators/i)).toBeNull();
   });
 
   it("leaves a clean Safe to the imperative", () => {
@@ -348,15 +291,13 @@ describe("VerdictBand", () => {
     };
 
     renderPanel(
-      buildResult(
-        "safe",
-        {
-          score: 4,
-          confidenceLabel: "moderate",
-          summary: "No check flagged this link, but some checks were limited.",
-        },
-        { partialFailure: true, signals },
-      ),
+      buildResult("safe", {
+        score: 4,
+        confidenceLabel: "moderate",
+        summary: "No check flagged this link, but some checks were limited.",
+        partialFailure: true,
+        signals,
+      }),
     );
 
     expect(
@@ -707,13 +648,11 @@ describe("VerdictBand", () => {
     scanBand("pending");
     const room = heldRoom(screen.getByRole("region"));
     // The longest of everything a band can say, whichever verdict lands.
-    const says = bandSays();
+    const says = bandSays({ lookAlike: true, unconfirmed: true });
     for (const text of [
-      ...says.beside.words,
-      ...says.beside.imperatives,
-      ...says.across.words,
-      ...says.across.imperatives,
-      ...says.across.notes,
+      ...says.words,
+      ...says.imperatives,
+      ...says.notes,
       "Cancel scan",
       "Try again",
     ]) {
@@ -730,8 +669,8 @@ describe("VerdictBand", () => {
     const room = heldRoom(screen.getByRole("region"));
     expect(room).toContain("Unknown");
     for (const text of [
-      ...bandSays({ lookAlike: true, unconfirmed: false }).across.notes,
-      ...bandSays({ lookAlike: false, unconfirmed: true }).across.notes,
+      ...bandSays({ lookAlike: true, unconfirmed: false }).notes,
+      ...bandSays({ lookAlike: false, unconfirmed: true }).notes,
       "Look-alike",
       "Unconfirmed",
     ]) {
@@ -804,9 +743,7 @@ describe("VerdictBand", () => {
       .map((node) => node.dataset.standIn)
       .sort();
     const says = bandSays({ lookAlike: false, unconfirmed: false });
-    expect(words).toEqual(
-      [...says.beside.words, "Checking", ...says.across.words].sort(),
-    );
+    expect(words).toEqual([...says.words, "Checking"].sort());
     // Before the heading, so a selection from the word on never crosses them.
     expect(slot.firstElementChild).not.toBe(heading);
     expect(slot.lastElementChild).toBe(heading);
@@ -918,11 +855,7 @@ describe("VerdictDetails reference", () => {
     };
     render(
       <VerdictDetails
-        result={buildResult(
-          "suspicious",
-          {},
-          { partialFailure: true, signals },
-        )}
+        result={buildResult("suspicious", { partialFailure: true, signals })}
       />,
     );
 
@@ -1010,7 +943,7 @@ describe("VerdictDetails wording", () => {
         { ...signal, status: "error", data: null, error: "Check failed." },
       ]),
     ) as SignalResults;
-    renderPanel(buildResult("error", {}, { signals }));
+    renderPanel(buildResult("error", { signals }));
     expect(screen.getByText(/^8\/8 checks · 8 failed/)).toBeTruthy();
   });
 

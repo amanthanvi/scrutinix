@@ -17,10 +17,8 @@ import type {
 import {
   ADDRESS_CHECK_PENDING,
   bandSays,
-  clampScore,
   type BandOutcomes,
   destinationNotice,
-  NOTHING_FLAGGED_SUMMARY,
   getConfidenceReasons,
   getCoverageCaveat,
   getScoreBandText,
@@ -150,8 +148,11 @@ function Band({
         <div className="sx-band-head">
           <div className="sx-slot sx-band-word">
             {room ? (
+              // At a larger text size one word can wrap where another
+              // doesn't, so the slot holds the tallest and nothing moves
+              // when the verdict replaces "Checking".
               <StandIns
-                texts={wordsOf(room)}
+                texts={[...HELD.words, ...bandSays(room).words]}
                 className="sx-band-heading font-serif font-semibold"
               />
             ) : null}
@@ -184,33 +185,19 @@ const HELD = {
   ],
 };
 
-/**
- * Every word a scan's band can show. At a larger text size on a narrow
- * phone one word can wrap where another doesn't ("Checking" onto two lines,
- * "Safe" on one), so the band's own word slot holds the tallest of them
- * (`.sx-band-word`): the word and the instruction under it never move when
- * the verdict replaces "Checking".
- */
-function wordsOf(outcomes: BandOutcomes): string[] {
-  const { beside, across } = bandSays(outcomes);
-  return [...beside.words, ...HELD.words, ...across.words];
-}
-
 /** Reserve the instruction and the space for a reason or action. The
  * headline already sizes itself to the longest possible word. */
 function BandRoom({ outcomes }: { outcomes: BandOutcomes }) {
-  const { beside, across } = bandSays(outcomes);
+  const says = bandSays(outcomes);
   return (
     <div aria-hidden="true" className="sx-band-room sx-stand-in">
       <p className="sx-band-imperative sx-slot">
-        <StandIns
-          texts={[...beside.imperatives, ...across.imperatives, ...HELD.lines]}
-        />
+        <StandIns texts={[...says.imperatives, ...HELD.lines]} />
       </p>
       <div className="sx-slot sx-note-room">
         <span data-stand-in="Cancel scan" className={CANCEL_BUTTON} />
         <span data-stand-in="Try again" className={BAND_BUTTON} />
-        <StandIns texts={across.notes} className="sx-band-line" />
+        <StandIns texts={says.notes} className="sx-band-line" />
       </div>
     </div>
   );
@@ -262,7 +249,7 @@ export function VerdictScore({
     addressUnchecked: addressCheck === "failed",
   });
   if (!guidance.showScore) return null;
-  const score = clampScore(result.threatInfo.score);
+  const score = result.threatInfo.score;
   return (
     <div className="sx-score">
       <span>
@@ -520,11 +507,7 @@ export function VerdictBand({
             {guidance.confidenceNote}
           </p>
         ) : null}
-        {shouldShowSharedSummary(sharedSnapshot, impersonates) &&
-        !(
-          guidance.confidenceNote &&
-          sharedSnapshot.summary === NOTHING_FLAGGED_SUMMARY
-        ) ? (
+        {shouldShowSharedSummary(sharedSnapshot, impersonates) ? (
           <p className="text-body mt-4 max-w-[65ch] text-[var(--sx-text)]">
             {sharedSnapshot.summary}
           </p>

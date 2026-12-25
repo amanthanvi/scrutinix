@@ -8,18 +8,10 @@ import type {
 } from "@/lib/domain/types";
 
 /**
- * The facts a verdict's instruction rests on besides the verdict itself:
- * how confident the engine was, whether it scored anything against the
- * link, whether every check finished, and whether a reputation source
- * confirmed the threat. `getVerdictGuidance` words the instruction from
- * these alone, so a result and a shared snapshot that carries its basis
- * read the same. Pure and isomorphic, like `reputation.ts`.
- *
- * Missing evidence never reassures: no threatInfo reads as "low"
- * confidence and not clean, and no signals as not confirmed, which is the
- * hedged wording a snapshot without a basis has always had. A VirusTotal
- * analysis is aged as of the scan's own check time, so a result reopened
- * days later (or shared) reads as it did when it was checked.
+ * The four facts the instruction is worded from (`verdictBasisSchema`), so a
+ * result and its signed share read the same. Missing evidence never
+ * reassures: no threatInfo is low confidence and not clean, and no signals
+ * is not confirmed.
  */
 export function getVerdictBasis(result: {
   threatInfo?: Pick<

@@ -23,89 +23,50 @@ import { evidenceTimeOf, getVerdictBasis } from "@/lib/domain/verdict-basis";
  * verdict copy themselves.
  */
 
-type GuidanceInput = Pick<AnalysisResult, "verdict" | "threatInfo"> & {
-  /** `checkedAt`/`completedAt` date the evidence (`getVerdictBasis`). */
-  metadata?:
-    | (Pick<AnalysisResult["metadata"], "partialFailure"> &
-        Partial<Pick<AnalysisResult["metadata"], "checkedAt" | "completedAt">>)
-    | null;
-  /** Optional: shared snapshots and legacy records carry no signals. */
-  signals?: AnalysisResult["signals"] | null;
-  /** When present, the announcement names the host it is about. */
-  url?: string | null;
-  /**
-   * A domain the link spells out but does not belong to
-   * (`LinkAnatomy.impersonates`). Presentation only, never the score or
-   * the stored verdict: a Safe verdict is shown as "Look-alike"
-   * (`verdictWord`), with a hardened instruction, a plain note instead of
-   * the reassuring confidence line, a caution band, and its score moved to
-   * the details (`getUnderlyingVerdictNote`). Unknown keeps its own word
-   * and instruction. The owner fact itself is said once, by
-   * `ownershipSentence`, in the anatomy line.
-   */
-  impersonates?: string | null;
-  /**
-   * The look-alike check couldn't run: the link parser failed to load, so
-   * whether the address imitates another site is unknown. Presentation
-   * only, like `impersonates`: a Safe verdict is shown as "Unconfirmed"
-   * (`verdictWord`) with a neutral band, no score, an instruction to check
-   * the address, and a note saying why in place of the confidence line.
-   * While the parser is still loading nothing is stated at all
-   * (`ADDRESS_CHECK_PENDING`).
-   */
-  addressUnchecked?: boolean;
-  /**
-   * The link's registered domain (`LinkAnatomy.registeredDomain`). Channels
-   * with no anatomy line (the live region) append the ownership sentence.
-   */
-  registeredDomain?: string | null;
-  /** A different domain explicitly expected for this scan. Tab-local only. */
-  mismatch?: string | null;
-  /**
-   * A verified shared snapshot's signed basis (`SharedSnapshot.basis`),
-   * standing in for the threatInfo, metadata, and signals a snapshot
-   * doesn't carry. Absent for a result: its basis is read from the result
-   * itself (`getVerdictBasis`), so the two word the instruction the same.
-   */
-  basis?: VerdictBasis | null;
-};
+type GuidanceInput = Pick<AnalysisResult, "verdict" | "threatInfo"> &
+  Pick<Parameters<typeof getVerdictBasis>[0], "metadata" | "signals"> & {
+    /** When present, the announcement names the host it is about. */
+    url?: string | null;
+    /**
+     * A domain the link spells out but does not belong to
+     * (`LinkAnatomy.impersonates`). Presentation only: the stored verdict and
+     * score never change.
+     */
+    impersonates?: string | null;
+    /**
+     * The link parser failed to load, so whether the address imitates
+     * another site is unknown. Presentation only, like `impersonates`.
+     */
+    addressUnchecked?: boolean;
+    /**
+     * The link's registered domain (`LinkAnatomy.registeredDomain`). Channels
+     * with no anatomy line (the live region) append the ownership sentence.
+     */
+    registeredDomain?: string | null;
+    /** A different domain explicitly expected for this scan. Tab-local only. */
+    mismatch?: string | null;
+    /**
+     * A verified shared snapshot's signed basis, standing in for the
+     * evidence a snapshot doesn't carry. A result's is read from the result.
+     */
+    basis?: VerdictBasis | null;
+  };
 
-/** The facts the instruction is worded from (`getVerdictBasis`). */
 function basisOf(
   result: Pick<GuidanceInput, "threatInfo" | "metadata" | "signals" | "basis">,
 ): VerdictBasis {
   return result.basis ?? getVerdictBasis(result);
 }
 
-const VERDICTS: readonly Verdict[] = [
-  "safe",
-  "suspicious",
-  "malicious",
-  "critical",
-  "unknown",
-  "error",
-];
-
 export interface VerdictGuidance {
   /** What the person should do, shown directly under the verdict word. */
   imperative: string;
   /** False when a number would imply a check that never happened. */
   showScore: boolean;
-  /**
-   * The band's colour. Normally the verdict; a look-alike Safe takes the
-   * caution surface so the colour never reassures
-   * while the instruction warns.
-   */
+  /** The band's colour: never a reassuring one while the words warn. */
   tone: Verdict;
-  /**
-   * Replaces the "<X> confidence" line when the verdict's confidence would
-   * read as an endorsement of a look-alike. Null otherwise.
-   */
+  /** Takes the place of a "High confidence" that would endorse the address. */
   confidenceNote: string | null;
-}
-
-export function verdictLabel(verdict: Verdict | string): string {
-  return capitalize(verdict);
 }
 
 /** A Safe verdict on a link that spells out another site's domain. */
@@ -120,13 +81,9 @@ export function expectedSiteNote(site: string) {
   return `You expected ${site}.`;
 }
 
-/** The word a Safe look-alike is shown as, everywhere a verdict is named. */
 export const LOOK_ALIKE_WORD = "Look-alike";
 
-/**
- * A Safe verdict on a link whose address couldn't be checked for a
- * look-alike (`addressUnchecked`). An actual look-alike outranks it.
- */
+/** An actual look-alike outranks it. */
 export function isUncheckedSafe(
   result: Pick<GuidanceInput, "verdict" | "impersonates" | "addressUnchecked">,
 ): boolean {
@@ -137,17 +94,9 @@ export function isUncheckedSafe(
   );
 }
 
-/**
- * The word a Safe verdict is shown as when its address couldn't be checked:
- * the checks found nothing, but we can't say the link is what it claims.
- */
 export const UNCONFIRMED_WORD = "Unconfirmed";
 
-/**
- * What the band says in place of a Safe verdict while the address check
- * is still loading. Nothing reassuring (or alarming) is stated until it
- * settles; rows hold "—" the same way.
- */
+/** Holds a Safe band's place until the address check settles. */
 export const ADDRESS_CHECK_PENDING = "Checking the link's address";
 
 /**
@@ -168,67 +117,37 @@ export function verdictWord(
   if (isLookAlikeSafe(result)) return LOOK_ALIKE_WORD;
   if (isUncheckedSafe(result)) return UNCONFIRMED_WORD;
   if (result.verdict === "safe" && result.mismatch) return DIFFERENT_SITE;
-  return verdictLabel(result.verdict);
+  return capitalize(result.verdict);
 }
 
 /**
  * What a share preview leads with: the verdict word (`verdictWord`); a
  * Safe look-alike's page title names the imitated site, since many chat
- * clients show only the title and image. `short` is the card's one word,
- * whose ownership line names both domains.
+ * clients show only the title and image.
  */
 export function shareHeadline(
   result: Pick<GuidanceInput, "verdict" | "impersonates">,
-  { short = false }: { short?: boolean } = {},
 ): string {
-  if (isLookAlikeSafe(result) && !short) {
+  if (isLookAlikeSafe(result)) {
     return `${LOOK_ALIKE_WORD} of ${result.impersonates}`;
   }
   return verdictWord(result);
 }
 
 /**
- * Whether we may say no check flagged the link: only when the verdict
- * engine scored nothing against it. A Safe verdict can still carry minor
- * findings (one VirusTotal engine, a few structure points), and a shared
- * snapshot without a basis carries no evidence to say either way.
+ * Where a Safe verdict's own word and score live when its band doesn't show
+ * them: "No check flagged it: on their own, the checks scored it Safe, 4 out
+ * of 100." It says nothing was flagged only when the engine scored nothing.
  */
-function nothingFlagged(
-  result: Pick<GuidanceInput, "threatInfo" | "basis">,
-): boolean {
-  return basisOf(result).clean;
-}
-
-/**
- * Where a Safe look-alike's own verdict and score live, since its band
- * shows "Look-alike" and no score: "No check flagged it: on their own, the
- * checks scored it Safe, 4 out of 100." It only says nothing was flagged
- * when that is true. An "Unconfirmed" Safe states them the same way. Null
- * for every other result.
- */
-export function getUnderlyingVerdictNote(
-  result: Pick<
-    GuidanceInput,
-    | "verdict"
-    | "impersonates"
-    | "addressUnchecked"
-    | "threatInfo"
-    | "basis"
-    | "mismatch"
-  >,
-): string | null {
-  if (
-    !isLookAlikeSafe(result) &&
-    !isUncheckedSafe(result) &&
-    !(result.verdict === "safe" && result.mismatch)
-  ) {
+export function getUnderlyingVerdictNote(result: GuidanceInput): string | null {
+  if (result.verdict !== "safe" || getVerdictGuidance(result).showScore) {
     return null;
   }
   const score = result.threatInfo
-    ? `, ${clampScore(result.threatInfo.score)} out of 100`
+    ? `, ${result.threatInfo.score} out of 100`
     : "";
-  const scored = `the checks scored it ${verdictLabel(result.verdict)}${score}.`;
-  return nothingFlagged(result)
+  const scored = `the checks scored it Safe${score}.`;
+  return basisOf(result).clean
     ? `No check flagged it: on their own, ${scored}`
     : `On their own, ${scored}`;
 }
@@ -245,12 +164,8 @@ export function ownershipSentence(
   return `This link belongs to ${registeredDomain}, not ${impersonates}.`;
 }
 
-/**
- * A Safe verdict we cannot fully stand behind: confidence below high, a
- * check that failed or only partly finished, or one with minor warning
- * signs (or a shared snapshot with no basis to say otherwise).
- */
-export function isProvisionalSafe(result: GuidanceInput): boolean {
+/** A Safe verdict we cannot fully stand behind. */
+function isProvisionalSafe(result: GuidanceInput): boolean {
   if (result.verdict !== "safe") {
     return false;
   }
@@ -260,12 +175,11 @@ export function isProvisionalSafe(result: GuidanceInput): boolean {
 }
 
 export function getVerdictGuidance(result: GuidanceInput): VerdictGuidance {
-  const verdict = result.verdict;
-  const base = {
-    tone: VERDICTS.includes(verdict) ? verdict : ("error" as const),
+  return {
+    tone: result.verdict,
     confidenceNote: null,
+    ...getInstruction(result),
   };
-  return { ...base, ...getInstruction(result) };
 }
 
 /**
@@ -291,7 +205,6 @@ const CONFIDENCE_NOTE = {
   lookAlike: "No check flagged it, but the name is misleading.",
   lookAlikeMinor:
     "The checks found nothing serious, but the name is misleading.",
-  /** Why an "Unconfirmed" Safe carries no score or confidence on its band. */
   unchecked: "We couldn't check whether this address imitates another site.",
 } as const;
 
@@ -322,7 +235,7 @@ function getInstruction(
           imperative: IMPERATIVE.lookAlike,
           showScore: false,
           tone: "suspicious",
-          confidenceNote: nothingFlagged(result)
+          confidenceNote: basisOf(result).clean
             ? CONFIDENCE_NOTE.lookAlike
             : CONFIDENCE_NOTE.lookAlikeMinor,
         };
@@ -361,13 +274,9 @@ function getInstruction(
 }
 
 /**
- * The guidance for a verified shared snapshot: its verdict and the basis
- * the server signed with it, plus the look-alike from Scrutinix's own
- * anatomy of the link. The shared band, the page's metadata, and the share
- * card all take their instruction from here, so a recipient reads what the
- * sender's band said. A snapshot signed before the basis existed keeps the
- * hedged forms ("Probably safe — still check who sent it.", a plain
- * "Don't open this link."). Call it only with a verified snapshot.
+ * The guidance for a verified shared snapshot, and only a verified one: the
+ * shared band, the page's metadata and the share card all use it. One signed
+ * without a basis keeps the hedged forms.
  */
 export function getSharedGuidance(
   snapshot: Pick<SharedSnapshot, "verdict" | "basis">,
@@ -394,63 +303,48 @@ export interface BandOutcomes {
   mismatch?: string | null;
 }
 
-/** Before the link's address check has said anything: any band. */
-export const ANY_BAND: BandOutcomes = { lookAlike: true, unconfirmed: true };
-
 /**
- * Possible words, instructions and notes for the current address check.
- * Keep the ordinary scored outcomes and retry action (`beside`) separate
- * from Unknown and address overrides (`across`). BandRoom reserves the
- * longest applicable instruction before the verdict arrives.
+ * Every word, instruction and note the band can still land on. BandRoom
+ * reserves the longest of each before the verdict arrives.
  */
-export function bandSays(outcomes: BandOutcomes = ANY_BAND) {
-  const { lookAlike, unconfirmed } = outcomes;
+export function bandSays({ lookAlike, unconfirmed, mismatch }: BandOutcomes) {
   return {
-    beside: {
-      words: (
-        ["safe", "suspicious", "malicious", "critical", "error"] as const
-      ).map(verdictLabel),
-      imperatives: [
-        IMPERATIVE.knownThreat,
-        IMPERATIVE.dontOpen,
-        IMPERATIVE.noPayment,
-        IMPERATIVE.provisionalSafe,
-        IMPERATIVE.safe,
-        IMPERATIVE.error,
-      ],
-    },
-    across: {
-      words: [
-        verdictLabel("unknown"),
-        ...(outcomes.mismatch ? [DIFFERENT_SITE] : []),
-        ...(lookAlike ? [LOOK_ALIKE_WORD] : []),
-        ...(unconfirmed ? [UNCONFIRMED_WORD] : []),
-      ],
-      imperatives: [
-        IMPERATIVE.unknown,
-        ...(outcomes.mismatch
-          ? [`${expectedSiteNote(outcomes.mismatch)} ${IMPERATIVE.unchecked}`]
-          : []),
-        ...(lookAlike ? [IMPERATIVE.lookAlike] : []),
-        ...(unconfirmed ? [IMPERATIVE.unchecked] : []),
-      ],
-      notes: [
-        ...(outcomes.mismatch ? [CONFIDENCE_NOTE.mismatch] : []),
-        ...(lookAlike
-          ? [CONFIDENCE_NOTE.lookAlike, CONFIDENCE_NOTE.lookAlikeMinor]
-          : []),
-        ...(unconfirmed ? [CONFIDENCE_NOTE.unchecked] : []),
-      ],
-    },
+    words: [
+      "Safe",
+      "Suspicious",
+      "Malicious",
+      "Critical",
+      "Error",
+      "Unknown",
+      ...(mismatch ? [DIFFERENT_SITE] : []),
+      ...(lookAlike ? [LOOK_ALIKE_WORD] : []),
+      ...(unconfirmed ? [UNCONFIRMED_WORD] : []),
+    ],
+    imperatives: [
+      IMPERATIVE.knownThreat,
+      IMPERATIVE.dontOpen,
+      IMPERATIVE.noPayment,
+      IMPERATIVE.provisionalSafe,
+      IMPERATIVE.safe,
+      IMPERATIVE.error,
+      IMPERATIVE.unknown,
+      ...(mismatch
+        ? [`${expectedSiteNote(mismatch)} ${IMPERATIVE.unchecked}`]
+        : []),
+      ...(lookAlike ? [IMPERATIVE.lookAlike] : []),
+      ...(unconfirmed ? [IMPERATIVE.unchecked] : []),
+    ],
+    notes: [
+      ...(mismatch ? [CONFIDENCE_NOTE.mismatch] : []),
+      ...(lookAlike
+        ? [CONFIDENCE_NOTE.lookAlike, CONFIDENCE_NOTE.lookAlikeMinor]
+        : []),
+      ...(unconfirmed ? [CONFIDENCE_NOTE.unchecked] : []),
+    ],
   };
 }
 
-/** Clamp a stored score into the 0-100 range the meter promises. */
-export function clampScore(score: number | null | undefined): number {
-  return Math.min(Math.max(Math.round(score ?? 0), 0), 100);
-}
-
-/** The band a score falls in, worded for display: "Malicious band 55–79". */
+/** "Malicious band 55–79". */
 export function getScoreBandText(score: number): string {
   const { label, min, max } = scoreBand(score);
   return `${label} band ${min}–${max}`;
@@ -500,10 +394,11 @@ export function destinationNotice(
  */
 export function getVerdictAnnouncement(result: GuidanceInput): string {
   const guidance = getVerdictGuidance(result);
-  const score = guidance.showScore
-    ? `, ${clampScore(result.threatInfo?.score)} out of 100`
-    : "";
-  const host = result.url ? announcementHost(result.url) : null;
+  const score =
+    guidance.showScore && result.threatInfo
+      ? `, ${result.threatInfo.score} out of 100`
+      : "";
+  const host = result.url ? hostOf(result.url) : null;
   const subject = host ? `Result for ${host}` : "Result";
   // The live region has no anatomy line: it states the owner itself, or
   // that the address couldn't be checked.
@@ -542,11 +437,7 @@ export function getVerdictRecommendations(result: GuidanceInput): string[] {
   return result.threatInfo?.recommendations ?? [];
 }
 
-/**
- * "Why <X> confidence" in the details. Confidence measures reputation
- * coverage only, so a look-alike Safe says that its address still imitates
- * another site, and an "Unconfirmed" Safe that its address wasn't checked.
- */
+/** Confidence measures reputation coverage only, so these say what it isn't. */
 export function getConfidenceReasons(result: GuidanceInput): string[] {
   const reasons = result.threatInfo?.confidenceReasons ?? [];
   if (isLookAlikeSafe(result)) {
@@ -564,32 +455,14 @@ export function getConfidenceReasons(result: GuidanceInput): string[] {
   return reasons;
 }
 
-function announcementHost(url: string): string | null {
-  try {
-    return new URL(url).hostname || null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Whether the verdict band should show the one-line summary as its
- * "because" line. It only appears when it adds information:
- *
- * - Not when the evidence below states it (`evidenceShown`): the Summary
- *   questions answer "Has it been reported?" and "What else raises
- *   concern?" with the same facts, and the Full rows state each check, so
- *   the line would say one fact twice. It can appear while checks are
- *   collapsed or when a legacy record has no individual findings.
- * - Not for a clean, fully covered Safe result: "Looks safe to open."
- *   already says it.
- *
- * The summary stays in the data for shares, exports, and history search.
+ * Whether the band shows the one-line summary: not when the open checks
+ * below state the same facts, nor for a clean, fully covered Safe result,
+ * whose instruction already says it. It stays in the data for shares,
+ * exports and history search.
  */
 export function shouldShowVerdictSummary(
-  result: Pick<AnalysisResult, "verdict" | "threatInfo"> & {
-    metadata?: Pick<AnalysisResult["metadata"], "partialFailure"> | null;
-  },
+  result: Pick<AnalysisResult, "verdict" | "threatInfo" | "metadata">,
   evidenceShown = false,
 ): boolean {
   if (!result.threatInfo?.summary || evidenceShown) {
@@ -602,7 +475,7 @@ export function shouldShowVerdictSummary(
   return (
     result.threatInfo.hasPositiveEvidence ||
     result.threatInfo.limitations.length > 0 ||
-    Boolean(result.metadata?.partialFailure)
+    result.metadata.partialFailure
   );
 }
 
@@ -613,48 +486,30 @@ export function shouldShowVerdictSummary(
 export const NOTHING_FLAGGED_SUMMARY = "No check flagged this link.";
 
 /**
- * Whether a verified shared band prints the snapshot's summary. With no
- * evidence beneath it, it is the one sentence a recipient gets on why, so
- * it shows, except where it only repeats the instruction: under "Looks
- * safe to open.", "No check flagged this link." says it again, and the
- * sender's band left it out too (`shouldShowVerdictSummary`). "…, but some
- * checks were limited." adds something, so it stays.
+ * Whether a verified shared band prints the snapshot's summary, the one
+ * sentence a recipient gets on why. "No check flagged this link." only
+ * repeats "Looks safe to open." and the note under a look-alike.
  */
 export function shouldShowSharedSummary(
   snapshot: Pick<SharedSnapshot, "verdict" | "summary" | "basis">,
   impersonates: string | null,
 ): boolean {
-  if (!snapshot.summary) return false;
-  const saysLooksSafe =
-    snapshot.verdict === "safe" &&
-    !impersonates &&
-    !isProvisionalSafe({
-      verdict: snapshot.verdict,
-      threatInfo: null,
-      basis: snapshot.basis ?? null,
-    });
-  return !(saysLooksSafe && snapshot.summary === NOTHING_FLAGGED_SUMMARY);
+  if (snapshot.summary !== NOTHING_FLAGGED_SUMMARY) {
+    return Boolean(snapshot.summary);
+  }
+  const guidance = getSharedGuidance(snapshot, impersonates);
+  return !guidance.confidenceNote && guidance.imperative !== IMPERATIVE.safe;
 }
 
 /**
- * One sentence naming the checks that limited coverage, e.g. "VirusTotal
- * didn't finish; TLS Certificate couldn't be fully verified." Built from
- * the same `getLimitedChecks` list the verdict summary's "some checks were
- * limited" comes from, so the two always agree. Null when every check ran
- * in full - or when the verdict line already says the scan failed. Legacy
- * records get no caveat either: their checks finished but were never
- * stored (the sanitizer fills each as a "missing" error), and the legacy
- * notice beside the result says exactly that. A stale
- * VirusTotal analysis is aged at the result's check time (`evidenceTimeOf`),
- * the clock its verdict, basis, and Summary use, so a reopened result says
- * what its verdict was built on.
+ * One sentence naming the checks that limited coverage, from the same
+ * `getLimitedChecks` list as the summary's "some checks were limited", so
+ * the two always agree. Null when every check ran in full, or when the
+ * verdict line already says the scan failed.
  */
 export function getCoverageCaveat(
-  result: Pick<AnalysisResult, "verdict" | "signals"> & {
-    metadata?: Partial<
-      Pick<AnalysisResult["metadata"], "checkedAt" | "completedAt">
-    > | null;
-  },
+  result: Pick<AnalysisResult, "verdict" | "signals"> &
+    Partial<Pick<AnalysisResult, "metadata">>,
   destinationShown = false,
 ): string | null {
   if (result.verdict === "error" || isLegacySignalRecord(result.signals)) {

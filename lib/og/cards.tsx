@@ -6,7 +6,7 @@ import {
   type Verdict,
 } from "@/lib/domain/types";
 import type { Severity } from "@/lib/domain/signal-severity";
-import { shareHeadline } from "@/lib/domain/verdict-guidance";
+import { verdictWord } from "@/lib/domain/verdict-guidance";
 import {
   OWNERSHIP_LINE,
   TRACKING,
@@ -459,7 +459,7 @@ export function ResultCard({
             letterSpacing: "-0.03em",
           }}
         >
-          {shareHeadline({ verdict, impersonates }, { short: true })}
+          {verdictWord({ verdict, impersonates })}
         </div>
         <div style={{ display: "flex", fontSize: 31, fontWeight: 500 }}>
           {imperative}

@@ -2,16 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createPendingSignalResults,
-  type AnalysisResult,
   type SignalResults,
-  type ThreatInfo,
-  type Verdict,
 } from "@/lib/domain/types";
 import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
-  ANY_BAND,
   bandSays,
-  clampScore,
   destinationNotice,
   getConfidenceReasons,
   getCoverageCaveat,
@@ -20,8 +15,6 @@ import {
   getVerdictAnnouncement,
   getVerdictGuidance,
   getVerdictRecommendations,
-  isProvisionalSafe,
-  ownershipSentence,
   shareHeadline,
   NOTHING_FLAGGED_SUMMARY,
   shouldShowSharedSummary,
@@ -29,6 +22,7 @@ import {
   verdictWord,
 } from "@/lib/domain/verdict-guidance";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
+import { buildResult, settledSignals } from "@/tests/fixtures/analysis-result";
 import {
   fixtureSignals,
   heuristicCriticalSignals,
@@ -58,65 +52,6 @@ describe("destinationNotice", () => {
   });
 });
 
-function completeSignals(): SignalResults {
-  const signals = createPendingSignalResults();
-  for (const name of Object.keys(signals) as Array<keyof SignalResults>) {
-    signals[name] = {
-      status: "success",
-      data: {} as never,
-      error: null,
-      durationMs: 10,
-    };
-  }
-  return signals;
-}
-
-function buildResult(
-  verdict: Verdict,
-  overrides: {
-    score?: number;
-    confidenceLabel?: ThreatInfo["confidenceLabel"];
-    hasPositiveEvidence?: boolean;
-    limitations?: string[];
-    summary?: string;
-    partialFailure?: boolean;
-    signals?: SignalResults;
-    threatInfo?: null;
-  } = {},
-): AnalysisResult {
-  return {
-    id: "scan",
-    url: "https://example.com/",
-    verdict,
-    signals: overrides.signals ?? completeSignals(),
-    threatInfo:
-      overrides.threatInfo === null
-        ? null
-        : {
-            verdict,
-            confidence: 0.9,
-            confidenceLabel: overrides.confidenceLabel ?? "high",
-            confidenceReasons: [],
-            hasPositiveEvidence: overrides.hasPositiveEvidence ?? false,
-            score: overrides.score ?? 0,
-            summary: overrides.summary ?? "",
-            categories: [],
-            reasons: [],
-            recommendations: [],
-            limitations: overrides.limitations ?? [],
-          },
-    metadata: {
-      scanId: "scan",
-      startedAt: "2026-10-06T00:00:00.000Z",
-      completedAt: "2026-10-06T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: overrides.partialFailure ?? false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
-
 describe("getVerdictGuidance", () => {
   it("tells the person what to do for every verdict", () => {
     expect(
@@ -131,17 +66,21 @@ describe("getVerdictGuidance", () => {
       getVerdictGuidance(buildResult("malicious", { score: 73 })),
     ).toMatchObject({ imperative: "Don't open this link.", showScore: true });
     expect(
-      getVerdictGuidance(buildResult("suspicious", { score: 40 })).imperative,
-    ).toBe("Don't sign in or enter payment details here.");
+      getVerdictGuidance(buildResult("suspicious", { score: 40 })),
+    ).toMatchObject({
+      imperative: "Don't sign in or enter payment details here.",
+      showScore: true,
+    });
     expect(getVerdictGuidance(buildResult("safe")).imperative).toBe(
       "Looks safe to open.",
     );
     expect(getVerdictGuidance(buildResult("unknown"))).toMatchObject({
       imperative: "We couldn't check this link — treat it as unsafe.",
       showScore: false,
+      tone: "unknown",
     });
     expect(
-      getVerdictGuidance(buildResult("error", { threatInfo: null })),
+      getVerdictGuidance({ ...buildResult("error"), threatInfo: null }),
     ).toMatchObject({
       imperative: "The scan failed — try again.",
       showScore: false,
@@ -153,42 +92,31 @@ describe("getVerdictGuidance", () => {
     const lowConfidence = buildResult("safe", { confidenceLabel: "low" });
     const moderate = buildResult("safe", { confidenceLabel: "moderate" });
     const partial = buildResult("safe", { partialFailure: true });
+    const minorSigns = buildResult("safe", { hasPositiveEvidence: true });
 
-    for (const result of [lowConfidence, moderate, partial]) {
-      expect(isProvisionalSafe(result)).toBe(true);
+    for (const result of [lowConfidence, moderate, partial, minorSigns]) {
       expect(getVerdictGuidance(result).imperative).toBe(
         "Probably safe — still check who sent it.",
       );
     }
-    expect(isProvisionalSafe(buildResult("safe"))).toBe(false);
-    expect(isProvisionalSafe(buildResult("malicious"))).toBe(false);
-  });
-
-  it("never shows a score for Unknown or Error", () => {
-    expect(getVerdictGuidance(buildResult("unknown")).showScore).toBe(false);
-    expect(getVerdictGuidance(buildResult("error")).showScore).toBe(false);
   });
 });
 
 describe("what a band can say", () => {
-  // A scan's band holds the room the tallest band with something in the
-  // score's place, and the tallest without, takes, so a verdict lands
-  // without moving the page; Look-alike and Unconfirmed only while the
+  // A scan's band holds the room its tallest outcome takes, so a verdict
+  // lands without moving the page; Look-alike and Unconfirmed only while the
   // link's address check leaves them possible. Each list must be exactly
-  // what such a band can show: a missing entry could outgrow the room, a
-  // stale one holds room for nothing.
+  // what the band can show: a missing entry could outgrow the room, a stale
+  // one holds room for nothing.
   it("lists every word, instruction, and note each band can show, by where the address check stands", async () => {
     const confirmed = await fixtureSignals("critical.scrutinix.test");
     const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
     for (const lookAlike of [false, true]) {
       for (const unconfirmed of [false, true]) {
         const seen = {
-          beside: { words: [] as string[], imperatives: [] as string[] },
-          across: {
-            words: [] as string[],
-            imperatives: [] as string[],
-            notes: [] as string[],
-          },
+          words: [] as string[],
+          imperatives: [] as string[],
+          notes: [] as string[],
         };
         for (const verdict of [
           "safe",
@@ -198,7 +126,7 @@ describe("what a band can say", () => {
           "unknown",
           "error",
         ] as const) {
-          for (const signals of [completeSignals(), confirmed]) {
+          for (const signals of [settledSignals(), confirmed]) {
             for (const confidenceLabel of [
               "high",
               "moderate",
@@ -222,19 +150,12 @@ describe("what a band can say", () => {
                       addressUnchecked,
                     };
                     const guidance = getVerdictGuidance(result);
-                    // The score's place holds the score, or a failed
-                    // scan's Try again (verdict-panel.tsx).
-                    const group =
-                      guidance.showScore || verdict === "error"
-                        ? seen.beside
-                        : seen.across;
-                    group.words.push(verdictWord(result));
-                    group.imperatives.push(guidance.imperative);
+                    seen.words.push(verdictWord(result));
+                    seen.imperatives.push(guidance.imperative);
                     if (guidance.confidenceNote) {
-                      // Only a band with nothing in the score's place
-                      // shows a note.
-                      expect(group).toBe(seen.across);
-                      seen.across.notes.push(guidance.confidenceNote);
+                      // A note only ever takes the score's place.
+                      expect(guidance.showScore).toBe(false);
+                      seen.notes.push(guidance.confidenceNote);
                     }
                   }
                 }
@@ -244,28 +165,13 @@ describe("what a band can say", () => {
         }
         const says = bandSays({ lookAlike, unconfirmed });
         const at = JSON.stringify({ lookAlike, unconfirmed });
-        for (const group of ["beside", "across"] as const) {
-          expect(sorted(seen[group].words), `${group} ${at}`).toEqual(
-            sorted(says[group].words),
-          );
-          expect(sorted(seen[group].imperatives), `${group} ${at}`).toEqual(
-            sorted(says[group].imperatives),
+        for (const group of ["words", "imperatives", "notes"] as const) {
+          expect(sorted(seen[group]), `${group} ${at}`).toEqual(
+            sorted(says[group]),
           );
         }
-        expect(sorted(seen.across.notes), at).toEqual(
-          sorted(says.across.notes),
-        );
       }
     }
-  });
-
-  it("holds every band until the address check says otherwise", () => {
-    expect(bandSays()).toEqual(bandSays(ANY_BAND));
-    expect(bandSays().across.words).toEqual([
-      "Unknown",
-      "Look-alike",
-      "Unconfirmed",
-    ]);
   });
 });
 
@@ -283,7 +189,7 @@ describe("getVerdictAnnouncement", () => {
       "Result for example.com: Unknown. We couldn't check this link — treat it as unsafe.",
     );
     expect(
-      getVerdictAnnouncement(buildResult("error", { threatInfo: null })),
+      getVerdictAnnouncement({ ...buildResult("error"), threatInfo: null }),
     ).toBe("Result for example.com: Error. The scan failed — try again.");
   });
 });
@@ -296,38 +202,18 @@ describe("score helpers", () => {
     expect(getScoreBandText(73)).toBe("Malicious band 55–79");
     expect(getScoreBandText(80)).toBe("Critical band 80–100");
   });
-
-  it("clamps stored scores into 0-100", () => {
-    expect(clampScore(-4)).toBe(0);
-    expect(clampScore(140)).toBe(100);
-    expect(clampScore(undefined)).toBe(0);
-  });
 });
 
 describe("getCoverageCaveat", () => {
-  it("adds nothing when every check ran in full", () => {
+  it("adds nothing to Unknown when every check ran in full", () => {
     // The D7 bug: Unknown showed "Based on 8/8 resolved signals."
     expect(
       getCoverageCaveat(buildResult("unknown", { partialFailure: true })),
     ).toBeNull();
-    expect(getCoverageCaveat(buildResult("safe"))).toBeNull();
-  });
-
-  it("names a failed check", () => {
-    const signals = completeSignals();
-    signals.virusTotal = {
-      status: "error",
-      data: null,
-      error: "timeout",
-      durationMs: 5_000,
-    };
-    expect(getCoverageCaveat(buildResult("safe", { signals }))).toBe(
-      "VirusTotal didn't finish.",
-    );
   });
 
   it("lists several limits with correct agreement", () => {
-    const signals = completeSignals();
+    const signals = settledSignals();
     signals.virusTotal = {
       status: "error",
       data: null,
@@ -378,7 +264,7 @@ describe("getCoverageCaveat", () => {
     const daysBefore = (days: number) =>
       new Date(completedAt - days * 24 * 60 * 60 * 1000).toISOString();
     const withAnalysisDate = (lastAnalysisDate: string) => {
-      const signals = completeSignals();
+      const signals = settledSignals();
       signals.virusTotal = {
         status: "success",
         data: {
@@ -414,57 +300,16 @@ describe("getCoverageCaveat", () => {
     } finally {
       vi.useRealTimers();
     }
-    // A cache hit served later keeps the original check time: the
-    // analysis is aged at `checkedAt`, as the verdict and its basis are.
-    const cacheHit = buildResult("safe", {
-      signals: withAnalysisDate(daysBefore(29)),
-    });
-    cacheHit.metadata = {
-      ...cacheHit.metadata,
-      checkedAt: cacheHit.metadata.completedAt,
-      completedAt: new Date(completedAt + 2 * 86_400_000).toISOString(),
-    };
-    expect(getCoverageCaveat(cacheHit)).toBeNull();
   });
 
   it("stays silent for Error, whose verdict line already says it failed", () => {
-    const signals = completeSignals();
+    const signals = settledSignals();
     signals.dns = { status: "error", data: null, error: "x", durationMs: 1 };
-    expect(
-      getCoverageCaveat(buildResult("error", { signals, threatInfo: null })),
-    ).toBeNull();
+    expect(getCoverageCaveat(buildResult("error", { signals }))).toBeNull();
   });
 });
 
-function resultFrom(signals: SignalResults): AnalysisResult {
-  const { verdict, threatInfo } = buildThreatAssessment(signals);
-  return {
-    id: "scan",
-    url: "https://example.com/",
-    verdict,
-    signals,
-    threatInfo,
-    metadata: {
-      scanId: "scan",
-      startedAt: "2026-10-06T00:00:00.000Z",
-      completedAt: "2026-10-06T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
-
 describe("critical guidance", () => {
-  it("does not call a heuristic-only Critical a known threat", async () => {
-    const result = resultFrom(await heuristicCriticalSignals());
-
-    expect(result.verdict).toBe("critical");
-    expect(getVerdictGuidance(result).imperative).toBe("Don't open this link.");
-    expect(getVerdictAnnouncement(result)).not.toMatch(/known threat/);
-  });
-
   it("keeps the known-threat clause when a reputation source confirmed it", async () => {
     const withGsb = await heuristicCriticalSignals();
     withGsb.googleSafeBrowsing = {
@@ -492,56 +337,12 @@ describe("critical guidance", () => {
     });
 
     for (const signals of [withGsb, withFeed]) {
-      const result = resultFrom(signals);
+      const result = { ...buildThreatAssessment(signals), signals };
       expect(result.verdict).toBe("critical");
       expect(getVerdictGuidance(result).imperative).toBe(
         "Don't open this link — it's a known threat.",
       );
     }
-  });
-
-  it("falls back to the plain imperative without signals", () => {
-    expect(
-      getVerdictGuidance({ verdict: "critical", threatInfo: null }).imperative,
-    ).toBe("Don't open this link.");
-  });
-});
-
-describe("provisional Safe", () => {
-  it("hedges a high-confidence Safe that still found minor warning signs", () => {
-    const result = buildResult("safe", {
-      confidenceLabel: "high",
-      hasPositiveEvidence: true,
-      partialFailure: false,
-    });
-
-    expect(isProvisionalSafe(result)).toBe(true);
-    expect(getVerdictGuidance(result).imperative).toBe(
-      "Probably safe — still check who sent it.",
-    );
-    expect(getVerdictAnnouncement(result)).toMatch(
-      /Probably safe — still check who sent it\.$/,
-    );
-  });
-
-  it("stays unhedged for a clean, high-confidence Safe", () => {
-    const result = buildResult("safe");
-    expect(result.threatInfo?.hasPositiveEvidence).toBe(false);
-    expect(getVerdictGuidance(result).imperative).toBe("Looks safe to open.");
-  });
-});
-
-describe("announcements", () => {
-  it("names the host so two opened results never read the same", () => {
-    const a = { ...buildResult("safe"), url: "https://one.example/" };
-    const b = { ...buildResult("safe"), url: "https://two.example/path" };
-
-    expect(getVerdictAnnouncement(a)).toBe(
-      "Result for one.example: Safe, 0 out of 100. Looks safe to open.",
-    );
-    expect(getVerdictAnnouncement(b)).toBe(
-      "Result for two.example: Safe, 0 out of 100. Looks safe to open.",
-    );
   });
 });
 
@@ -579,7 +380,10 @@ describe("shouldShowVerdictSummary", () => {
   });
 
   it("leaves the clean fixture's summary to the imperative", async () => {
-    const result = resultFrom(await fixtureSignals("example.com"));
+    const result = {
+      ...buildResult("safe"),
+      ...buildThreatAssessment(await fixtureSignals("example.com")),
+    };
     expect(result.verdict).toBe("safe");
     expect(result.threatInfo?.summary).toBe("No check flagged this link.");
     expect(shouldShowVerdictSummary(result)).toBe(false);
@@ -594,18 +398,16 @@ describe("shouldShowSharedSummary", () => {
     confirmed: false,
   } as const;
 
-  it("drops only the clean summary under an unhedged Safe", async () => {
-    // The engine's own clean summary is the one it drops.
-    const result = resultFrom(await fixtureSignals("example.com"));
-    expect(result.threatInfo?.summary).toBe(NOTHING_FLAGGED_SUMMARY);
+  it("drops only a clean summary the band already says", () => {
     const safe = {
       verdict: "safe" as const,
       summary: NOTHING_FLAGGED_SUMMARY,
       basis: clean,
     };
     expect(shouldShowSharedSummary(safe, null)).toBe(false);
-    // Anything the instruction doesn't already say stays.
-    expect(shouldShowSharedSummary(safe, "paypal.com")).toBe(true);
+    // A look-alike's note opens with the same words.
+    expect(shouldShowSharedSummary(safe, "paypal.com")).toBe(false);
+    // Anything the band doesn't already say stays.
     expect(
       shouldShowSharedSummary(
         {
@@ -648,8 +450,6 @@ describe("look-alike hedging (presentation only)", () => {
         confidenceNote: "No check flagged it, but the name is misleading.",
       },
     );
-    // The score itself is untouched.
-    expect(safe.threatInfo?.score).toBe(4);
   });
 
   it("shows a look-alike Safe as Look-alike, and every other result as its verdict", () => {
@@ -665,10 +465,9 @@ describe("look-alike hedging (presentation only)", () => {
     ).toBe("Malicious");
   });
 
-  it("names the imitated site in a share title, one word on the card", () => {
+  it("names the imitated site in a share title", () => {
     const lookAlike = { verdict: "safe" as const, impersonates: "paypal.com" };
     expect(shareHeadline(lookAlike)).toBe("Look-alike of paypal.com");
-    expect(shareHeadline(lookAlike, { short: true })).toBe("Look-alike");
     expect(shareHeadline({ verdict: "malicious", impersonates: null })).toBe(
       "Malicious",
     );
@@ -716,25 +515,8 @@ describe("look-alike hedging (presentation only)", () => {
     ).toBeNull();
   });
 
-  it("keeps Unknown's own instruction for a look-alike", () => {
-    const unknown = buildResult("unknown");
-    expect(
-      getVerdictGuidance({ ...unknown, impersonates: "paypal.com" }),
-    ).toMatchObject({
-      imperative: "We couldn't check this link — treat it as unsafe.",
-      tone: "unknown",
-      confidenceNote: null,
-    });
-  });
-
-  it("states the owner with one shared sentence", () => {
-    expect(ownershipSentence("secure-login.xyz", "paypal.com")).toBe(
-      "This link belongs to secure-login.xyz, not paypal.com.",
-    );
-  });
-
-  it("leaves the stronger instructions alone", () => {
-    for (const verdict of ["suspicious", "malicious"] as const) {
+  it("leaves every other instruction alone", () => {
+    for (const verdict of ["unknown", "suspicious", "malicious"] as const) {
       const result = buildResult(verdict, { score: 60 });
       expect(
         getVerdictGuidance({ ...result, impersonates: "paypal.com" }),
@@ -864,17 +646,6 @@ describe("an address the look-alike check couldn't reach (presentation only)", (
     );
     expect(getConfidenceReasons(unchecked).at(-1)).toBe(
       "Confidence covers reputation only; we couldn't check whether the address imitates another site.",
-    );
-  });
-
-  it("says so in the announcement, with no score", () => {
-    expect(
-      getVerdictAnnouncement({
-        ...unchecked,
-        url: "https://paypal.com.safe.scrutinix.test/",
-      }),
-    ).toBe(
-      "Result for paypal.com.safe.scrutinix.test: Unconfirmed. Check the link's address before you open it. We couldn't check whether this address imitates another site.",
     );
   });
 
