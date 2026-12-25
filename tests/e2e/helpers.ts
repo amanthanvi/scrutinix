@@ -73,7 +73,6 @@ export async function openScoring(page: Page) {
   await page.getByRole("link", { name: "Scoring", exact: true }).press("Enter");
 }
 
-/** Fill the single-scan input and submit it. */
 export async function submitSingleScan(page: Page, url: string) {
   await openEditor(page);
   const input = page.getByRole("textbox", { name: /url to analyze/i });
@@ -82,6 +81,86 @@ export async function submitSingleScan(page: Page, url: string) {
     await expect(input).toHaveValue(url);
   }).toPass();
   await page.getByRole("button", { name: /analyze url/i }).click();
+}
+
+/** Choose Batch and give its field. */
+export async function openBatch(page: Page) {
+  await page.getByRole("tab", { name: "Batch" }).click();
+  return page.getByRole("textbox", { name: "URLs to analyze, one per line" });
+}
+
+/** The body of every scan request the page starts. */
+export function recordScans(page: Page): string[] {
+  const scans: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/analyze"))
+      scans.push(request.postData() ?? "");
+  });
+  return scans;
+}
+
+/** Hold a route on `held` until `release()`. */
+export function gate() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+/** Paste `value` onto a node. True when the page took the paste over. */
+export function paste(target: Locator, value: string): Promise<boolean> {
+  return target.evaluate((node, text) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: () => text },
+    });
+    return !node.dispatchEvent(event);
+  }, value);
+}
+
+/** A clipboard of the page's own: it reads `text`, and `copiedText` gives
+ * what the page wrote, without touching the system's. */
+export async function stubClipboard(page: Page, text = "") {
+  await page.addInitScript((value) => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () => value,
+        writeText: async (copied: string) => {
+          Object.assign(window, { __copied: copied });
+        },
+      },
+    });
+  }, text);
+}
+
+export async function copiedText(page: Page): Promise<string> {
+  const copied = await page.waitForFunction(
+    () => (window as { __copied?: string }).__copied,
+  );
+  return String(await copied.jsonValue());
+}
+
+/**
+ * Pass, or fail, every request for the lazily loaded link parser's chunk:
+ * tldts and its Public Suffix List, found by one of the list's entries
+ * (kitakyushu.jp). tldts' export names are tree-shaken away now that only
+ * `parse` is imported.
+ */
+export async function routeParser(
+  page: Page,
+  onParser: () => Promise<"go" | "fail">,
+) {
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes("kitakyushu") && (await onParser()) === "fail") {
+      await route.abort("failed");
+      return;
+    }
+    await route.fulfill({ response, body });
+  });
 }
 
 /**
@@ -123,10 +202,6 @@ export function spokenTextNodes(locator: Locator): Promise<string[]> {
   });
 }
 
-/**
- * The page's status region (`components/ui/announcer.tsx`): notifications,
- * a link arriving from outside, and the expected-site answer are said here.
- */
 export function statusRegion(page: Page): Locator {
   return page.locator("p[role='status']");
 }
@@ -140,8 +215,7 @@ const runId = randomBytes(2).toString("hex");
  * than one client may start per minute (lib/server/rate-limit.ts), so the
  * limit stays as shipped and each test presents a distinct documentation
  * address through the x-real-ip header the limiter trusts. Keep the
- * run, worker and counter in separate IPv6 groups so they can't collide
- * as they did when we added the process ID to the counter.
+ * run, worker and counter in separate IPv6 groups so they can't collide.
  */
 export async function isolateRateLimit(page: Page) {
   const worker = base.info().workerIndex.toString(16);
@@ -198,12 +272,10 @@ function tabKey(page: Page): "Tab" | "Alt+Tab" {
     : "Tab";
 }
 
-/** Move focus to the next control, as a keyboard reader of this engine does. */
 export async function pressTab(page: Page) {
   await page.keyboard.press(tabKey(page));
 }
 
-/** Move focus to the previous control (Shift+Tab, or Option+Shift+Tab). */
 export async function pressShiftTab(page: Page) {
   await page.keyboard.press(
     tabKey(page) === "Alt+Tab" ? "Alt+Shift+Tab" : "Shift+Tab",
@@ -222,26 +294,6 @@ async function setDefaultTextSize(page: Page, standard: number) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Page.setFontSizes", { fontSizes: { standard, fixed: 13 } });
 }
-
-/** Why `pageAtDefaultTextSize` skips the test in WebKit. */
-export const NO_DEFAULT_TEXT_SIZE_IN_SAFARI =
-  "Safari has no default text size setting. Its page zoom (View > Zoom In " +
-  "on macOS, Aa on iOS) is covered by the 'page zoom reflows without " +
-  "sideways scrolling' tests; its text-only zoom (View > Make Text Bigger, " +
-  "Option-Command-Plus) is not a default size, and WebKit gives Playwright " +
-  "no way to set either";
-
-/**
- * Firefox's default text size for Latin text (the page is lang="en"), the
- * one preference Settings > Fonts > Size changes; monospace keeps the
- * platform's own default, as it does for a reader.
- */
-function firefoxTextSizePrefs(standard: number) {
-  return { "font.size.variable.x-western": standard };
-}
-
-/** The value Firefox ships for that preference. */
-const FIREFOX_DEFAULT_TEXT_SIZE = 16;
 
 /**
  * Opens a new page, in a new context with the test's options (viewport,
@@ -264,8 +316,8 @@ export type PageAtDefaultTextSize = (
  *   (Playwright sets Firefox preferences only at launch), one browser per
  *   size, shared by the worker's tests; at Firefox's default (16px), the
  *   test's own browser.
- * - WebKit: the test is skipped (NO_DEFAULT_TEXT_SIZE_IN_SAFARI) before it
- *   starts, so request the fixture only in tests that need the setting.
+ * - WebKit: the test is skipped before it starts, so request the fixture
+ *   only in tests that need the setting.
  *
  * (Playwright's docs call each fixture's `provide` argument `use`, a name
  * react-hooks/rules-of-hooks reads as a React hook.)
@@ -286,7 +338,8 @@ export const test = base.extend<
           browser = playwright.firefox.launch({
             firefoxUserPrefs: {
               ...launchOptions.firefoxUserPrefs,
-              ...firefoxTextSizePrefs(standard),
+              // Firefox's size for Latin text; the page is lang="en".
+              "font.size.variable.x-western": standard,
             },
           });
           launched.set(standard, browser);
@@ -305,11 +358,14 @@ export const test = base.extend<
     provide,
     testInfo,
   ) => {
-    testInfo.skip(browserName === "webkit", NO_DEFAULT_TEXT_SIZE_IN_SAFARI);
+    testInfo.skip(
+      browserName === "webkit",
+      "Safari has no default text size setting; the page zoom tests cover it.",
+    );
     const contexts: BrowserContext[] = [];
     await provide(async (standard, options = {}) => {
       const host =
-        browserName === "firefox" && standard !== FIREFOX_DEFAULT_TEXT_SIZE
+        browserName === "firefox" && standard !== 16
           ? await firefoxAtDefaultTextSize(standard)
           : browser;
       const context = await host.newContext(options);
@@ -347,24 +403,16 @@ export async function holdScanStream(
       if (!failed) return line;
       const event = JSON.parse(line);
       if (event.type === "signal_result" && event.name === failed) {
-        event.result = { ...event.result, ...failure };
+        event.result = failure;
       }
       if (event.type === "scan_complete") {
-        event.result.signals[failed] = {
-          ...event.result.signals[failed],
-          ...failure,
-        };
+        event.result.signals[failed] = failure;
       }
       return JSON.stringify(event);
     };
     const realFetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
-      const url =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.href
-            : input.url;
+      const url = input instanceof Request ? input.url : input;
       if (!new URL(url, location.href).pathname.endsWith("/api/analyze")) {
         return realFetch(input, init);
       }
@@ -403,7 +451,6 @@ export async function holdScanStream(
   }, failCheck);
 }
 
-/** Send the held scan's next `count` lines (see `holdScanStream`). */
 export async function releaseScanLines(page: Page, count: number) {
   // The questions show as pending before the response arrives.
   await page.waitForFunction(() => "__sxRelease" in window);

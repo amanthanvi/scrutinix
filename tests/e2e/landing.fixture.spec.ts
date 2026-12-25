@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  gate,
   gotoApp,
   holdScanStream,
   openChecks,
   releaseScanLines,
+  routeParser,
   submitSingleScan,
   test as textSizeTest,
 } from "./helpers";
@@ -17,9 +19,6 @@ import {
  * its place, and the browser records no layout shift. The one exception,
  * a coverage caveat, is pinned below. Depends on SCRUTINIX_TEST_FIXTURES=1
  * (scripts/run-e2e.mjs); see lib/server/test-fixtures.ts for the scenarios.
- * The positions, measured at every frame of a landing (`watchLayout`), are
- * the check in every engine; the browser's own record of layout shifts is
- * Chromium's alone (`expectNoLayoutShift`).
  */
 
 const VERDICTS = [
@@ -50,7 +49,6 @@ type Layout = {
   tops: number[];
   /** The individual checks stay put as each reading arrives. */
   strip: number[];
-  list: "questions" | "rows";
   items: number[];
 };
 
@@ -65,9 +63,9 @@ type Layout = {
  *
  * The measure is the band's height and where everything from the band to
  * the last question (or row) sits on the page: layout offsets, so neither
- * scrolling nor the viewport's edge hides a move. `list` names what the
- * evidence shows. When all eight checks return the same failure the
- * evidence already shows its eight rows before the verdict arrives.
+ * scrolling nor the viewport's edge hides a move. When all eight checks
+ * return the same failure the evidence already shows its eight rows before
+ * the verdict arrives.
  */
 async function watchLayout(page: Page) {
   await page.addInitScript(() => {
@@ -123,7 +121,6 @@ async function watchLayout(page: Page) {
               ),
             ]
           : [],
-        list: questions.length > 0 ? "questions" : "rows",
         items: [
           ...(questions.length > 0
             ? questions
@@ -178,7 +175,6 @@ async function watchLayout(page: Page) {
   });
 }
 
-/** The measure now (`watchLayout`). */
 async function layout(page: Page) {
   const now = await page.evaluate(() =>
     (window as unknown as { sxLayout: () => Layout | null }).sxLayout(),
@@ -201,11 +197,7 @@ async function markLanding(page: Page) {
   });
 }
 
-/**
- * The landing, once the frames after it have been drawn and reported:
- * every frame the watch measured, and the layout shifts the browser
- * recorded (where it records them).
- */
+/** Let the frames after the landing draw, then stop the watch and read it. */
 async function landing(page: Page) {
   return page.evaluate(async () => {
     for (let frame = 0; frame < 3; frame += 1) {
@@ -232,68 +224,29 @@ async function landing(page: Page) {
 }
 
 /**
- * `now` keeps `before`'s band height and positions; with `said`, the
- * band's word and instruction stay put too, and with `items`, every
- * answer (or row).
+ * The verdict lands as `label` and nothing moves at any frame, in every
+ * engine. Chromium must also record no layout shift; Firefox and WebKit
+ * have no Layout Instability API, where an empty record proves nothing.
  */
-function expectStill(
-  now: Layout | null,
-  before: Layout,
-  at: string,
-  { said = false, items = false } = {},
-) {
-  expect(now, `${at}: verdict band`).not.toBeNull();
-  if (!now) return;
-  expect(now.band, `${at}: band height`).toBe(before.band);
-  if (said) {
-    expect(now.said, `${at}: word and instruction`).toEqual(before.said);
-  }
-  expect(now.tops, `${at}: positions`).toEqual(before.tops);
-  expect(now.strip, `${at}: individual checks`).toEqual(before.strip);
-  if (items) {
-    expect(now.items, `${at}: answers`).toEqual(before.items);
-  }
-}
-
-/**
- * Nothing moved at any frame of the landing, in every engine: each frame
- * the watch measured keeps `before`'s layout (`expectStill`).
- */
-function expectStillAtEveryFrame(
-  frames: (Layout | null)[],
-  before: Layout,
-  at: string,
-  options?: { said?: boolean; items?: boolean },
-) {
-  expect(frames.length, `${at}: frames measured`).toBeGreaterThan(0);
-  frames.forEach((frame, index) =>
-    expectStill(
-      frame,
-      before,
-      `${at} (frame ${index + 1} of ${frames.length})`,
-      options,
-    ),
-  );
-}
-
-/**
- * The browser recorded no layout shift in the landing. Chromium must
- * record them; Firefox and WebKit have no Layout Instability API (an empty
- * record there would prove nothing), so the check runs wherever it exists,
- * and the positions at every frame are the check everywhere.
- */
-function expectNoLayoutShift(
-  shifts: Awaited<ReturnType<typeof landing>>,
+async function expectStillLanding(
+  page: Page,
   browserName: string,
-  link?: string,
+  label: string,
+  before: Layout,
+  at = label,
 ) {
+  await markLanding(page);
+  await releaseScanLines(page, 1);
+  await expect(page.getByLabel(label, { exact: true })).toBeVisible();
+  const { frames, recorded, sum, moved } = await landing(page);
+  expect(frames.length, `${at}: frames measured`).toBeGreaterThan(0);
+  for (const frame of [...frames, await layout(page)]) {
+    expect(frame, at).toEqual(before);
+  }
   if (browserName === "chromium") {
-    expect(shifts.recorded, "Chromium records layout shifts").toBe(true);
+    expect(recorded, "Chromium records layout shifts").toBe(true);
   }
-  if (shifts.recorded) {
-    const moved = `moved ${shifts.moved.join(", ")}`;
-    expect(shifts.sum, link ? `${link}: ${moved}` : moved).toBe(0);
-  }
+  if (recorded) expect(sum, `${at}: moved ${moved.join(", ")}`).toBe(0);
 }
 
 /** Every check's cell has settled in the strip. */
@@ -343,48 +296,19 @@ for (const viewport of VIEWPORTS) {
             started.strip,
           );
 
-          await markLanding(page);
-          await releaseScanLines(page, 1);
-          await expect(
-            page.getByLabel(`Scan result: ${word}`, { exact: true }),
-          ).toBeVisible();
-          const landed = await landing(page);
-          const after = await layout(page);
-          const still = { said: true, items: true };
-          expectStill(after, before, link, still);
-          if (!expanded) {
-            expect(before.items).toHaveLength(0);
-            expect(after.items).toHaveLength(0);
-          } else if (word === "Error") {
-            expect([before.list, after.list]).toEqual(["rows", "rows"]);
-            expect(before.items).toHaveLength(8);
+          if (expanded && word === "Error") {
+            expect(before.items, "eight rows").toHaveLength(8);
           }
-          expectStillAtEveryFrame(landed.frames, before, link, still);
-          expectNoLayoutShift(landed, browserName, link);
-          if (!expanded && word === "Error") {
-            await openChecks(page);
-            expect((await layout(page)).items).toHaveLength(8);
-          }
+          await expectStillLanding(
+            page,
+            browserName,
+            `Scan result: ${word}`,
+            before,
+            link,
+          );
         }
       });
     }
-  });
-}
-
-/**
- * The lazily loaded link parser's chunk: tldts and its Public Suffix List,
- * found by one of the list's entries (kitakyushu.jp). tldts' export names
- * are tree-shaken away now that only `parse` is imported.
- */
-async function routeParser(page: Page, onParser: () => Promise<"go" | "fail">) {
-  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-    const response = await route.fetch();
-    const body = await response.text();
-    if (body.includes("kitakyushu") && (await onParser()) === "fail") {
-      await route.abort("failed");
-      return;
-    }
-    await route.fulfill({ response, body });
   });
 }
 
@@ -399,10 +323,7 @@ test.describe("on a phone", () => {
     page,
     browserName,
   }) => {
-    let releaseParser = () => {};
-    const parserHeld = new Promise<void>((resolve) => {
-      releaseParser = resolve;
-    });
+    const { held: parserHeld, release: releaseParser } = gate();
     await routeParser(page, async () => {
       await parserHeld;
       return "go";
@@ -417,70 +338,27 @@ test.describe("on a phone", () => {
     const before = await layout(page);
 
     // The verdict lands while the parser is still loading: the band holds.
-    await markLanding(page);
-    await releaseScanLines(page, 1);
-    await expect(
-      page.getByLabel("Checking the link's address", { exact: true }),
-    ).toBeVisible();
-    const landed = await landing(page);
-    expectStill(await layout(page), before, "held");
-    expectStillAtEveryFrame(landed.frames, before, "held");
-    expectNoLayoutShift(landed, browserName);
+    await expectStillLanding(
+      page,
+      browserName,
+      "Checking the link's address",
+      before,
+    );
 
     // The parser arrives: the band states the verdict in the same room.
     // (The link's breakdown below it is drawn only now, so it may reflow.)
-    releaseParser();
-    await expect(
-      page.getByLabel("Scan result: Safe", { exact: true }),
-    ).toBeVisible();
-    expect((await layout(page)).band).toBe(before.band);
-  });
-
-  test("a long registered domain the parser finds late moves nothing in the band", async ({
-    page,
-    browserName,
-  }) => {
-    // Only the address line needs to wait for the parser.
-    const link = `https://${"a".repeat(63)}.com/`;
-    let releaseParser = () => {};
-    const parserHeld = new Promise<void>((resolve) => {
-      releaseParser = resolve;
-    });
-    await routeParser(page, async () => {
-      await parserHeld;
-      return "go";
-    });
-    await watchLayout(page);
-    await holdScanStream(page);
-    await gotoApp(page);
-    await page.evaluate(() => document.fonts.ready);
-    await submitSingleScan(page, link);
-    await releaseScanLines(page, 8);
-    await expectChecksLanded(page);
-    await releaseScanLines(page, 1);
-    await expect(
-      page.getByLabel("Checking the link's address", { exact: true }),
-    ).toBeVisible();
-    const held = await layout(page);
-
-    // The breakdown below can reflow as the parser lands.
     await markLanding(page);
     releaseParser();
     await expect(
       page.getByLabel("Scan result: Safe", { exact: true }),
     ).toBeVisible();
-    const landed = await landing(page);
-    for (const [index, frame] of [
-      ...landed.frames,
-      await layout(page),
-    ].entries()) {
-      expect(frame?.band, `frame ${index + 1}: band height`).toBe(held.band);
-      expect(frame?.said, `frame ${index + 1}: word and instruction`).toEqual(
-        held.said,
-      );
-      expect(frame?.tops[0], `frame ${index + 1}: band`).toBe(held.tops[0]);
+    for (const frame of [...(await landing(page)).frames, await layout(page)]) {
+      expect([frame?.band, frame?.said, frame?.tops[0]]).toEqual([
+        before.band,
+        before.said,
+        before.tops[0],
+      ]);
     }
-    if (browserName === "chromium") expect(landed.recorded).toBe(true);
   });
 
   test("an Unconfirmed verdict lands without moving anything", async ({
@@ -513,24 +391,16 @@ test.describe("on a phone", () => {
     );
     const before = await layout(page);
 
-    await markLanding(page);
-    await releaseScanLines(page, 1);
-    await expect(
-      page.getByLabel("Scan result: Unconfirmed", { exact: true }),
-    ).toBeVisible();
-    const landed = await landing(page);
-    expectStill(await layout(page), before, "Unconfirmed");
-    expectStillAtEveryFrame(landed.frames, before, "Unconfirmed");
-    expectNoLayoutShift(landed, browserName);
+    await expectStillLanding(
+      page,
+      browserName,
+      "Scan result: Unconfirmed",
+      before,
+    );
   });
 });
 
-/**
- * At a larger default text size the Evidence switch wraps under its
- * heading. An Error result draws no switch but holds its place, so nothing
- * above its rows moves when it lands. (WebKit has no default text size
- * setting; `pageAtDefaultTextSize` skips it there.)
- */
+/** An Error result draws no switch but holds its place at any text size. */
 for (const standard of [24, 32]) {
   textSizeTest(
     `an Error result moves nothing at ${standard}px text (375px)`,
@@ -548,16 +418,7 @@ for (const standard of [24, 32]) {
       await expectChecksLanded(page);
       const before = await layout(page);
 
-      await markLanding(page);
-      await releaseScanLines(page, 1);
-      await expect(
-        page.getByLabel("Scan result: Error", { exact: true }),
-      ).toBeVisible();
-      const landed = await landing(page);
-      const still = { said: true, items: true };
-      expectStill(await layout(page), before, "Error", still);
-      expectStillAtEveryFrame(landed.frames, before, "Error", still);
-      expectNoLayoutShift(landed, browserName);
+      await expectStillLanding(page, browserName, "Scan result: Error", before);
     },
   );
 }

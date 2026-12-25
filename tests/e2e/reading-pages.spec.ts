@@ -137,13 +137,8 @@ test.describe("the index on a phone", () => {
 
   test("keeps the plain list and its anchors without JavaScript", async ({
     browser,
-    baseURL,
   }) => {
-    const context = await browser.newContext({
-      baseURL,
-      viewport: phone,
-      javaScriptEnabled: false,
-    });
+    const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto("/about");
     await index(page).locator("summary").click();

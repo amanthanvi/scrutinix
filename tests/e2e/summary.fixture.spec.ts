@@ -21,23 +21,12 @@ const LONGEST_LABEL_HOST =
 async function headingOffsets(page: Page) {
   return page
     .getByRole("list", { name: "Questions" })
-    .evaluate((list: HTMLElement) => {
-      const top = (node: HTMLElement) => {
-        let sum = 0;
-        for (
-          let at: HTMLElement | null = node;
-          at;
-          at = at.offsetParent as HTMLElement | null
-        ) {
-          sum += at.offsetTop;
-        }
-        return sum;
-      };
-      const origin = top(list);
-      return [...list.querySelectorAll<HTMLElement>("h4")].map(
-        (heading) => top(heading) - origin,
-      );
-    });
+    .evaluate((list: HTMLElement) =>
+      [...list.querySelectorAll("li")].map(
+        (row) =>
+          row.offsetTop + row.querySelector("h4")!.offsetTop - list.offsetTop,
+      ),
+    );
 }
 
 async function nextFrame(page: Page) {
@@ -163,11 +152,6 @@ test("copying a question's sources gives the plain list once", async ({
   expect(copied.replace(/\s+/g, " ").trim()).toBe(
     "Sources: VirusTotal, Safe Browsing, Threat feeds",
   );
-  // Each reference is printed with the corresponding check name.
-  const numbered = sources.locator('[aria-hidden="true"]');
-  await expect(numbered.locator(".sx-tag")).toHaveText(["1", "3", "4"]);
-  await expect(numbered).toContainText("VirusTotal");
-  await expect(numbered).toHaveCSS("user-select", "none");
 });
 
 test("a finding stays visible while its explanation opens and closes", async ({

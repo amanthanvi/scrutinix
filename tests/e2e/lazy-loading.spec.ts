@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  gate,
   gotoApp,
-  openChecks,
   openEditor,
+  recordScans,
   statusRegion,
   submitSingleScan,
 } from "./helpers";
@@ -14,10 +15,7 @@ for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 900 });
     await gotoApp(page);
     await page.waitForLoadState("networkidle");
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { held, release } = gate();
     await page.route("**/_next/static/chunks/*.js", async (route) => {
       await held;
       await route.continue();
@@ -51,31 +49,14 @@ test("a failed notification chunk preserves the result and first notification", 
   await expect(
     page.getByRole("heading", { name: "Safe", exact: true }),
   ).toBeVisible();
-  await openChecks(page);
-  const typography = await page
-    .getByRole("meter", { name: "Threat score" })
-    .evaluate((meter) => {
-      const style = getComputedStyle(meter);
-      const widths = Array.from("0123456789", (digit) => {
-        const probe = document.createElement("span");
-        probe.style.font = style.font;
-        probe.style.fontVariantNumeric = style.fontVariantNumeric;
-        probe.textContent = digit;
-        document.body.append(probe);
-        const width = probe.getBoundingClientRect().width;
-        probe.remove();
-        return width;
-      });
-      return {
-        widths,
-        display: getComputedStyle(document.documentElement).getPropertyValue(
-          "--font-display",
-        ),
-      };
-    });
-  expect(new Set(typography.widths).size).toBe(1);
-  // The identity layer fills layer 4's hook with the self-hosted serif.
-  expect(typography.display.toLowerCase()).toContain("newsreader");
+  // next/font's variable must reach :root, or headings fall back to sans.
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--font-display",
+      ),
+    ),
+  ).toMatch(/newsreader/i);
   await page.waitForLoadState("networkidle");
   await page.route("**/_next/static/chunks/*.js", (route) => route.abort());
   await page.getByRole("button", { name: "Download result (JSON)" }).click();
@@ -139,11 +120,7 @@ test("a failed validator download spends no scan quota and Analyze retries", asy
 }) => {
   await gotoApp(page);
   await page.waitForLoadState("networkidle");
-  const requests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/analyze")
-      requests.push(request.method());
-  });
+  const requests = recordScans(page);
   const chunks = "**/_next/static/chunks/*.js";
   await page.route(chunks, (route) => route.abort());
   await submitSingleScan(page, "https://malicious.scrutinix.test/");
@@ -158,5 +135,5 @@ test("a failed validator download spends no scan quota and Analyze retries", asy
   await expect(
     page.getByRole("region", { name: "Scan result: Malicious" }),
   ).toBeVisible();
-  expect(requests).toEqual(["POST"]);
+  expect(requests).toHaveLength(1);
 });

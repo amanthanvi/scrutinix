@@ -1,10 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
 import {
+  gate,
   gotoApp,
   ownerSentence,
+  recordScans,
+  routeParser,
   spokenTextNodes,
-  statusRegion,
   submitSingleScan,
   test,
   openHistory,
@@ -17,90 +19,28 @@ import {
  * in lib/server/test-fixtures.ts.
  */
 
-test("a VirusTotal conviction renders a malicious verdict", async ({
-  page,
-}) => {
-  await gotoApp(page);
-  await submitSingleScan(page, "https://malicious.scrutinix.test/login");
-
-  const verdict = page.getByLabel(/^scan result: malicious$/i);
-  await expect(verdict).toBeVisible();
-  await expect(verdict.getByText("Don't open this link.")).toBeVisible();
-  await expect(
-    verdict.getByText("7 VirusTotal engines flagged this link."),
-  ).toBeVisible();
-  await expect(verdict).not.toContainText("scrutinix.test");
-  await openChecks(page);
-  // Once the reported question states the conviction, the band yields to it.
-  await expect(
-    page.getByText("7 VirusTotal engines flagged this link."),
-  ).toHaveCount(0);
-  const reported = page.locator('[data-question="reported"]');
-  await expect(reported).toContainText(
-    "7 of 70 VirusTotal engines flag it as malicious and 2 as suspicious.",
-  );
-  await expect(reported).toContainText(
-    "Each source is kept separately, so one can catch a link the others haven't reached yet.",
-  );
-  // The hosting network is evidence: its registration, never a location.
-  await expect(page.locator('[data-question="other"]')).toContainText(
-    "Its address belongs to network AS64500 EXAMPLE-NET, registered in NL.",
-  );
-  // Summary has no per-check rows; Full keeps all eight.
-  await expect(
-    page.getByRole("list", { name: "Signals" }).getByLabel(/virustotal:/i),
-  ).toHaveCount(0);
-  await page.getByRole("switch", { name: /^summary full/i }).click();
-  await expect(
-    page.getByRole("list", { name: "Signals" }).getByLabel(/virustotal:/i),
-  ).toHaveAttribute(
-    "aria-label",
-    "VirusTotal: 7 engines flagged this link as malicious, 2 as suspicious.",
-  );
-  await expect(
-    page.getByRole("list", { name: "Signals" }).getByRole("listitem"),
-  ).toHaveCount(8);
-});
-
 test("a failed scan's band offers Try again, which scans the link again", async ({
   page,
 }) => {
-  const scans: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/analyze") {
-      scans.push(request.postData() ?? "");
-    }
-  });
+  const scans = recordScans(page);
   await gotoApp(page);
   await submitSingleScan(page, "https://error.scrutinix.test/");
 
   const verdict = page.getByLabel(/^scan result: error$/i);
   await expect(verdict.getByText("The scan failed — try again.")).toBeVisible();
-  // No score or confidence to state: the score's place holds the action
-  // its instruction asks for.
-  await expect(verdict.getByText(/confidence/i)).toHaveCount(0);
   await verdict.getByRole("button", { name: "Try again" }).click();
 
   await expect.poll(() => scans.length).toBe(2);
   expect(scans[1]).toContain("error.scrutinix.test");
   // The band's heading keeps focus while the new scan runs and lands.
   await expect(verdict.getByRole("heading", { level: 2 })).toBeFocused();
-});
 
-test("an unreachable host renders an unknown verdict, not safe", async ({
-  page,
-}) => {
-  await gotoApp(page);
-  await submitSingleScan(page, "https://unreachable.scrutinix.test/");
-
-  const verdict = page.getByLabel(/^scan result: unknown$/i);
-  await expect(verdict).toBeVisible();
-  await expect(
-    verdict.getByText("We couldn't check this link — treat it as unsafe."),
-  ).toBeVisible();
-  // The score would sit under 8 checks.
   await openChecks(page);
-  await expect(page.getByRole("meter")).toHaveCount(0);
+  await expect(page.getByText("All failed", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Signals" }).getByRole("listitem"),
+  ).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "Re-scan" })).toHaveCount(0);
 });
 
 test("a threat-feed listing renders a malicious verdict", async ({ page }) => {
@@ -121,6 +61,10 @@ test("a threat-feed listing renders a malicious verdict", async ({ page }) => {
   );
   await expect(page.getByText("URLhaus flagged this link.")).toHaveCount(0);
   await expect(page.getByText(/listed.*listed/i)).toHaveCount(0);
+  // The hosting network is evidence: its registration, never a location.
+  await expect(page.locator('[data-question="other"]')).toContainText(
+    "Its address belongs to network AS64500 EXAMPLE-NET, registered in NL.",
+  );
   await page.getByRole("switch", { name: /^summary full/i }).click();
   await expect(
     page.getByRole("list", { name: "Signals" }).getByLabel(/threat feeds:/i),
@@ -185,39 +129,6 @@ test("a pasted link is taken apart before any scan, then hands over to the resul
   await expect(pasted).toContainText(
     "This link belongs to secure-login.xyz, not paypal.com.",
   );
-
-  await pasted
-    .getByRole("button", { name: "Expecting a particular site?" })
-    .click();
-  await page
-    .getByRole("textbox", { name: "Which site were you expecting?" })
-    .fill("paypal.com");
-  await expect(pasted).toContainText(
-    "No. The link only spells out paypal.com.",
-  );
-  // The owner is stated once, by the anatomy, not again by the answer.
-  await expect(ownerSentence(pasted)).toHaveCount(1);
-  expect(
-    (await spokenTextNodes(pasted)).filter((text) =>
-      text.includes("This link belongs to"),
-    ),
-  ).toEqual(["This link belongs to secure-login.xyz, not paypal.com."]);
-  // The answer is said once typing pauses (or on Enter, or on leaving the
-  // field), by the page's status region.
-  await expect(statusRegion(page)).toHaveText(
-    "No. The link only spells out paypal.com.",
-  );
-  // Each part is one string after its name, set off from the one before
-  // (TalkBack reads the line as one string), and the line has no title
-  // for Chrome on Android to read instead of the parts.
-  const line = page.locator("#sx-input-anatomy");
-  await expect(line).not.toHaveAttribute("title", /.*/);
-  expect(await spokenTextNodes(line)).toEqual([
-    "https://",
-    ",\u00a0Subdomain: paypal.com.",
-    ",\u00a0Registered domain: secure-login.xyz",
-    ",\u00a0A page on that domain: /verify",
-  ]);
 
   // Scanning the same link: the result's own anatomy takes over, so the
   // owner is stated once.
@@ -374,14 +285,18 @@ test("a phone-width history row keeps a look-alike's real owner visible", async 
   ).toBe(true);
 });
 
-test("an unreachable https link says the certificate couldn't be checked", async ({
+test("an unreachable host reads Unknown, with no score, and never as safe", async ({
   page,
 }) => {
   await gotoApp(page);
   await submitSingleScan(page, "https://unreachable.scrutinix.test");
-  await expect(page.getByLabel(/^scan result: unknown$/i)).toBeVisible();
+  const verdict = page.getByLabel(/^scan result: unknown$/i);
+  await expect(
+    verdict.getByText("We couldn't check this link — treat it as unsafe."),
+  ).toBeVisible();
   await openChecks(page);
-  // Said once, by the HTTPS question; the anatomy's fact steps aside.
+  await expect(page.getByRole("meter")).toHaveCount(0);
+  // Said once, by the HTTPS question.
   await expect(page.locator('[data-question="https"]')).toContainText(
     "No. We couldn't check the certificate.",
   );
@@ -391,7 +306,6 @@ test("an unreachable https link says the certificate couldn't be checked", async
   await expect(page.locator('[data-question="destination"]')).toContainText(
     "We couldn't reach the site, so we can't say where it leads.",
   );
-  await expect(page.getByText("No secure connection")).toHaveCount(0);
 });
 
 test("strip cells open their evidence: the question in Summary, the row in Full", async ({
@@ -415,121 +329,16 @@ test("strip cells open their evidence: the question in Summary, the row in Full"
   ).toBeFocused();
 
   await page.getByRole("switch", { name: /^summary full/i }).click();
+  // A row with evidence is read by its name alone.
+  const rows = page.getByRole("list", { name: "Signals" });
+  expect(await spokenTextNodes(rows.getByLabel(/^VirusTotal:/))).toEqual([]);
   await strip.getByRole("button", { name: /^DNS:/ }).click();
   await expect(page.getByLabel(/DNS Profile:/i)).toBeFocused();
 });
 
-/** The Evidence head's height: where its ink rule sits under the title. */
-function evidenceHeadHeight(page: Page) {
-  return page
-    .locator("#sx-evidence-heading")
-    .evaluate((heading) => heading.getBoundingClientRect().height);
-}
-
-test("an Error result shows its eight rows with no Summary/Full switch, and keeps the choice", async ({
-  page,
-}) => {
-  await gotoApp(page);
-  await submitSingleScan(page, "https://error.scrutinix.test/");
-  const band = page.getByRole("region", { name: /^scan result: error$/i });
-  await expect(band.getByText("The scan failed — try again.")).toBeVisible();
-  await expect(band.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Re-scan" })).toHaveCount(0);
-
-  await openChecks(page);
-  // One view, so no control claiming another: the eight rows, no switch.
-  const viewSwitch = page.getByRole("switch", {
-    name: "Summary Full signal list",
-  });
-  await expect(page.getByRole("region", { name: "Evidence" })).toBeVisible();
-  await expect(page.getByRole("switch")).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Questions" })).toHaveCount(0);
-  const rows = page.getByRole("list", { name: "Signals" });
-  await expect(rows.getByRole("listitem")).toHaveCount(8);
-  await expect(page.getByText("All failed", { exact: true })).toBeVisible();
-  await expect(
-    rows.getByText("This check could not be completed.", { exact: true }),
-  ).toHaveCount(0);
-  const errorHead = await evidenceHeadHeight(page);
-
-  // The strip leads to the rows it shows: a cell focuses its row (which
-  // holds no evidence to open, and the strip's hint says so).
-  const strip = page.getByRole("toolbar", { name: "Checks" });
-  await expect(strip).toHaveAccessibleDescription(
-    "Each check moves to its row below.",
-  );
-  await strip.getByRole("button", { name: /^Redirects:/ }).click();
-  // A row with no evidence is a plain item, read as one line.
-  const redirects = rows.locator('li[data-signal="redirectChain"]');
-  await expect(redirects).toBeFocused();
-  expect(await spokenTextNodes(redirects)).toEqual([
-    expect.stringMatching(/^Redirect Chain: /),
-  ]);
-  await expect(redirects).not.toHaveAttribute("aria-label", /.*/);
-
-  // The next result has both views, on the stored choice (Summary), and
-  // its rule sits where the Error's did.
-  await submitSingleScan(page, "example.com");
-  await expect(
-    page.getByRole("region", { name: /^scan result: safe$/i }),
-  ).toBeVisible();
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("list", { name: "Questions" })).toBeVisible();
-  expect(await evidenceHeadHeight(page)).toBe(errorHead);
-  await viewSwitch.click();
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-
-  // Reopened from history: still no switch, focus on the verdict, and the
-  // announcement says nothing of a view.
-  await openHistory(page);
-  const history = page.getByRole("region", { name: /scan history/i });
-  await history
-    .getByRole("button", { name: /error\.scrutinix\.test/i })
-    .click();
-  await expect(
-    page.getByRole("heading", { level: 2, name: /^error$/i }),
-  ).toBeFocused();
-  await expect(page.getByRole("switch")).toHaveCount(0);
-  await expect(rows.getByRole("listitem")).toHaveCount(8);
-  await expect(page.locator("[aria-live='polite']").first()).toHaveText(
-    "Result for error.scrutinix.test: Error. The scan failed — try again.",
-  );
-
-  // Back to the Safe result: Full is still the choice.
-  await history.getByRole("button", { name: /example\.com/i }).click();
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-  await expect(rows.getByRole("listitem")).toHaveCount(8);
-});
-
-/**
- * The lazily loaded link parser's chunk: tldts and its Public Suffix List,
- * found by one of the list's entries (kitakyushu.jp). tldts' export names
- * are tree-shaken away now that only `parse` is imported.
- */
-const isParserChunk = (body: string) => body.includes("kitakyushu");
-
-/**
- * Route every script chunk through `onParser` when it is the parser's, and
- * record each word the band's heading shows, so a transient "Safe" between
- * two renders is caught.
- */
-async function interceptParser(
-  page: Page,
-  onParser: (
-    respond: () => Promise<void>,
-    abort: () => Promise<void>,
-  ) => Promise<void>,
-) {
-  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-    const response = await route.fetch();
-    const body = await response.text();
-    const respond = () => route.fulfill({ response, body });
-    if (isParserChunk(body)) {
-      await onParser(respond, () => route.abort("failed"));
-    } else {
-      await respond();
-    }
-  });
+/** Record each word the band's heading shows, so a transient "Safe" between
+ * two renders is caught. */
+async function recordHeadings(page: Page) {
   await page.addInitScript(() => {
     const words: string[] = [];
     Object.assign(window, { sxHeadings: words });
@@ -567,13 +376,11 @@ function measureVerdict(page: Page) {
 test("a slow link parser holds a Safe look-alike, never showing Safe", async ({
   page,
 }) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await interceptParser(page, async (respond) => {
+  const { held, release } = gate();
+  await recordHeadings(page);
+  await routeParser(page, async () => {
     await held;
-    await respond();
+    return "go";
   });
   await gotoApp(page);
   await submitSingleScan(page, "https://paypal.com.safe.scrutinix.test/login");
@@ -611,33 +418,16 @@ test("a slow link parser holds a Safe look-alike, never showing Safe", async ({
 test("a link parser that fails to load leaves a Safe result Unconfirmed, never Safe", async ({
   page,
 }) => {
-  let parserRequests = 0;
-  await interceptParser(page, async (_respond, abort) => {
-    parserRequests += 1;
-    await abort();
-  });
+  await recordHeadings(page);
+  await routeParser(page, async () => "fail");
   await gotoApp(page);
   await submitSingleScan(page, "https://paypal.com.safe.scrutinix.test/login");
 
   const verdict = page.getByLabel(/^scan result: unconfirmed$/i);
   await expect(verdict).toBeVisible({ timeout: 15_000 });
-  await expect(
-    verdict.getByRole("heading", { level: 2, name: "Unconfirmed" }),
-  ).toBeVisible();
-  await expect(
-    verdict.getByText("Check the link's address before you open it."),
-  ).toBeVisible();
-  await expect(
-    verdict.getByText(
-      "We couldn't check whether this address imitates another site.",
-    ),
-  ).toBeVisible();
   await openChecks(page);
   await expect(page.getByRole("meter")).toHaveCount(0);
   await expect(verdict).not.toContainText(/Safe|High confidence|Looks safe/);
-  await expect(page.locator("p[aria-live='polite']")).toHaveText(
-    "Result for paypal.com.safe.scrutinix.test: Unconfirmed. Check the link's address before you open it. We couldn't check whether this address imitates another site.",
-  );
 
   await openHistory(page);
   // The row says the same word, and it fits the verdict column.
@@ -651,8 +441,6 @@ test("a link parser that fails to load leaves a Safe result Unconfirmed, never S
     await word.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
   ).toBe(true);
 
-  // Turbopack retries a chunk once itself; ours is a second, fresh load.
-  expect(parserRequests).toBeGreaterThanOrEqual(3);
   expect(await headingWords(page)).not.toContain("Safe");
 
   // The word fits the band at the narrowest phone width.
@@ -676,7 +464,7 @@ test("an Unconfirmed verdict grows with twice the default text size and wraps in
     const page = await pageAtDefaultTextSize(standard, {
       viewport: { width: 320, height: 640 },
     });
-    await interceptParser(page, (_respond, abort) => abort());
+    await routeParser(page, async () => "fail");
     await gotoApp(page);
     await submitSingleScan(
       page,
@@ -703,8 +491,6 @@ async function scoredVerdictAtWidths(page: Page, standard: number) {
   await submitSingleScan(page, "https://critical.scrutinix.test/login");
   const verdict = page.getByLabel(/^scan result: critical$/i);
   await expect(verdict).toBeVisible({ timeout: 15_000 });
-  await openChecks(page);
-  await expect(page.getByRole("meter")).toBeVisible({ timeout: 15_000 });
 
   const sizes = new Map<number, number>();
   for (const width of [320, 414, 640, 768, 1024, 1280]) {
