@@ -58,7 +58,7 @@ async function main() {
   let browser;
   try {
     let ready = false;
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       if (server.exitCode !== null)
         throw new Error("Budget server exited before it was ready.");
       try {
@@ -67,7 +67,7 @@ async function main() {
         /* Server is still starting. */
       }
       if (ready) break;
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error("Budget server did not become ready.");
     browser = await chromium.launch({
