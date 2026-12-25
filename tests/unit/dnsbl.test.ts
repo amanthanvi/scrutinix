@@ -100,6 +100,69 @@ describe("queryDnsbls", () => {
     );
   });
 
+  it("words a SURBL listing of a hacked site as that, not as cracked software", async () => {
+    routeLookups({ "hacked.example.multi.surbl.org": ["127.0.0.128"] });
+
+    const outcome = await queryDnsbls("hacked.example");
+
+    expect(outcome.matches).toEqual([
+      expect.objectContaining({
+        feed: "surbl",
+        detail: "lists this domain as a site that was broken into",
+        confidence: "high",
+      }),
+    ]);
+  });
+
+  it("reads SURBL's access-blocked answer as unavailable, never clean", async () => {
+    // Blocked before the self-test: every SURBL name answers 127.0.0.1.
+    resolve4Mock.mockImplementation((name: string) => {
+      if (name.endsWith(".multi.surbl.org")) {
+        return Promise.resolve(["127.0.0.1"]);
+      }
+      return name === "dbltest.com.dbl.spamhaus.org"
+        ? Promise.resolve(["127.0.1.2"])
+        : nxdomain();
+    });
+    expect(await queryDnsbls("any.example")).toMatchObject({
+      matches: [],
+      warnings: [
+        "SURBL lookups are unavailable from this runtime's DNS resolver.",
+      ],
+    });
+
+    // Blocked after a healthy self-test.
+    resetDnsblStateForTests();
+    routeLookups({ "any.example.multi.surbl.org": ["127.0.0.1"] });
+    expect(await queryDnsbls("any.example")).toMatchObject({
+      matches: [],
+      warnings: [
+        "SURBL lookup failed: the list rejects queries from this runtime's DNS resolver.",
+      ],
+    });
+  });
+
+  it("never reads a listing code it can't name as clean", async () => {
+    routeLookups({ "any.example.multi.surbl.org": ["127.0.0.2"] });
+
+    expect(await queryDnsbls("any.example")).toMatchObject({
+      matches: [],
+      warnings: ["SURBL lookup failed: it gave an answer we don't recognize."],
+    });
+  });
+
+  it("says whether any list answered", async () => {
+    routeLookups({ "any.example.multi.surbl.org": "servfail" });
+    // Spamhaus answered; SURBL didn't.
+    expect((await queryDnsbls("any.example")).answered).toBe(true);
+
+    routeLookups({
+      "any.example.dbl.spamhaus.org": "servfail",
+      "any.example.multi.surbl.org": "servfail",
+    });
+    expect((await queryDnsbls("any.example")).answered).toBe(false);
+  });
+
   it("treats NXDOMAIN as clean", async () => {
     routeLookups({});
 
@@ -120,7 +183,7 @@ describe("queryDnsbls", () => {
 
     expect(outcome.matches).toEqual([]);
     expect(outcome.warnings).toContainEqual(
-      expect.stringContaining("spamhaus-dbl lookup failed"),
+      expect.stringContaining("Spamhaus DBL lookup failed"),
     );
   });
 
@@ -156,7 +219,7 @@ describe("queryDnsbls", () => {
 
     expect(outcome.warnings).toContainEqual(
       expect.stringContaining(
-        "spamhaus-dbl lookups are unavailable from this runtime's DNS resolver",
+        "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver",
       ),
     );
     // The failing zone must not produce a clean answer.
@@ -218,7 +281,7 @@ describe("queryDnsbls", () => {
 
       expect(outcome.matches).toEqual([]);
       expect(outcome.warnings).toContain(
-        "spamhaus-dbl lookups are unavailable: the list did not accept this deployment's access key.",
+        "Spamhaus DBL lookups are unavailable: the list did not accept this deployment's access key.",
       );
       expect(JSON.stringify(outcome)).not.toContain(KEY);
     });
@@ -257,7 +320,7 @@ describe("queryDnsbls", () => {
       const outcome = await queryDnsbls("any.example");
 
       expect(outcome.warnings).toContain(
-        "spamhaus-dbl lookup failed: the lookup failed (ETIMEOUT).",
+        "Spamhaus DBL lookup failed: no answer (ETIMEOUT).",
       );
       expect(JSON.stringify(outcome)).not.toContain(KEY);
     });
@@ -273,7 +336,7 @@ describe("queryDnsbls", () => {
 
       expect(outcome.matches).toEqual([]);
       expect(outcome.warnings).toContainEqual(
-        expect.stringContaining("spamhaus-dbl lookup failed"),
+        expect.stringContaining("Spamhaus DBL lookup failed"),
       );
     });
 
@@ -339,9 +402,14 @@ describe("queryDnsbls", () => {
   });
 
   it("skips IP literals outright", async () => {
-    const outcome = await queryDnsbls("192.0.2.1");
-
-    expect(outcome).toEqual({ matches: [], warnings: [], observations: [] });
+    for (const address of ["192.0.2.1", "[2606:4700:4700::1111]"]) {
+      expect(await queryDnsbls(address), address).toEqual({
+        matches: [],
+        warnings: [],
+        observations: [],
+        answered: false,
+      });
+    }
     expect(resolve4Mock).not.toHaveBeenCalled();
   });
 });

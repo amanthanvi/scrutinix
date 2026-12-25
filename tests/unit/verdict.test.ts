@@ -504,7 +504,7 @@ describe("buildThreatAssessment", () => {
 
     withVirusTotal(signals, { harmless: 8, undetected: 12 });
     signals.threatFeeds.data!.warnings = [
-      "spamhaus-dbl lookups are unavailable from this runtime's DNS resolver.",
+      "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
     ];
 
     const partialFeedResult = buildThreatAssessment(signals);
@@ -1202,6 +1202,30 @@ describe("verdict copy", () => {
     );
     expect(skimming?.recommendations.join(" ")).not.toMatch(
       /download|phishing/i,
+    );
+    // SURBL's hacked-site list says nothing about downloads: a broken-into
+    // site is as often a phishing page, so the advice stays general.
+    const hacked = createPendingSignalResults();
+    withThreatFeedMatches(hacked, [
+      {
+        feed: "surbl",
+        matchedUrl: "bakery.example",
+        detail: "lists this domain as a site that was broken into",
+        confidence: "high",
+        matchType: "host",
+      },
+      {
+        feed: "spamhaus-dbl",
+        matchedUrl: "bakery.example",
+        detail: "lists this domain as a low-reputation domain",
+        confidence: "medium",
+        matchType: "host",
+      },
+    ]);
+    const brokenInto = buildThreatAssessment(hacked);
+    expect(brokenInto.verdict).toBe("malicious");
+    expect(brokenInto.threatInfo?.recommendations[0]).toBe(
+      "Don't enter passwords, payment details, or one-time codes on this site.",
     );
   });
 

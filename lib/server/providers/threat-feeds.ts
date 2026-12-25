@@ -25,25 +25,37 @@ export async function runThreatFeedsProvider(
   const warnings: string[] = [];
   const observations: string[] = [];
   const matches: ThreatFeedsData["matches"] = [];
-  const hostname = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+  // "https://evil.example./" opens the same site as without the dot, and
+  // the feeds list it without one.
+  const target = new URL(url);
+  target.hostname = target.hostname.replace(/\.$/, "");
+  const { href: feedUrl, hostname } = target;
   const registrableDomain = getRegistrableDomain(hostname);
 
   const [urlhausResult, openPhishResult, threatFoxResult, dnsblResult] =
     await Promise.allSettled([
-      checkUrlhaus(url, signal),
-      checkOpenPhishFeed(url),
-      checkThreatFox(url, signal),
+      checkUrlhaus(feedUrl, signal),
+      checkOpenPhishFeed(feedUrl),
+      checkThreatFox(feedUrl, signal),
       queryDnsbls(registrableDomain),
     ]);
 
-  const redact = [url, hostname, registrableDomain];
-  const feedFailureMessage = (error: unknown, summary: string) =>
-    checkFailureMessage(error, {
+  const redact = [url, feedUrl, hostname, registrableDomain];
+  const feedFailureMessage = (error: unknown, feed: string) => {
+    const summary = `${feed} lookup failed.`;
+    // The scan was cancelled or ran out of time: expected, so not logged.
+    if (signal?.aborted) {
+      return summary;
+    }
+    const message = checkFailureMessage(error, {
       correlationId: scanId,
       summary,
       logEvent: "threat_feed.lookup_failed",
       redact,
     });
+    // A timeout's own message doesn't say which feed it was.
+    return message.startsWith(feed) ? message : `${feed}: ${message}`;
+  };
 
   if (urlhausResult.status === "fulfilled") {
     if (urlhausResult.value.match) {
@@ -53,9 +65,7 @@ export async function runThreatFeedsProvider(
       observations.push(URLHAUS_NO_LISTING_OBSERVATION);
     }
   } else {
-    warnings.push(
-      feedFailureMessage(urlhausResult.reason, "URLhaus lookup failed."),
-    );
+    warnings.push(feedFailureMessage(urlhausResult.reason, "URLhaus"));
   }
 
   if (openPhishResult.status === "fulfilled") {
@@ -63,9 +73,7 @@ export async function runThreatFeedsProvider(
       matches.push(openPhishResult.value);
     }
   } else {
-    warnings.push(
-      feedFailureMessage(openPhishResult.reason, "OpenPhish lookup failed."),
-    );
+    warnings.push(feedFailureMessage(openPhishResult.reason, "OpenPhish"));
   }
 
   if (threatFoxResult.status === "fulfilled") {
@@ -76,9 +84,7 @@ export async function runThreatFeedsProvider(
       warnings.push(threatFoxResult.value.warning);
     }
   } else {
-    warnings.push(
-      feedFailureMessage(threatFoxResult.reason, "ThreatFox lookup failed."),
-    );
+    warnings.push(feedFailureMessage(threatFoxResult.reason, "ThreatFox"));
   }
 
   if (dnsblResult.status === "fulfilled") {
@@ -86,19 +92,19 @@ export async function runThreatFeedsProvider(
     warnings.push(...dnsblResult.value.warnings);
     observations.push(...dnsblResult.value.observations);
   } else {
-    warnings.push(
-      feedFailureMessage(dnsblResult.reason, "DNSBL lookup failed."),
-    );
+    warnings.push(feedFailureMessage(dnsblResult.reason, "DNSBL"));
   }
 
-  const rejectedCount = [
-    urlhausResult,
-    openPhishResult,
-    threatFoxResult,
-    dnsblResult,
-  ].filter((result) => result.status === "rejected").length;
+  // ThreatFox (no key, or a name it can't search) and the DNS blocklists
+  // (unreachable) report no answer as a warning, not a rejection.
+  const answered =
+    urlhausResult.status === "fulfilled" ||
+    openPhishResult.status === "fulfilled" ||
+    (threatFoxResult.status === "fulfilled" &&
+      threatFoxResult.value.warning === null) ||
+    (dnsblResult.status === "fulfilled" && dnsblResult.value.answered);
 
-  if (matches.length === 0 && rejectedCount === 4) {
+  if (!answered) {
     throw new PublicError("lookup_failed", "All threat-feed lookups failed.");
   }
 
@@ -187,10 +193,12 @@ async function checkUrlhaus(
     };
   }
 
-  return {
-    match: null,
-    noListingObservation: false,
-  };
+  throw urlhausRefusal();
+}
+
+/** URLhaus answers 200 to a query it won't run ("invalid_url", "invalid_host"). */
+function urlhausRefusal() {
+  return new PublicError("lookup_failed", "URLhaus didn't accept this lookup.");
 }
 
 async function checkUrlhausHost(
@@ -199,6 +207,10 @@ async function checkUrlhausHost(
   signal?: AbortSignal,
 ): Promise<ThreatFeedsData["matches"][number] | null> {
   const hostname = new URL(url).hostname;
+  // Its host lookup takes a name or an IPv4 address, never an IPv6 one.
+  if (hostname.startsWith("[")) {
+    return null;
+  }
   const response = await fetchWithTimeout(
     "https://urlhaus-api.abuse.ch/v1/host/",
     {
@@ -238,6 +250,9 @@ async function checkUrlhausHost(
     };
   }
 
+  if (queryStatus !== "ok" && queryStatus !== "no_results") {
+    throw urlhausRefusal();
+  }
   return null;
 }
 
