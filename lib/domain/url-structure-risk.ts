@@ -6,7 +6,7 @@ import {
   getRegistrableLabel,
   getRegistrableDomain,
 } from "@/lib/domain/registrable-domain";
-import { bareHostname, normalizeUrlInput } from "@/lib/domain/url";
+import { bareHostname } from "@/lib/domain/url";
 
 export interface UrlStructureRisk {
   /** Added to the lexical ensemble score before label thresholds (0–1 scale). */
@@ -139,12 +139,7 @@ const ORDINARY_WORDS = new Set([
  * heuristics so they stay aligned with a single definition.
  */
 export function getUrlStructureRisk(url: string): UrlStructureRisk {
-  const parsed = normalizeUrlInput(url);
-  if (!parsed.ok) {
-    return { scoreDelta: 0, reasons: [] };
-  }
-
-  const u = new URL(parsed.value.normalizedUrl);
+  const u = new URL(url);
   const hostname = bareHostname(u).toLowerCase().replace(/\.$/, "");
   /** The hostname stays out: .pl, .py and .sh are ccTLDs. */
   const named = decodeFully(`${u.pathname}${u.search}`)
