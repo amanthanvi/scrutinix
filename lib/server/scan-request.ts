@@ -55,10 +55,7 @@ export async function parseScanRequest(
 }
 
 function parseSingleBody(body: unknown): ScanRequestOutcome {
-  const url =
-    body && typeof body === "object" && "url" in body
-      ? (body as { url: unknown }).url
-      : undefined;
+  const url = (body as { url?: unknown } | null)?.url;
 
   if (typeof url !== "string") {
     return reject(
@@ -77,10 +74,7 @@ function parseSingleBody(body: unknown): ScanRequestOutcome {
 }
 
 function parseBatchBody(body: unknown): ScanRequestOutcome {
-  const urls =
-    body && typeof body === "object" && "urls" in body
-      ? (body as { urls: unknown }).urls
-      : undefined;
+  const urls = (body as { urls?: unknown } | null)?.urls;
 
   if (!Array.isArray(urls)) {
     return reject(
@@ -135,62 +129,32 @@ function checkOrigin(request: Request): ScanRequestOutcome | null {
   if (!origin) {
     return null;
   }
-  if (origin === "null") {
-    return rejectCrossOrigin();
+
+  const { protocol } = new URL(request.url);
+  const host = request.headers.get("host") ?? "";
+  // A malformed value has no origin (null), so it allows nothing.
+  const allowedOrigins = [
+    httpOrigin(request.url),
+    /[\\/@?#\s]/.test(host) ? null : httpOrigin(`${protocol}//${host}`),
+    httpOrigin(getEnv().NEXT_PUBLIC_APP_URL ?? ""),
+  ];
+  const requestOrigin = httpOrigin(origin);
+  if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+    return null;
   }
 
-  let requestOrigin: string;
-  try {
-    requestOrigin = toHttpOrigin(origin);
-  } catch {
-    return rejectCrossOrigin();
-  }
-
-  const allowedOrigins = new Set<string>();
-  let requestUrl: URL | null = null;
-
-  try {
-    requestUrl = new URL(request.url);
-    allowedOrigins.add(toHttpOrigin(request.url));
-  } catch {
-    // request.url is always absolute in route handlers; ignore otherwise.
-  }
-
-  const host = request.headers.get("host")?.trim();
-  if (host && requestUrl && !/[\\/@?#\s]/.test(host)) {
-    try {
-      allowedOrigins.add(toHttpOrigin(`${requestUrl.protocol}//${host}`));
-    } catch {
-      // Invalid Host header; the other deployment origins still apply.
-    }
-  }
-
-  const appUrl = getEnv().NEXT_PUBLIC_APP_URL;
-  if (appUrl) {
-    try {
-      allowedOrigins.add(toHttpOrigin(appUrl));
-    } catch {
-      // Malformed configured URL; the request-derived origins still apply.
-    }
-  }
-
-  return allowedOrigins.has(requestOrigin) ? null : rejectCrossOrigin();
-}
-
-function toHttpOrigin(value: string) {
-  const parsed = new URL(value);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new TypeError("Origin must use HTTP or HTTPS.");
-  }
-  return parsed.origin.toLowerCase();
-}
-
-function rejectCrossOrigin(): ScanRequestOutcome {
   return reject(
     403,
     "cross_origin_forbidden",
     "Cross-origin scan requests are not allowed.",
   );
+}
+
+function httpOrigin(value: string): string | null {
+  const url = URL.parse(value);
+  return url?.protocol === "http:" || url?.protocol === "https:"
+    ? url.origin
+    : null;
 }
 
 function reject(

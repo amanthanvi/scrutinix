@@ -5,8 +5,6 @@ import type { AnalysisResult } from "@/lib/domain/types";
 import { server } from "@/tests/setup/msw.server";
 
 export interface JsonRequestOptions {
-  origin?: string;
-  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -23,12 +21,9 @@ export function scanRequest(
   body: unknown,
   options: JsonRequestOptions = {},
 ): Request {
-  return new Request(`${options.origin ?? "http://localhost"}${path}`, {
+  return new Request(`http://localhost${path}`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...options.headers,
-    },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
     ...(options.signal ? { signal: options.signal } : {}),
   });
