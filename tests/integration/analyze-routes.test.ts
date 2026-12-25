@@ -5,6 +5,7 @@ import { PublicError } from "@/lib/domain/public-error";
 import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { verifySharePayload } from "@/lib/server/share-signing";
+import { runDnsSignal } from "@/lib/server/signals/dns";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";
 import { runSslSignal } from "@/lib/server/signals/ssl";
 import {
@@ -208,8 +209,9 @@ describe("analysis routes", () => {
       { url: "example.com" },
       {
         headers: {
-          host: "127.0.0.1:3000",
-          origin: "http://127.0.0.1:3000",
+          // Not the app URL the test setup allows (port 3000).
+          host: "127.0.0.1:4000",
+          origin: "http://127.0.0.1:4000",
         },
       },
     );
@@ -516,6 +518,41 @@ describe("analysis routes", () => {
     });
   });
 
+  it("treats a DNS lookup that got no answer as lost coverage, never cached", async () => {
+    installAnalyzeHandlers();
+    const warning = "The DNS lookup for MX records got no answer.";
+    vi.mocked(runDnsSignal).mockResolvedValueOnce({
+      subjectType: "hostname",
+      addresses: ["93.184.216.34"],
+      cnames: [],
+      mx: [],
+      txt: [],
+      nameservers: [],
+      reverseHostnames: [],
+      anomalies: [],
+      observations: [],
+      unanswered: ["MX"],
+      warnings: [warning],
+    });
+
+    const firstEvents = await scanEvents({ url: "mx-timeout.example" });
+    const secondEvents = await scanEvents({ url: "mx-timeout.example" });
+
+    const first = firstEvents.at(-1)?.result;
+    expect(first?.metadata).toMatchObject({ partialFailure: true });
+    expect(first?.threatInfo?.limitations).toContain(`DNS Profile: ${warning}`);
+    expect(first?.threatInfo?.confidenceReasons).toContain(
+      "DNS Profile returned only partial results.",
+    );
+    expect(secondEvents[0]).toMatchObject({
+      type: "scan_started",
+      cached: false,
+    });
+    expect(secondEvents.at(-1)?.result).toMatchObject({
+      metadata: { cacheHit: false, partialFailure: false },
+    });
+  });
+
   it("replays signal_result events and sets cached on cache hits", async () => {
     installAnalyzeHandlers();
 
@@ -691,6 +728,7 @@ describe("analysis routes", () => {
 
   it("stops dispatching queued URLs after the client disconnects", async () => {
     vi.resetModules();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const runAnalysis = vi.fn(
       async (
         _target: unknown,
@@ -736,7 +774,14 @@ describe("analysis routes", () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
 
     expect(runAnalysis).toHaveBeenCalledTimes(3);
+    // An ordinary cancel is not an internal failure.
+    expect(
+      errorSpy.mock.calls.filter(([line]) =>
+        String(line).includes("batch.failed"),
+      ),
+    ).toEqual([]);
 
+    errorSpy.mockRestore();
     vi.doUnmock("@/lib/server/analyze");
     vi.resetModules();
   });

@@ -44,8 +44,8 @@ export async function POST(request: Request) {
         startedAt: new Date().toISOString(),
       });
 
+      const dispatchSignal = AbortSignal.any([request.signal, clientGone]);
       try {
-        const dispatchSignal = AbortSignal.any([request.signal, clientGone]);
         const results = await mapWithConcurrency(
           targets,
           CONCURRENCY,
@@ -107,6 +107,10 @@ export async function POST(request: Request) {
           results: streamOnly ? [] : results,
         });
       } catch (error) {
+        // The visitor cancelled or left: expected, and nobody is listening.
+        if (clientGone.aborted && error === dispatchSignal.reason) {
+          return;
+        }
         const failure = exposeClientError(error, {
           correlationId: batchId,
           summary: "The batch failed unexpectedly.",

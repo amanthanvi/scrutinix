@@ -119,6 +119,62 @@ describe("runDnsSignal", () => {
     ]);
   });
 
+  it("says which lookups got no answer, and never counts them as none", async () => {
+    const fail = (code: string) =>
+      Object.assign(new Error(code), { code }) as never;
+
+    mockEmptyLookups();
+    resolve4Mock.mockResolvedValue(["93.184.216.34"]);
+    // Every lookup answered, most of them "no such record": nothing missing.
+    const complete = await runDnsSignal("https://example.test/");
+    expect(complete).not.toHaveProperty("unanswered");
+    expect(complete).not.toHaveProperty("warnings");
+
+    resolveMxMock.mockRejectedValue(fail("ETIMEOUT"));
+    expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      addresses: ["93.184.216.34"],
+      mx: [],
+      unanswered: ["MX"],
+      warnings: ["The DNS lookup for MX records got no answer."],
+    });
+
+    for (const lookup of [
+      resolve6Mock,
+      resolveCnameMock,
+      resolveNsMock,
+      resolveTxtMock,
+    ]) {
+      lookup.mockRejectedValue(fail("ESERVFAIL"));
+    }
+    expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      unanswered: ["AAAA", "CNAME", "MX", "NS", "TXT"],
+      warnings: [
+        "The DNS lookup for AAAA, CNAME, MX, NS, and TXT records got no answer.",
+      ],
+    });
+  });
+
+  it("tells an address with no reverse DNS from a lookup that got no answer", async () => {
+    const reverseOf = async (code: string) => {
+      reverseMock.mockRejectedValueOnce(
+        Object.assign(new Error(code), { code }),
+      );
+      return runDnsSignal("http://93.184.216.34/");
+    };
+    const NONE = "No reverse DNS hostnames were returned for the IP address.";
+
+    const none = await reverseOf("ENOTFOUND");
+    expect(none.observations).toContain(NONE);
+    expect(none).not.toHaveProperty("warnings");
+
+    const failed = await reverseOf("ESERVFAIL");
+    expect(failed.observations).not.toContain(NONE);
+    expect(failed).toMatchObject({
+      unanswered: ["PTR"],
+      warnings: ["The reverse DNS lookup got no answer."],
+    });
+  });
+
   it("counts address records per family, so a dual-stack name isn't unusual", async () => {
     const ipv4 = (count: number) =>
       Array.from({ length: count }, (_, i) => `142.251.163.${90 + i}`);

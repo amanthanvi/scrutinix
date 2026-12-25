@@ -304,6 +304,12 @@ export const dnsDataSchema = z.object({
   reverseHostnames: stringArray,
   anomalies: stringArray,
   observations: stringArray,
+  /**
+   * Record types ("MX", "PTR") whose lookup got no answer, so an empty list
+   * is not "none"; `warnings` says it in words. Unset when all answered.
+   */
+  unanswered: z.catch(z.optional(stringArray), undefined),
+  warnings: z.catch(z.optional(stringArray), undefined),
   /** Unset when the lookup failed or timed out, or for results saved before it existed. */
   hosting: z.catch(z.optional(hostingNetworkSchema), undefined),
 });

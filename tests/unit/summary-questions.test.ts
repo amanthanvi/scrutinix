@@ -833,7 +833,7 @@ describe("Where does it lead?", () => {
     const destination = byId(ask(signals), "destination");
     expect(destination).toMatchObject({
       answer:
-        "We followed 3 redirects, through example.net, but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
+        "We saw 3 redirects, through example.net, but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
       why: "Without encryption, others on the network can read or change what you see.",
     });
     // Where it was heading is never named as where it ends.
@@ -1121,6 +1121,18 @@ describe("What does DNS show?", () => {
     expect(buildThreatAssessment(signals).verdict).toBe("safe");
     expect(byId(ask(signals), "other").why).toBe(
       "Ordinary DNS is common to good and bad sites alike.",
+    );
+  });
+
+  it("claims only the records it could check when a lookup got no answer", () => {
+    const signals = cleanSignals();
+    signals.dns.data = {
+      ...signals.dns.data!,
+      unanswered: ["MX"],
+      warnings: ["The DNS lookup for MX records got no answer."],
+    };
+    expect(byId(ask(signals), "other").answer).toContain(
+      "Nothing unusual in the DNS records we could check.",
     );
   });
 

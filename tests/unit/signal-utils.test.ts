@@ -111,7 +111,7 @@ describe("the redirect finding", () => {
       ],
     });
     expect(finding(blocked)).toBe(
-      "We followed 1 redirect but couldn't reach the end.",
+      "We saw 1 redirect but couldn't reach the end.",
     );
 
     const silent = buildRedirectData({
@@ -274,6 +274,31 @@ describe("evidence rows", () => {
         "5 records: SPF, Google site verification, Microsoft 365 verification, domain verification, and 1 other",
     });
     expect(JSON.stringify(rows)).not.toMatch(/located|abc|xyz|opaque/);
+  });
+
+  it("never prints a DNS lookup that got no answer as none", () => {
+    const warnings = ["The DNS lookup for A and MX records got no answer."];
+    const failed = buildDns({
+      addresses: [],
+      cnames: ["edge.example-cdn.net"],
+      unanswered: ["A", "MX"],
+      warnings,
+    });
+    expect(rowsOf(getSignalDetailEntries("dns", failed, NOW))).toMatchObject({
+      "A records": "Couldn't check",
+      "MX records": "Couldn't check",
+      Warnings: warnings[0],
+    });
+    expect(
+      getSignalSummary("dns", { ...failed, addresses: ["93.184.216.34"] }),
+    ).toBe("1 address; we couldn't check for mail records.");
+
+    // Another record's failure leaves these answers alone.
+    const txtOnly = buildDns({ unanswered: ["TXT"], warnings });
+    expect(
+      rowsOf(getSignalDetailEntries("dns", txtOnly, NOW))["MX records"],
+    ).toBe("None");
+    expect(getSignalSummary("dns", txtOnly)).toBe("1 address, 0 mail records.");
   });
 
   it("omits empty DNS rows and words the hosting edge cases", () => {

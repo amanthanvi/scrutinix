@@ -155,7 +155,14 @@ export function getSignalSummary(
         return "We found no address for this name.";
       }
 
-      return `${countOf(d.addresses?.length ?? 0, "address", "addresses")}, ${countOf(d.mx?.length ?? 0, "mail record")}.`;
+      const addresses = countOf(
+        d.addresses?.length ?? 0,
+        "address",
+        "addresses",
+      );
+      return d.unanswered?.includes("MX")
+        ? `${addresses}; we couldn't check for mail records.`
+        : `${addresses}, ${countOf(d.mx?.length ?? 0, "mail record")}.`;
     }
     case "redirectChain": {
       const d = data as RedirectData;
@@ -171,7 +178,7 @@ export function getSignalSummary(
       }
       if (!d.reachable) {
         return d.totalHops > 0
-          ? `We followed ${countOf(d.totalHops, "redirect")} but couldn't reach the end.`
+          ? `We saw ${countOf(d.totalHops, "redirect")} but couldn't reach the end.`
           : "The site didn't respond when we tried to open it.";
       }
 
@@ -430,8 +437,16 @@ export function getSignalDetailEntries(
     }
     case "dns": {
       const d = data as DNSData;
+      // An empty list means "none" only when the lookup answered.
+      const noRecords = (...types: string[]) =>
+        types.some((type) => d.unanswered?.includes(type))
+          ? "Couldn't check"
+          : "None";
       const entries: DetailEntry[] = [
-        { label: "A records", value: d.addresses?.join(", ") || "None" },
+        {
+          label: "A records",
+          value: d.addresses?.join(", ") || noRecords("A", "AAAA"),
+        },
       ];
       if (d.hosting) {
         entries.push({
@@ -442,7 +457,10 @@ export function getSignalDetailEntries(
       if (d.cnames?.length) {
         entries.push({ label: "CNAME", value: d.cnames.join(", ") });
       }
-      entries.push({ label: "MX records", value: d.mx?.join(", ") || "None" });
+      entries.push({
+        label: "MX records",
+        value: d.mx?.join(", ") || noRecords("MX"),
+      });
       if (d.nameservers?.length) {
         entries.push({ label: "Nameservers", value: d.nameservers.join(", ") });
       }
@@ -463,6 +481,9 @@ export function getSignalDetailEntries(
       }
       if (d.observations?.length) {
         entries.push({ label: "Notes", value: d.observations.join(" ") });
+      }
+      if (d.warnings?.length) {
+        entries.push({ label: "Warnings", value: d.warnings.join(" ") });
       }
       return entries;
     }

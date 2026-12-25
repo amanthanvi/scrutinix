@@ -551,7 +551,8 @@ function answerDestination({
       : `${lead} to an address that isn't a valid link, so we can't confirm where it finally leads.`;
   } else if (!finished) {
     const through = via.length > 0 ? `, through ${formatList(via)},` : "";
-    route = `We followed ${redirects ?? "the link"}${through} but couldn't reach the end, so we can't confirm where it finally leads.`;
+    // Seen, not followed: the last one's address may never have been opened.
+    route = `${redirects ? `We saw ${redirects}` : "We followed the link"}${through} but couldn't reach the end, so we can't confirm where it finally leads.`;
   } else if (endsElsewhere && registeredDomainOf) {
     const through =
       via.length > 0 ? `, passing through ${formatList(via)}` : "";
@@ -967,7 +968,9 @@ function answerOther({ signals, now }: Context): Answer {
   const records =
     addressing || anomalies.length > 0
       ? sentences([addressing, ...anomalies])
-      : "Nothing unusual in its DNS records.";
+      : data.warnings?.length
+        ? "Nothing unusual in the DNS records we could check."
+        : "Nothing unusual in its DNS records.";
 
   // The network's registered country, never where the server is.
   const hosting = data.hosting;
