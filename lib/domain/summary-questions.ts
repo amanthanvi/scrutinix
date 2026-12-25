@@ -597,10 +597,10 @@ function labelWord(label: ClassificationFinding["label"]): string {
 }
 
 /**
- * The link pattern model and structure checks, by name. Each member is described from its own reading, and agreement
- * is claimed only when the readings match: the combined reading (what the
- * engine scores) can differ from either, so it is a separate sentence
- * whenever it isn't already implied.
+ * The link pattern model and structure checks, by name. Each member is
+ * described from its own reading, and agreement is claimed only when the
+ * readings match: the combined reading (what the engine scores) can differ
+ * from either, so it is a separate sentence whenever it isn't implied.
  */
 function describePattern(signals: SignalResults): {
   text: string;
