@@ -26,6 +26,8 @@ describe("a result card for a look-alike login name", () => {
       });
       const response = new ImageResponse(
         ResultCard({
+          waterline:
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/>",
           verdict: "safe",
           tone: "suspicious",
           imperative: "Don't sign in or enter details here.",

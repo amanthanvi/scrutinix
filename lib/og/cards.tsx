@@ -1,3 +1,6 @@
+import type { CSSProperties } from "react";
+
+import { cellNames } from "@/components/scrutinix/signal-cell";
 import { SCANNER_LEAD } from "@/lib/domain/copy";
 import { LIGHTHOUSE_PATH, MARK_SIZE } from "@/lib/brand-mark";
 import {
@@ -40,12 +43,7 @@ const C = {
 /** The display face: the page's `--font-display`. */
 const SERIF = "Newsreader";
 
-/**
- * The ramp with its shapes, as in `app/scrutinix.css`: flagged solid,
- * caution hatched, found-nothing a thin dash, partial a centred short
- * block (never a length that reads as progress), failed an outline,
- * didn't-apply a dashed outline, running the bare track.
- */
+/** The strip's shapes, as in `app/scrutinix.css`. */
 type CellShape =
   "solid" | "hatch" | "dash" | "partial" | "outline" | "dashed" | "empty";
 
@@ -68,16 +66,14 @@ const BAND: Record<Verdict, { surface: string; ink: string }> = {
   error: { surface: "#faebe7", ink: "#82493f" },
 };
 
-const CELL_NAMES = [
-  "VirusTotal",
-  "Link pattern",
-  "Safe Browsing",
-  "Threat feeds",
-  "Certificate",
-  "Registration",
-  "DNS",
-  "Redirects",
-] as const;
+/** What a shape draws inside its cell; an outline or bare track, nothing. */
+const MARK: Partial<Record<CellShape, CSSProperties>> = {
+  solid: { width: "100%", height: "100%" },
+  hatch: { width: "100%", height: "100%" },
+  // A centred block, never a length that reads as progress.
+  partial: { width: "40%", height: "60%", borderRadius: 2 },
+  dash: { width: "52%", height: 5, borderRadius: 2 },
+};
 
 function Brand() {
   return (
@@ -107,6 +103,7 @@ function Strip({ signature }: { signature: readonly Severity[] }) {
       {signalNames.map((name, index) => {
         const { shape, color } = CELL[signature[index] ?? "pending"];
         const outlined = shape === "outline" || shape === "dashed";
+        const mark = MARK[shape];
         return (
           <div
             key={name}
@@ -121,6 +118,7 @@ function Strip({ signature }: { signature: readonly Severity[] }) {
               style={{
                 display: "flex",
                 alignItems: "center",
+                justifyContent: "center",
                 height: 22,
                 borderRadius: 3,
                 overflow: "hidden",
@@ -130,54 +128,17 @@ function Strip({ signature }: { signature: readonly Severity[] }) {
                   : "none",
               }}
             >
-              {shape === "solid" ? (
+              {mark ? (
                 <div
-                  style={{ width: "100%", height: "100%", background: color }}
+                  style={
+                    shape === "hatch"
+                      ? {
+                          ...mark,
+                          backgroundImage: `repeating-linear-gradient(-45deg, ${color} 0px, ${color} 5px, transparent 5px, transparent 9px)`,
+                        }
+                      : { ...mark, background: color }
+                  }
                 />
-              ) : shape === "partial" ? (
-                <div
-                  style={{
-                    display: "flex",
-                    width: "100%",
-                    height: "100%",
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "40%",
-                      height: "60%",
-                      borderRadius: 2,
-                      background: color,
-                    }}
-                  />
-                </div>
-              ) : shape === "hatch" ? (
-                <div
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    backgroundImage: `repeating-linear-gradient(-45deg, ${color} 0px, ${color} 5px, transparent 5px, transparent 9px)`,
-                  }}
-                />
-              ) : shape === "dash" ? (
-                <div
-                  style={{
-                    display: "flex",
-                    width: "100%",
-                    justifyContent: "center",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "52%",
-                      height: 5,
-                      borderRadius: 2,
-                      background: color,
-                    }}
-                  />
-                </div>
               ) : null}
             </div>
             <div
@@ -188,7 +149,7 @@ function Strip({ signature }: { signature: readonly Severity[] }) {
                 whiteSpace: "nowrap",
               }}
             >
-              {CELL_NAMES[index]}
+              {cellNames[name]}
             </div>
           </div>
         );
@@ -197,11 +158,6 @@ function Strip({ signature }: { signature: readonly Severity[] }) {
   );
 }
 
-/**
- * The registered domain in the display serif, as on the page: one line,
- * set smaller, or shortened in the middle of its label, when it is long
- * (`fitRegisteredDomain`).
- */
 function RegisteredDomain({ domain }: { domain: string }) {
   const { text, size } = fitRegisteredDomain(domain);
   return (
@@ -230,10 +186,8 @@ const SENTENCE_BASELINE = baselineOf(
 );
 
 /**
- * A look-alike states its owner once, in place of the domain line: the
- * shared `ownershipSentence`, with both domains in mono and the owner
- * emphasised, so each domain appears exactly once on the card. One row,
- * or two broken at its comma when it is too wide (`layOutOwnership`).
+ * A look-alike states its owner in place of the domain line, so each domain
+ * appears exactly once on the card.
  */
 function OwnershipLine({
   domain,
@@ -289,7 +243,6 @@ export const DEFAULT_CARD_HEADLINE = [
   "what it says it is?",
 ] as const;
 
-/** The default card: what Scrutinix does, in the product's own voice. */
 export const HARBOR_HEIGHT = 284;
 
 export function DefaultCard({ harbor }: { harbor: string }) {
@@ -358,7 +311,6 @@ export function DefaultCard({ harbor }: { harbor: string }) {
   );
 }
 
-/** A shared result: verdict band, the instruction, the owner, the strip. */
 export function ResultCard({
   waterline,
   verdict,
@@ -369,8 +321,8 @@ export function ResultCard({
   signature,
   capturedAt,
 }: {
-  /** The local one-ink SVG also used as a mask in the report. */
-  waterline?: string;
+  /** The local one-ink SVG. Satori needs its colour baked in. */
+  waterline: string;
   verdict: Verdict;
   /** `getVerdictGuidance().tone`: a look-alike Safe takes the caution band. */
   tone: Verdict;
@@ -381,15 +333,12 @@ export function ResultCard({
   capturedAt: string;
 }) {
   const band = BAND[tone];
-  const date = new Date(capturedAt);
-  const when = Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleDateString("en-US", {
-        timeZone: "UTC",
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+  const when = new Date(capturedAt).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
   return (
     <div
@@ -414,7 +363,7 @@ export function ResultCard({
       >
         <Brand />
         <div style={{ display: "flex", fontSize: 22, color: C.soft }}>
-          {when ? `Shared result · ${when}` : "Shared result"}
+          {`Shared result · ${when}`}
         </div>
       </div>
 
@@ -429,25 +378,23 @@ export function ResultCard({
           position: "relative",
         }}
       >
-        {waterline ? (
-          // Satori needs the color baked into the SVG. The rightmost 270px
-          // leave room for the full instruction, including Unknown.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={`data:image/svg+xml;base64,${Buffer.from(
-              waterline.replaceAll("currentColor", band.ink),
-            ).toString("base64")}`}
-            width={270}
-            height={84}
-            alt=""
-            style={{
-              position: "absolute",
-              right: 32,
-              bottom: 26,
-              opacity: 0.4,
-            }}
-          />
-        ) : null}
+        {/* The rightmost 270px leave room for the full instruction,
+            including Unknown. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`data:image/svg+xml;base64,${Buffer.from(
+            waterline.replaceAll("currentColor", band.ink),
+          ).toString("base64")}`}
+          width={270}
+          height={84}
+          alt=""
+          style={{
+            position: "absolute",
+            right: 32,
+            bottom: 26,
+            opacity: 0.4,
+          }}
+        />
         <div
           style={{
             display: "flex",

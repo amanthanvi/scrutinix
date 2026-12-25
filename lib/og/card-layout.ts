@@ -4,12 +4,7 @@ import { ownershipSentence } from "@/lib/domain/verdict-guidance";
  * Where the result card (`ResultCard`, 1200 x 630) sets the site a link
  * belongs to, decided before Satori draws it: Satori breaks a line that is
  * too wide wherever it can (a hyphen) and draws past the edge where it
- * can't, and either pushes the strip off the bottom. Every registered
- * domain gets one line: its full size when it fits, a smaller size when it
- * doesn't, and, past the smallest size, an ellipsis in the middle of its
- * own label, so the end that names the site ("…portalnowx.com") always
- * shows. A look-alike's sentence keeps its one line when it fits and
- * otherwise breaks at its comma, with each domain fitted the same way.
+ * can't, and either pushes the strip off the bottom.
  *
  * Widths are measured from the vendored fonts' own advance widths
  * (`tests/unit/og-card-layout.test.ts` reads them back from the files).
@@ -199,7 +194,6 @@ function graphemes(text: string): string[] {
   return Array.from(graphemeSegmenter.segment(text), ({ segment }) => segment);
 }
 
-/** The registered domain line, in the display serif. */
 export const DOMAIN_LINE = { size: 48, minSize: 32 } as const;
 
 export function fitRegisteredDomain(domain: string): FittedDomain {
@@ -231,11 +225,7 @@ export const OWNERSHIP_LINE = {
  * sentence's own pause ("…belongs to <owner>," / "not <brand>."), each
  * domain fitted to what its row leaves (`fitDomain`).
  */
-export function layOutOwnership(
-  owner: string,
-  brand: string,
-  width: number = CARD_TEXT_WIDTH,
-): SentenceRun[][] {
+export function layOutOwnership(owner: string, brand: string): SentenceRun[][] {
   const { prose, minSize } = OWNERSHIP_LINE;
   const sentence = ownershipSentence(owner, brand);
   const ownerAt = sentence.indexOf(owner);
@@ -259,31 +249,31 @@ export function layOutOwnership(
     wordsWidth(before, between, after) +
     textWidth(owner, "mono", OWNERSHIP_LINE.owner) +
     textWidth(brand, "mono", OWNERSHIP_LINE.brand);
-  if (oneLine <= width) {
+  if (oneLine <= CARD_TEXT_WIDTH) {
     return [
       [
         words(before),
-        domainRun(owner, OWNERSHIP_LINE.owner, width),
+        domainRun(owner, OWNERSHIP_LINE.owner, CARD_TEXT_WIDTH),
         words(between),
-        domainRun(brand, OWNERSHIP_LINE.brand, width),
+        domainRun(brand, OWNERSHIP_LINE.brand, CARD_TEXT_WIDTH),
         words(after),
       ],
     ];
   }
   // ", not " breaks after its comma: the pause the sentence already has.
   const space = between.indexOf(" ");
-  const pause = space < 0 ? between : between.slice(0, space);
-  const resume = space < 0 ? "" : between.slice(space + 1);
+  const pause = between.slice(0, space);
+  const resume = between.slice(space + 1);
   const ownerRun = domainRun(
     owner,
     OWNERSHIP_LINE.owner,
-    width - wordsWidth(before, pause),
+    CARD_TEXT_WIDTH - wordsWidth(before, pause),
   );
   // The imitated site is never set larger than the owner.
   const brandRun = domainRun(
     brand,
     Math.min(OWNERSHIP_LINE.brand, ownerRun.size),
-    width - wordsWidth(resume, after),
+    CARD_TEXT_WIDTH - wordsWidth(resume, after),
   );
   return [
     [words(before), ownerRun, words(pause)],

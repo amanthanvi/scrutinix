@@ -123,6 +123,7 @@ describe("GET /og/result", () => {
     const props = {
       verdict: "critical",
       tone: "critical",
+      waterline: "",
       imperative: "Don't open this link.",
       impersonates: null,
       signature: undefined,

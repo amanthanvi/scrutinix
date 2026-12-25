@@ -2,14 +2,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Share-card fonts, read at render time with no network fetch. The display
- * text (headline, verdict, registered domain) is Newsreader,
- * the same two static cuts the page loads, vendored as TTF in
- * fonts/newsreader (SIL OFL 1.1; Satori reads TTF, not WOFF2). Instructions
- * and interface text use the installed Geist package (SIL OFL 1.1), standing
- * in for the page's system sans, which a server can't embed; Geist Mono
- * sets the domains in a look-alike's sentence. `next.config.ts` traces
- * these files into the image routes' function bundles.
+ * Read from disk, never fetched. TTF, because Satori can't read WOFF2. Geist
+ * (SIL OFL 1.1) stands in for the page's system sans, which a server can't
+ * embed. `next.config.ts` traces these files into the image routes.
  */
 const GEIST_DIR = path.join(process.cwd(), "node_modules/geist/dist/fonts");
 const NEWSREADER_DIR = path.join(process.cwd(), "fonts/newsreader");
@@ -17,7 +12,6 @@ const NEWSREADER_DIR = path.join(process.cwd(), "fonts/newsreader");
 const FILES = [
   { name: "Geist", file: "geist-sans/Geist-Regular.ttf", weight: 400 },
   { name: "Geist", file: "geist-sans/Geist-Medium.ttf", weight: 500 },
-  { name: "Geist", file: "geist-sans/Geist-SemiBold.ttf", weight: 600 },
   { name: "Geist Mono", file: "geist-mono/GeistMono-Medium.ttf", weight: 500 },
 ].map((font) => ({ ...font, file: path.join(GEIST_DIR, font.file) }));
 
