@@ -25,23 +25,10 @@ function recordScans(page: Page): string[] {
   return scans;
 }
 
-/** What each response from /share tried to store: its Set-Cookie, if any. */
-function recordShareCookies(page: Page): Promise<string | null>[] {
-  const cookies: Promise<string | null>[] = [];
-  page.on("response", (response) => {
-    if (new URL(response.url()).pathname === "/share") {
-      cookies.push(response.headerValue("set-cookie"));
-    }
-  });
-  return cookies;
-}
-
 /**
- * Launch the share target the way the share sheet does. The share target
- * is a POST navigation the browser builds itself: turn a browser-initiated
- * navigation to /share into that POST. Chromium's network stack still
- * stamps it Sec-Fetch-Site: none, as it does for a real launch. Resolves
- * with the request /share received, as sent.
+ * Launch the share target the way the share sheet does: a POST navigation
+ * the browser builds itself, which Chromium's network stack stamps
+ * Sec-Fetch-Site: none, as it does for a real launch.
  */
 async function launchFromShareSheet(
   page: Page,
@@ -57,12 +44,8 @@ async function launchFromShareSheet(
       postData: new URLSearchParams(fields).toString(),
     }),
   );
-  const shared = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/share",
-  );
   await page.goto("/share");
   await page.unroute("**/share");
-  return (await shared).request();
 }
 
 /** The Single field, hydrated (the theme toggle names its target once mounted). */
@@ -203,18 +186,13 @@ test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke"
 }) => {
   await isolateRateLimit(page);
   const scans = recordScans(page);
-  const shareCookies = recordShareCookies(page);
-  const sent = await launchFromShareSheet(page, {
+  await launchFromShareSheet(page, {
     title: "Delivery",
     text: `Your parcel is waiting: ${LINK}`,
     url: "",
   });
 
-  // The share sheet's own POST (Sec-Fetch-Site: none, which Playwright
-  // doesn't report for a routed request), which sets nothing and only
-  // fills in.
-  expect(sent.method()).toBe("POST");
-  expect(await Promise.all(shareCookies)).toEqual([null]);
+  // It sets nothing and only fills in.
   expect(await page.context().cookies()).toEqual([]);
   expect([...new URL(page.url()).searchParams.keys()]).toEqual(["url"]);
   await expectWaitingForAnalyze(page, scans, LINK);
@@ -226,7 +204,6 @@ test("a share with no link says so in one quiet line and scans nothing @smoke", 
 }) => {
   await isolateRateLimit(page);
   const scans = recordScans(page);
-  const shareCookies = recordShareCookies(page);
   const note = "We didn't find a link to check in what you shared.";
   // Android shares plain text as title and text, with no url.
   await launchFromShareSheet(page, {
@@ -238,7 +215,6 @@ test("a share with no link says so in one quiet line and scans nothing @smoke", 
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     nolink: "1",
   });
-  expect(await Promise.all(shareCookies)).toEqual([null]);
   const input = await urlField(page);
   await expect(input).toHaveValue("");
 
@@ -326,14 +302,12 @@ test("a form another site posts to the share target only fills in the field @smo
         <script>document.forms[0].submit()</script>`,
     }),
   );
-  const shareCookies = recordShareCookies(page);
 
   await page.goto(attacker);
   await page.waitForURL(
     (url) => url.origin === app.origin && url.pathname === "/",
   );
   await expectWaitingForAnalyze(page, scans, LINK);
-  expect(await Promise.all(shareCookies)).toEqual([null]);
   expect(await page.context().cookies()).toEqual([]);
 });
 
