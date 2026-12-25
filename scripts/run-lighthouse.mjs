@@ -27,7 +27,7 @@ const server = spawn(
 let cleanedUp = false;
 let chrome;
 
-const cleanup = async () => {
+const cleanup = () => {
   if (cleanedUp) {
     return;
   }
@@ -47,13 +47,16 @@ const cleanup = async () => {
   }
 };
 
-process.on("SIGINT", async () => {
-  await cleanup();
+// Every way out, a failed launch or audit included, stops both processes.
+process.on("exit", cleanup);
+
+process.on("SIGINT", () => {
+  cleanup();
   process.exit(130);
 });
 
-process.on("SIGTERM", async () => {
-  await cleanup();
+process.on("SIGTERM", () => {
+  cleanup();
   process.exit(143);
 });
 
@@ -95,7 +98,7 @@ for (let run = 1; run <= numberOfRuns; run += 1) {
   );
 
   if (!runnerResult?.report || !runnerResult.lhr) {
-    await cleanup();
+    cleanup();
     throw new Error(`Lighthouse run ${run} did not return a report.`);
   }
 
@@ -130,7 +133,7 @@ for (const [assertionKey, [level, options]] of Object.entries(
   }
 }
 
-await cleanup();
+cleanup();
 
 if (failures.length > 0) {
   for (const failure of failures) {
@@ -163,7 +166,7 @@ async function waitForServer() {
     await sleep(POLL_INTERVAL_MS);
   }
 
-  await cleanup();
+  cleanup();
   throw new Error(`Timed out waiting for ${BASE_URL} after ${TIMEOUT_MS}ms.`);
 }
 

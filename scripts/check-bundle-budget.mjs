@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -55,11 +56,14 @@ async function main() {
     ],
     { stdio: "ignore" },
   );
+  const exited = once(server, "exit");
+  // A server killed by a signal has a null exitCode.
+  const running = () => server.exitCode === null && server.signalCode === null;
   let browser;
   try {
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (server.exitCode !== null)
+      if (!running())
         throw new Error("Budget server exited before it was ready.");
       try {
         ready = (await fetch(origin, { signal: AbortSignal.timeout(1000) })).ok;
@@ -107,14 +111,13 @@ async function main() {
     }
   } finally {
     await browser?.close();
-    if (server.exitCode === null) {
-      server.kill("SIGTERM");
-      await once(server, "exit");
-    }
+    if (running()) server.kill("SIGTERM");
+    await exited;
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Real paths, or a symlinked checkout would pass without measuring.
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
