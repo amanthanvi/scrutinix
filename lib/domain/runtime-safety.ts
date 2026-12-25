@@ -75,7 +75,9 @@ export function sanitizeBatchEvent(value: unknown): ParsedBatchEvent | null {
 /**
  * Parse a `?shared=` value. Accepts both encodings that have shipped
  * (URI-encoded and raw JSON inside base64) and validates the result, so a
- * tampered or truncated link yields null rather than a broken view.
+ * tampered or truncated link yields null rather than a broken view. Raw
+ * JSON is tried first: URI-encoded JSON starts with "%7B" and never parses
+ * as it stands, but decoding raw JSON would rewrite the escapes in its URL.
  */
 export function decodeSharedSnapshot(
   payload: string | null | undefined,
@@ -92,9 +94,9 @@ export function decodeSharedSnapshot(
   try {
     const decoded = atob(payload);
     try {
-      return parse(decodeURIComponent(decoded));
-    } catch {
       return parse(decoded);
+    } catch {
+      return parse(decodeURIComponent(decoded));
     }
   } catch {
     return null;

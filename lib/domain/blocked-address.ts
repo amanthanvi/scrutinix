@@ -1,6 +1,12 @@
 const PRIVATE_HOSTS = new Set(["localhost", "0.0.0.0", "::1"]);
 
 /**
+ * Endings no public site can have: this computer (RFC 6761), the local
+ * network (RFC 6762, RFC 8375) and ICANN's ending for private use.
+ */
+const PRIVATE_ENDINGS = [".localhost", ".local", ".home.arpa", ".internal"];
+
+/**
  * The DNS signal's note when it dropped private or reserved addresses. The
  * Summary reads it to say a name points only to private addresses rather
  * than nowhere.
@@ -43,11 +49,17 @@ const IPV6_BLOCKED_SUBNETS = [
   ["ff00::", 8],
 ] as const;
 
-/** True for localhost, *.local, and reserved / private / multicast IP literals. */
+/**
+ * True for localhost, names under a private ending (app.localhost,
+ * printer.local), and reserved / private / multicast IP literals.
+ */
 export function isBlockedHostname(hostname: string) {
   const normalized = normalizeHostname(hostname);
 
-  if (PRIVATE_HOSTS.has(normalized) || normalized.endsWith(".local")) {
+  if (
+    PRIVATE_HOSTS.has(normalized) ||
+    PRIVATE_ENDINGS.some((ending) => normalized.endsWith(ending))
+  ) {
     return true;
   }
 

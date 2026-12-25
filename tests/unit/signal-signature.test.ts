@@ -191,10 +191,17 @@ describe("shared snapshots", () => {
     }
   });
 
-  it("still parses links shared before the signature existed", () => {
+  it.each([
+    "https://evil.example/",
+    // Escapes in the link are the link's own. Decoding them would open
+    // another address, or none.
+    "https://evil.example/a%20b",
+    "https://evil.example/a%2Fb?q=100%",
+    "https://evil.example/%22%7D",
+  ])("still parses %s, shared before the signature existed", (url) => {
     const old = {
       verdict: "malicious",
-      url: "https://evil.example/",
+      url,
       summary: "URLhaus flagged this link.",
       capturedAt: "2026-03-01T00:00:00.000Z",
     };

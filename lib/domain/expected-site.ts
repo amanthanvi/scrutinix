@@ -65,9 +65,15 @@ function expectedIp(parse: ParseHostname, expected: string): string | null {
  * The registered domain of something typed as a domain or link
  * ("paypal.com", "www.paypal.com", "https://paypal.com/login"), worked out
  * exactly as the link's own anatomy is (private suffixes included, so
- * "you.github.io" is its own site), or null if it isn't one.
+ * "you.github.io" is its own site), or null if it isn't one. A name can
+ * hold a dot too (E.ON, Dr.Martens), so without "https://" it needs an
+ * ending sites really use, or to be the link's own domain (`owner`).
  */
-function expectedDomain(parse: ParseHostname, expected: string): string | null {
+function expectedDomain(
+  parse: ParseHostname,
+  expected: string,
+  owner?: string,
+): string | null {
   if (/\s/.test(expected) || !expected.includes(".")) return null;
   const withScheme = HAS_SCHEME.test(expected)
     ? expected
@@ -78,15 +84,24 @@ function expectedDomain(parse: ParseHostname, expected: string): string | null {
   } catch {
     return null;
   }
-  if (!parse(hostname, { allowPrivateDomains: true }).domain) return null;
-  return registrableDomainOf(parse, hostname);
+  const { domain, isIcann, isPrivate } = parse(hostname, {
+    allowPrivateDomains: true,
+  });
+  if (!domain) return null;
+  const isAddress =
+    HAS_SCHEME.test(expected) || isIcann || isPrivate || domain === owner;
+  return isAddress ? registrableDomainOf(parse, hostname) : null;
 }
 
 /** Only a registered domain or a literal IP can survive submission.
  * Discard paths, queries and names that cannot identify a site. */
-export function expectedAddress(parse: ParseHostname, value: string) {
+export function expectedAddress(
+  parse: ParseHostname,
+  value: string,
+  owner?: string,
+) {
   const expected = value.trim();
-  return expectedIp(parse, expected) ?? expectedDomain(parse, expected);
+  return expectedIp(parse, expected) ?? expectedDomain(parse, expected, owner);
 }
 
 export function compareExpectedSite(
@@ -98,7 +113,7 @@ export function compareExpectedSite(
   if (!expected) return null;
   const owner = anatomy.registeredDomain.toLowerCase();
 
-  const domain = expectedAddress(parse, expected);
+  const domain = expectedAddress(parse, expected, owner);
   if (domain) {
     if (domain === owner) {
       return { outcome: "match", sentence: `Matches ${domain}.` };
