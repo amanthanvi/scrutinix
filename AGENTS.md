@@ -46,13 +46,32 @@ Project-local operating notes for agents working in this repository. Keep this f
 - Build: `npm run build`
 - Lighthouse: `npm run lighthouse`
 - Security audit: `npm audit`
-- Verify the running app: `npm run verify:launch`, then `npm run verify:doctor`, `npm run verify:smoke` or `npm run verify:drive`, then `npm run verify:cleanup`. The skill's own tests: `npm run verify:check`
 
 ## Verification
 
-Drive the local scanner with `.agents/skills/verify-scrutinix/SKILL.md` (linked from `.cursor/skills/verify-scrutinix`). `verify:launch` starts a detached supervisor (`scripts/supervisor.mjs`) that runs `next dev` in its own process group with `SCRUTINIX_TEST_FIXTURES=1` and the published e2e share key (as `scripts/run-e2e.mjs` does), so shares are signed in this loop and never with a real key. Evidence stays in `/tmp/scrutinix-verify/evidence` after cleanup. The supervisor answers on a `0600` socket in the `0700` state directory, authenticated with a per-run token kept in `run.json`. Cleanup asks it to stop, and it signals only its own process group. Cleanup never signals a pid itself, and nothing is stopped by name, pattern, cwd, or tmux session. A process that leaves the group (`setsid`, a detached spawn) is not stopped; after a stop, cleanup reports anything still answering on the run's socket or port as incomplete, names it, and exits 1. Launch and cleanup hold an `O_EXCL` lock on the state directory (`verify.lock`), never taken over when stale. Doctor reports a server as owned only when the supervisor proves the token and a process in its group holds the probed `127.0.0.1` port. Every command checks the state directory and `run.json` (owner, mode, no symlinks, every path component and symlink step) before reading them, and refuses otherwise. Commands take `--port <n>`, never a URL; use `npm --silent run …` so npm does not echo arguments. Subprocess output goes to `0600` logs in the state directory and commands print only fixed messages and summaries, never a log excerpt; diagnostics print only pid, start time, executable, and cwd. `verify:launch` snapshots `next-env.d.ts` (which `next dev` rewrites for `.next/dev`); `verify:cleanup` restores that snapshot only when the file still matches what the run wrote. Otherwise it leaves the file and warns. Leave generated edits out of commits.
+`npm run test:e2e` checks the running app. It builds, starts its own server on the offline fixtures, runs `tests/e2e` and stops that server. Several checkouts share this machine, so give each run a free port (`E2E_PORT=<port>`). It refuses a port that something else is serving. `npm run lighthouse` has no such check, so give it a free `LIGHTHOUSE_PORT` too. Narrow a run with `-- tests/e2e/<file>.spec.ts` or `-- -g "<title>"`. When a change needs a browser to prove it, add the assertion there instead of building a second harness.
 
-The feature map at `.agents/skills/verify-scrutinix/references/features/README.md` is the regression sweep order. Every pull request, Dependabot's included, needs a Proof section in its body before merge, under the contract in the skill's "How to report": the full head SHA, the Audit and Verify job URLs for that head, Greptile's status for that head, and the exact commands, screenshot or download paths under the evidence directory that survive cleanup (Playwright traces and HTML reports stay local: they hold raw test output), the result of each command, and `INCONCLUSIVE` when a step could not run. Live provider calls are `INCONCLUSIVE` in this loop. The `Proof` workflow (`scripts/check-pr-proof.mjs`) fails until that section quotes the current head SHA in full; for a Dependabot pull request the merging agent appends it to the body. Repo auto-merge is off, and no workflow merges anything.
+To look at the app by hand, run the dev server on the same fixtures:
+
+```bash
+SCRUTINIX_TEST_FIXTURES=1 UPSTASH_REDIS_REST_URL= KV_REST_API_URL= npm run dev -- --hostname 127.0.0.1 --port <free port>
+```
+
+`lib/server/test-fixtures.ts` lists the hostnames and the result each one gives. The blank variables keep fixture verdicts out of a Redis named in `.env.local`. Share links are unsigned in this mode, so they open as not verified. Stop only the server you started, by its own handle, never by name, pattern or port. `next dev` rewrites `next-env.d.ts`, so run `git restore next-env.d.ts` before you commit.
+
+### Proof before merge
+
+Every pull request, Dependabot's included, needs a `### Proof` section in its body before it merges, written for the head that will merge. The `Proof` check (`.github/workflows/proof.yml`, `scripts/check-pr-proof.mjs`) fails until the section under a heading that starts with `Proof` quotes the current head SHA in full. Text in an HTML comment doesn't count. The check reads nothing else, so whoever merges confirms the rest:
+
+- **Head**: the 40-character SHA from `gh pr view <n> --json headRefOid`. A new commit or rebase makes the Proof stale. Replace it.
+- **Audit and Verify**: a link to each job for that head, finished with `success`. A skipped job is not a pass.
+- **Review**: what Greptile found on that head and how each finding was settled, or that it was skipped and why. A green bot check that says skipped, rate limited or no files to review is not a review.
+- **Commands**: each command you ran and its result, plus what you saw if you used the app by hand.
+- **`INCONCLUSIVE`**: anything that could not run, and why. Live provider calls belong here when you used fixtures. A dependency bump with no product change can say so and rest on Verify.
+
+Leave out raw logs, Playwright reports and traces. For Dependabot, the merging agent adds the Proof once Audit and Verify pass, and again after any rebase, which changes the head. After a squash merge, confirm the push run on the new `main` commit. Repo auto-merge is off, and no workflow merges anything.
+
+A pull request runs its own copy of `proof.yml` and `check-pr-proof.mjs`, so review any diff to them as a change to the gate (`.github/CODEOWNERS`).
 
 ### Engine-portable e2e tests
 
@@ -113,8 +132,7 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 
 ## Learned Workspace Facts
 
-- Keep Cursor hook state and local IDE files out of git with `.cursor/*` in `.gitignore`, and keep the `!.cursor/skills/verify-scrutinix` exception so the verification skill symlink stays tracked. If hook state under `.cursor/` was ever tracked, drop it with `git rm -r --cached .cursor` while keeping files on disk.
-- `.gitignore` ignores `.cursor/*` except the `verify-scrutinix` skill symlink. Other Cursor hook state and local rules under that tree stay unversioned.
+- Keep Cursor hook state and local IDE files out of git (`.cursor/` in `.gitignore`). If any of it was ever tracked, drop it with `git rm -r --cached .cursor`, which keeps the files on disk.
 
 ## Self-Correction Log
 
@@ -174,3 +192,4 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 - 2026-10-26: A benign corpus of homepages and neutral paths missed the links people most often bring to a phishing checker. Sign-in, OAuth and account links (long queries, `redirect_uri`, `token=`, `verify`) were almost absent from the model's benign training data, so the first fix still flagged every Microsoft OAuth link, and splitting IDs on `-` left UUID fragments that flagged Microsoft's own documented tenant link. Put sign-in, account and email links in the benign corpus, remove UUIDs whole, and measure malware as well as phishing.
 - 2026-10-25: Satori neither measures nor clamps for you, and `alignItems: "baseline"` lines up box bottoms, not baselines. A long registered domain on the result card wrapped at a hyphen (pushing the strip off the bottom) or ran past the edge, and the old character-count clip cut off the very end that names the site (".com"); mixed serif/mono runs in the look-alike sentence sat 3-5px apart. `lib/og/card-layout.ts` measures with the vendored fonts' own advance widths (`tests/unit/og-card-layout.test.ts` reads them back from the TTFs, so a font swap fails the test), keeps the domain on one line (smaller, then an ellipsis in the middle of its label), and gives each run the line box that puts its baseline on the row's. Geist Mono is 0.6em only for what it draws (`MONO_CHARS`): a look-alike's imitated site can be a decoded login name in any script (`支付宝.com@evil.com`), set by a fallback face, so it is measured as unknown (1.2em) and shortened between graphemes. Render real PNGs after any card change; text-only unit tests can't see either failure.
 - 2026-10-26: Turbopack chunks whole modules, so code that can only run once a lazy chunk is here still ships in the first load if any eager module imports it. `splitLinkAnatomy`, the look-alike brand list and `compareExpectedSite` all take tldts' `parse`, yet rode the home page until they moved into the parser chunk (`lib/client/link-parser.ts`, reached through `getLoadedLinkParser()`); keep eager imports of `link-anatomy.ts` type-only. A DOM test that fails or holds that chunk mocks `@/lib/client/link-parser` itself: with `tldts` mocked beneath it, a retried import of the chunk never re-ran the mock. Read `jsRawBytes` beside `jsGzipBytes` when crediting a change: the header/anatomy chunk merging or splitting moved the gzip total by ~500-700 B on its own (the export split measured -1,073 gzip for -1,017 raw).
+- 2026-12-25: A project skill for driving the app grew to 8,000 lines: a supervisor for `next dev`, tests of that supervisor, and a second Playwright suite that no pull request check ran. It repeated `tests/e2e` and UI changes kept needing matching edits to it (#107, #110, #112, #127), so it was removed and its few unique assertions moved to `tests/e2e`. Extend that suite before you build another harness. A runner that owns its server for one process needs a free-port check, not locks and ownership proofs.

@@ -37,6 +37,9 @@ npm run build
 npm run lighthouse
 ```
 
+The browser tests start their own server and refuse a port already in use. If
+your dev server is on 3000, set `E2E_PORT` to a free one.
+
 GitHub Actions runs the full browser gates on pull requests and pushes to
 `main`. Lighthouse blocks below Performance `0.90` or Accessibility `0.95`;
 its Chromium executable is provisioned explicitly by the workflow.
@@ -61,6 +64,9 @@ its Chromium executable is provisioned explicitly by the workflow.
 - Call out any user-visible behavior changes, provider caveats, or migration
   concerns.
 - Add screenshots only when the UI materially changes.
+- Before the merge, the body needs a `### Proof` section that quotes the full
+  head SHA. The `Proof` check fails without it. See "Proof before merge" in
+  [`AGENTS.md`](./AGENTS.md#proof-before-merge) for the rest of it.
 
 ## Security Issues
 
