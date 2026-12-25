@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  dropRoutes,
   encodeSharedPayload,
   isolateRateLimit,
   ownerSentence,
@@ -11,6 +12,8 @@ import {
   openEditor,
   openScoring,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 const LINK = "https://malicious.scrutinix.test/login";
 

@@ -131,6 +131,17 @@ export function statusRegion(page: Page): Locator {
   return page.locator("p[role='status']");
 }
 
+/**
+ * For `test.afterEach` in a spec whose routes read a response. A chunk can
+ * still be on its way when a test ends (a failed import retries after 1s).
+ * Closing the page then makes `response.text()` throw "Response has been
+ * disposed", which Playwright reports as a failed test. Drop the routes
+ * first, and that late handler's error with them.
+ */
+export async function dropRoutes({ page }: { page: Page }) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 let clientCounter = 0;
 
 /**
