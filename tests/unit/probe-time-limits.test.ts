@@ -24,6 +24,8 @@ vi.mock("@/lib/server/public-network-target", async (importOriginal) => ({
 }));
 
 const servers: net.Server[] = [];
+/** `server.close()` leaves these open, so a failed test must drop them. */
+const sockets = new Set<net.Socket>();
 
 /** Listens, and resolves `busy` once a client has been kept waiting. */
 async function listen(onSocket: (socket: net.Socket) => void) {
@@ -32,6 +34,7 @@ async function listen(onSocket: (socket: net.Socket) => void) {
     markBusy = resolve;
   });
   const server = net.createServer((socket) => {
+    sockets.add(socket);
     socket.on("error", () => {});
     onSocket(socket);
     let ticks = 0;
@@ -39,7 +42,10 @@ async function listen(onSocket: (socket: net.Socket) => void) {
       ticks += 1;
       if (ticks === 3) markBusy();
     }, 10);
-    socket.on("close", () => clearInterval(interval));
+    socket.on("close", () => {
+      clearInterval(interval);
+      sockets.delete(socket);
+    });
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -51,9 +57,14 @@ describe("probe time limits", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
-    for (const server of servers.splice(0)) server.close();
+    for (const socket of sockets) socket.destroy();
+    await Promise.all(
+      servers
+        .splice(0)
+        .map((server) => new Promise((resolve) => server.close(resolve))),
+    );
   });
 
   it("stops a redirect probe whose host drips its response headers", async () => {
