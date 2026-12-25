@@ -22,7 +22,9 @@ export async function readBoundedBody(
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
+        // A cloned request tees the stream, and awaiting this could block
+        // until the untouched branch closes.
+        void reader.cancel().catch(() => undefined);
         return null;
       }
       chunks.push(value);

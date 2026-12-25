@@ -1,18 +1,10 @@
 import type { ClassificationFinding } from "@/lib/domain/types";
 
 /**
- * Combine the transformer classifier with the lexical heuristics into one
- * ensemble finding. The notes it adds are shown to people in the Link
- * Pattern Model's details, so they use the same two plain names as that
- * panel's rows (`components/shared/signal-utils.ts`) and the verdict
- * reasons (`lib/domain/verdict.ts`): "link pattern model" and "structure
- * checks", never "transformer" or "lexical heuristics". The transformer
- * carries more weight, but no transformer reading suppresses strong
- * structural evidence from the lexical side - phishing URLs frequently look
- * "clean" to a text model while tripping structural checks - so structure
- * that reads malicious alone stays malicious, and a transformer flag never
- * scores below the structure checks alone (its score is its distance from
- * its bar, so a flag just past the bar is small).
+ * Combines the link pattern model (`transformer`) and the structure checks
+ * (`lexical`). People read the notes, so they use those two names. The model
+ * weighs more, but structure sets a floor: phishing links often look clean
+ * to a text model, and a flag just past the model's bar scores low.
  */
 export function classifyConsensus(
   transformer: ClassificationFinding | null,
@@ -38,16 +30,11 @@ export function classifyConsensus(
   // their reasons lead (the verdict states the first one).
   const structureLed =
     transformer.label === "benign" && lexical.label !== "benign";
-  const disagreementNote =
-    transformer.label !== lexical.label
-      ? structureLed
-        ? [
-            "The link pattern model read this link as normal, but its structure looked risky, so the risk was raised to match the structure.",
-          ]
-        : [
-            "The link pattern model and the structure checks disagreed, so this result is less certain.",
-          ]
-      : ["The link pattern model and the structure checks agreed."];
+  const note = structureLed
+    ? "The link pattern model read this link as normal, but its structure looked risky, so the risk was raised to match the structure."
+    : transformer.label === lexical.label
+      ? "The link pattern model and the structure checks agreed."
+      : "The link pattern model and the structure checks disagreed, so this result is less certain.";
 
   return {
     label:
@@ -60,13 +47,9 @@ export function classifyConsensus(
           ? "risky"
           : "benign",
     score: Number(effectiveRisk.toFixed(2)),
-    reasons: [
-      ...new Set(
-        structureLed
-          ? [...lexical.reasons, ...disagreementNote, ...transformer.reasons]
-          : [...transformer.reasons, ...lexical.reasons, ...disagreementNote],
-      ),
-    ],
+    reasons: structureLed
+      ? [...lexical.reasons, note, ...transformer.reasons]
+      : [...transformer.reasons, ...lexical.reasons, note],
     model: "ensemble",
   } satisfies ClassificationFinding;
 }

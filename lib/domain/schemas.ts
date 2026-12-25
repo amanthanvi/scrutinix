@@ -130,23 +130,14 @@ export const mlSignalDataSchema = z.pipe(
     }
     return value;
   }),
-  z.pipe(
-    z.object({
-      transformerModel: z.catch(z.nullable(classificationFindingSchema), null),
-      lexicalModel: z.catch(classificationFindingSchema, defaultLexicalFinding),
-      consensusLabel: z.catch(
-        z.nullable(z.enum(["benign", "risky", "malicious"])),
-        null,
-      ),
-      consensusScore: z.pipe(finiteNumber(0), z.transform(clamp01)),
-      reasons: stringArray,
-      warnings: stringArray,
-    }),
-    z.transform((value) => ({
-      ...value,
-      consensusLabel: value.consensusLabel ?? value.lexicalModel.label,
-    })),
-  ),
+  z.object({
+    transformerModel: z.catch(z.nullable(classificationFindingSchema), null),
+    lexicalModel: z.catch(classificationFindingSchema, defaultLexicalFinding),
+    consensusLabel: z.catch(z.enum(["benign", "risky", "malicious"]), "benign"),
+    consensusScore: z.pipe(finiteNumber(0), z.transform(clamp01)),
+    reasons: stringArray,
+    warnings: stringArray,
+  }),
 );
 
 export type MLSignalData = z.infer<typeof mlSignalDataSchema>;
@@ -457,27 +448,16 @@ export const threatInfoSchema = z.object({
 
 export type ThreatInfo = z.infer<typeof threatInfoSchema>;
 
-export interface ScanMetadata {
-  scanId: string;
-  startedAt: string;
-  completedAt: string;
+const scanMetadataSchema = z.object({
+  scanId: tolerantString(),
+  startedAt: optionalString,
+  completedAt: optionalString,
   /**
    * When the providers actually ran. Equal to `completedAt` on a fresh
    * scan; a cache hit keeps the original time, so a signed share never
    * claims fresher evidence than it has. Optional for in-memory records;
    * the sanitizer defaults older records to their own `completedAt`.
    */
-  checkedAt?: string;
-  cacheHit: boolean;
-  partialFailure: boolean;
-  signalCount: number;
-  durationMs: number;
-}
-
-const scanMetadataSchema = z.object({
-  scanId: tolerantString(),
-  startedAt: optionalString,
-  completedAt: optionalString,
   checkedAt: optionalString,
   cacheHit: tolerantBoolean(),
   partialFailure: tolerantBoolean(),
@@ -487,6 +467,11 @@ const scanMetadataSchema = z.object({
   ),
   durationMs: nonNegativeNumber,
 });
+
+export type ScanMetadata = z.infer<typeof scanMetadataSchema> & {
+  startedAt: string;
+  completedAt: string;
+};
 
 /** Longest `?shared=` payload accepted anywhere (page, image, history). */
 export const SHARED_PAYLOAD_MAX_LENGTH = 12_000;
@@ -566,21 +551,17 @@ export function parseAnalysisResult(
   };
 }
 
-/**
- * Client-visible error. `message` is either intentional PublicError copy or
- * a generic summary plus `Reference: <id>`. It must not carry exception text.
- */
-export interface ApiError {
-  code: string;
-  message: string;
-  retryable: boolean;
-}
-
 const apiErrorSchema = z.object({
   code: tolerantString("unexpected_error"),
   message: optionalString,
   retryable: tolerantBoolean(),
 });
+
+/**
+ * Client-visible error. `message` is either intentional PublicError copy or
+ * a generic summary plus `Reference: <id>`. It must not carry exception text.
+ */
+export type ApiError = Required<z.infer<typeof apiErrorSchema>>;
 
 export function parseApiError(
   value: unknown,
@@ -590,7 +571,6 @@ export function parseApiError(
   return { ...error, message: error.message ?? fallbackMessage };
 }
 
-// Shaped events and their TypeScript types come from the same definitions.
 // Reject malformed completions, but keep the valid rows of a batch.
 const completedResult = z.pipe(
   z.unknown(),
@@ -654,19 +634,13 @@ export const batchEventSchema = z.discriminatedUnion("type", [
     index: nonNegativeNumber,
     url: z.string().check(z.minLength(1)),
   }),
-  z.pipe(
-    z.object({
-      type: z.literal("url_complete"),
-      // An invalid position must never replace the first result.
-      index: z.int().check(z.gte(0)),
-      url: optionalString,
-      result: completedResult,
-    }),
-    z.transform((event) => ({
-      ...event,
-      url: event.url ?? event.result.url,
-    })),
-  ),
+  z.object({
+    type: z.literal("url_complete"),
+    // An invalid position must never replace the first result.
+    index: z.int().check(z.gte(0)),
+    url: tolerantString(),
+    result: completedResult,
+  }),
   z.object({
     type: z.literal("batch_complete"),
     // Preserve positions when reading older responses. Removing one bad
@@ -689,10 +663,6 @@ export type BatchEvent =
   | { type: "batch_complete"; results: AnalysisResult[] };
 
 /**
- * Shared snapshots ride in a URL query parameter, so unlike stored results
- * this gate is strict: wrong types or oversized fields reject outright.
- */
-/**
  * The eight-cell signature: one per-signal severity in `signalNames` order.
  * Shared snapshots carry it so the shared view and its preview image can
  * draw the strip without the full signal payloads.
@@ -703,13 +673,7 @@ export const signalSignatureSchema = z
 
 export type SignalSignature = z.infer<typeof signalSignatureSchema>;
 
-/**
- * What a result's instruction rests on besides its verdict: four neutral
- * facts, read from the result by `getVerdictBasis`
- * (`lib/domain/verdict-basis.ts`). A share signs them so the recipient's
- * band can word the instruction the way the sender's did; the wording
- * itself is never stored.
- */
+/** What `getVerdictBasis` reads from a result, and a share signs. */
 export const verdictBasisSchema = z.object({
   /** `threatInfo.confidenceLabel`; "low" when there is none. */
   confidence: z.enum(["low", "moderate", "high"]),
@@ -723,16 +687,17 @@ export const verdictBasisSchema = z.object({
 
 export type VerdictBasis = z.infer<typeof verdictBasisSchema>;
 
+/**
+ * Arrives in a URL, so a wrong type or an oversized field rejects outright.
+ * `signature` and `basis` are dropped when malformed and optional, so links
+ * shared before them still parse (and keep the hedged instruction).
+ */
 export const sharedSnapshotSchema = z.object({
   verdict: verdictSchema,
   url: z.string().check(z.maxLength(2048)),
   summary: z.string().check(z.maxLength(600)),
   capturedAt: z.string().check(z.maxLength(128)),
-  // Added with the eight-cell strip; links shared before it still parse.
   signature: z.catch(z.optional(signalSignatureSchema), undefined),
-  // Added so a recipient's instruction matches the sender's. Links shared
-  // before it (or with a malformed basis) still parse and keep the hedged
-  // instruction.
   basis: z.catch(z.optional(verdictBasisSchema), undefined),
 });
 

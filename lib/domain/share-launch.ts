@@ -1,28 +1,12 @@
 import { normalizeUrlInput } from "@/lib/domain/url";
 
-/**
- * Ways a link reaches Scrutinix from outside the page: the installed app's
- * share target (`POST /share`, `app/share/route.ts`) and plain `/?url=`
- * links (bookmarklets, the iOS Shortcut, anyone's page). Every one of them
- * does the same thing: it fills in the Single field and waits for the
- * person to tap Analyze. Nothing starts a scan on its own.
- */
-
-/** The query parameter that prefills the Single field. */
+/** `/?url=` fills in the Single field and never starts a scan. */
 export const PREFILL_PARAM = "url";
 
-/**
- * The flag (`/?nolink=1`) the share target adds when what was shared held
- * no link it could fill in, so the page can say so in one quiet line. It
- * carries nothing from the shared text.
- */
+/** Set by `/share`; it carries nothing from the shared text. */
 export const NO_LINK_PARAM = "nolink";
 
-/**
- * What the page says on `NO_LINK_PARAM`, true whatever reached `/share`
- * without a link to fill in: none at all, a first link that can't be
- * checked, or a body over the limit.
- */
+/** Also true of a link that can't be checked and a body over the limit. */
 export const NO_LINK_NOTE =
   "We didn't find a link to check in what you shared.";
 
@@ -122,12 +106,7 @@ export function linkFromMessage(text: string): string | null {
   )
     return null;
   const link = linkInField(text, false);
-  if (
-    !link ||
-    link === text.trim() ||
-    text.match(/https?:\/\//gi)?.length !== 1
-  )
-    return null;
+  if (!link || text.match(/https?:\/\//gi)?.length !== 1) return null;
   const rest = text.replace(link, "");
   if (/(?:^|[\s<(])(?:[\w-]+\.)+[a-z]{2,}(?=[\s/:),.!?]|$)/i.test(rest))
     return null;
@@ -149,17 +128,12 @@ export function extractSharedLink(fields: SharedFields): string | null {
     [fields.title, false],
   ] as const) {
     const link = linkInField(value, structured);
-    if (!link) continue;
-    const normalized = normalizeUrlInput(link);
-    return normalized.ok ? normalized.value.normalizedUrl : null;
+    if (link) return resolvePrefill(link);
   }
   return null;
 }
 
-/**
- * The link `?url=` prefills, normalized, or null when it is absent or not
- * checkable (which says nothing). It never starts a scan.
- */
+/** The link normalized, or null when it is absent or can't be checked. */
 export function resolvePrefill(
   param: string | null | undefined,
 ): string | null {

@@ -1,30 +1,4 @@
-export type {
-  AnalysisResult,
-  AnalyzeEvent,
-  ApiError,
-  BatchEvent,
-  ClassificationFinding,
-  DNSData,
-  GoogleSafeBrowsingData,
-  HistoryEntry,
-  HostingNetwork,
-  MLSignalData,
-  PageContentFindings,
-  RedirectData,
-  ScanMetadata,
-  SharedSnapshot,
-  SignalPayloadMap,
-  SignalResult,
-  SignalResults,
-  SignalSignature,
-  SSLData,
-  ThreatFeedsData,
-  ThreatInfo,
-  Verdict,
-  VerdictBasis,
-  VirusTotalData,
-  WhoisData,
-} from "@/lib/domain/schemas";
+export type * from "@/lib/domain/schemas";
 
 import type { SignalResult, SignalResults } from "@/lib/domain/schemas";
 
@@ -62,16 +36,12 @@ export const signalLabels: Record<SignalName, string> = {
 export function createPendingSignalResults(): SignalResults {
   const results = {} as Record<SignalName, SignalResult<unknown>>;
   for (const name of signalNames) {
-    results[name] = createPendingSignalResult();
+    results[name] = {
+      status: "pending",
+      data: null,
+      error: null,
+      durationMs: 0,
+    };
   }
   return results as SignalResults;
-}
-
-function createPendingSignalResult<T>(): SignalResult<T> {
-  return {
-    status: "pending",
-    data: null,
-    error: null,
-    durationMs: 0,
-  };
 }

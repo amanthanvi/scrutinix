@@ -23,14 +23,9 @@ import {
 export { sanitizeAnalysisResult };
 
 export function sanitizeHistoryEntry(value: unknown): HistoryEntry | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  const record = value as Record<string, unknown>;
   // Keep missing completions unknown. The browser's save time is a separate
   // fallback and the time of this read says nothing about the scan.
-  const result = sanitizeAnalysisResult(record, "");
+  const result = sanitizeAnalysisResult(value, "");
   if (!result) {
     return null;
   }
@@ -38,6 +33,7 @@ export function sanitizeHistoryEntry(value: unknown): HistoryEntry | null {
   // Legacy results can use the same timestamp for all three fields.
   // Discard impossible dates before they reach the evidence or an export.
   const { metadata } = result;
+  const { savedAt } = value as { savedAt?: unknown };
   const completedAt = historyTimeSchema.parse(metadata.completedAt);
   return {
     ...result,
@@ -47,7 +43,7 @@ export function sanitizeHistoryEntry(value: unknown): HistoryEntry | null {
       completedAt,
       checkedAt: historyTimeSchema.parse(metadata.checkedAt) || completedAt,
     },
-    savedAt: historyTimeSchema.parse(record.savedAt) || completedAt,
+    savedAt: historyTimeSchema.parse(savedAt) || completedAt,
   };
 }
 
@@ -55,11 +51,8 @@ export function sanitizeApiErrorResponse(
   value: unknown,
   fallbackMessage: string,
 ): ApiError {
-  const record =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  return parseApiError(record?.error ?? value, fallbackMessage);
+  const error = (value as { error?: unknown } | null)?.error;
+  return parseApiError(error ?? value, fallbackMessage);
 }
 
 export function sanitizeAnalyzeEvent(value: unknown): AnalyzeEvent | null {

@@ -1,6 +1,6 @@
 import { getEnv } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
-import { readRequestTextWithLimit } from "@/lib/domain/request-body";
+import { readBoundedBody } from "@/lib/server/request-body";
 import { MAX_BATCH_SIZE, MAX_SCAN_BODY_BYTES } from "@/lib/domain/scan-limits";
 import { normalizeUrlInput, type NormalizedUrl } from "@/lib/domain/url";
 import { createApiError } from "@/lib/server/api-error";
@@ -32,22 +32,14 @@ export async function parseScanRequest(
     return originError;
   }
 
-  const declaredLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_SCAN_BODY_BYTES) {
-    return reject(413, "payload_too_large", "Request body is too large.");
-  }
-
-  const bodyResult = await readRequestTextWithLimit(
-    request,
-    MAX_SCAN_BODY_BYTES,
-  );
-  if (!bodyResult.ok && bodyResult.reason === "too_large") {
+  const bytes = await readBoundedBody(request, MAX_SCAN_BODY_BYTES);
+  if (!bytes) {
     return reject(413, "payload_too_large", "Request body is too large.");
   }
 
   let body: unknown;
   try {
-    body = JSON.parse(bodyResult.ok ? bodyResult.text : "");
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     body = null;
   }

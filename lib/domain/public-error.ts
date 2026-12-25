@@ -22,10 +22,7 @@ export class PublicError extends Error {
     message: string,
     options?: { retryable?: boolean; cause?: unknown },
   ) {
-    super(
-      message,
-      options?.cause === undefined ? undefined : { cause: options.cause },
-    );
+    super(message, options);
     this.name = "PublicError";
     this.code = code;
     this.retryable = options?.retryable ?? false;
@@ -33,18 +30,10 @@ export class PublicError extends Error {
 }
 
 export function isPublicError(error: unknown): error is PublicError {
-  if (error instanceof PublicError) {
-    return true;
-  }
-
   return (
     error instanceof Error &&
     "brand" in error &&
-    error.brand === PUBLIC_ERROR_BRAND &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    "retryable" in error &&
-    typeof error.retryable === "boolean"
+    error.brand === PUBLIC_ERROR_BRAND
   );
 }
 

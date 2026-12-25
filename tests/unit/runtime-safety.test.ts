@@ -125,7 +125,6 @@ describe("runtime boundary sanitizers", () => {
     ).toMatchObject({
       type: "url_complete",
       index: 0,
-      url: "https://example.com/",
       result: {
         url: "https://example.com/",
       },

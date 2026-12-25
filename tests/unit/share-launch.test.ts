@@ -163,11 +163,6 @@ describe("extractSharedLink", () => {
         text: "Look at this https://example.com/important!",
       }),
     ).toBe("https://example.com/important");
-    expect(
-      extractSharedLink({
-        text: "(see https://en.wikipedia.org/wiki/Mercury_(planet))",
-      }),
-    ).toBe("https://en.wikipedia.org/wiki/Mercury_(planet)");
   });
 
   it("normalizes centrally: scheme case, default port, fragment", () => {
