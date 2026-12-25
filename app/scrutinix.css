@@ -1548,11 +1548,15 @@
  * each on its own rule, the domain's heavy.
  * ------------------------------------------------------------------- */
 
+/*
+ * Stacked: every phone, and any link with a middle part too short to
+ * carry its caption inline (`a.example.com`), where a caption would either
+ * widen its part and break the link apart or wrap a word per line.
+ */
 .sx-anat {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  row-gap: 1rem;
+  flex-direction: column;
+  row-gap: 0.75rem;
 }
 
 .sx-anat-part {
@@ -1560,35 +1564,28 @@
   min-width: 0;
   max-width: 100%;
   flex-direction: column;
+  border-left: 1px solid var(--sx-text-soft);
+  padding-left: 0.75rem;
+}
+
+.sx-anat-owner {
+  border-left: 3px solid var(--sx-text);
+  padding-left: 0.625rem;
 }
 
 .sx-anat-caption {
-  position: relative;
-  margin: 0.875rem 0.125rem 0;
-  border-top: 1px solid var(--sx-text-soft);
-  padding-top: 0.625rem;
-  /* The caption wraps inside its part's width, never widening it. */
-  contain: inline-size;
+  margin-top: 0.1875rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  letter-spacing: normal;
+  color: var(--sx-text-muted);
 }
 
-.sx-anat-caption::before,
-.sx-anat-caption::after {
-  content: "";
-  position: absolute;
-  top: -7px;
-  width: 1px;
-  height: 6px;
-  background: var(--sx-text-soft);
+.sx-anat-owner .sx-anat-caption {
+  font-weight: 600;
+  color: var(--sx-text);
 }
-
-.sx-anat-caption::before {
-  left: -1px;
-}
-
-.sx-anat-caption::after {
-  right: -1px;
-}
-
 .sx-anat-owner .sx-anat-text {
   align-self: flex-start;
   max-width: 100%;
@@ -1602,26 +1599,66 @@
   box-decoration-break: clone;
 }
 
-.sx-anat-owner .sx-anat-caption {
-  border-top: 2px solid var(--sx-text);
-}
+/* From 40rem the parts sit side by side, each over its caption's bracket. */
+@media (min-width: 40rem) {
+  .sx-anat:not(.sx-anat-stacked) {
+    flex-flow: row wrap;
+    align-items: flex-start;
+    row-gap: 1rem;
 
-.sx-anat-owner .sx-anat-caption::before,
-.sx-anat-owner .sx-anat-caption::after {
-  top: -8px;
-  width: 2px;
-  height: 7px;
-  background: var(--sx-text);
-}
+    .sx-anat-part {
+      border-left: 0;
+      padding-left: 0;
+    }
 
-.sx-anat-owner .sx-anat-caption::before {
-  left: -2px;
-}
+    .sx-anat-caption {
+      position: relative;
+      margin: 0.875rem 0.125rem 0;
+      border-top: 1px solid var(--sx-text-soft);
+      padding-top: 0.625rem;
+      /* The caption wraps inside its part's width, never widening it. */
+      contain: inline-size;
+    }
 
-.sx-anat-owner .sx-anat-caption::after {
-  right: -2px;
-}
+    .sx-anat-caption::before,
+    .sx-anat-caption::after {
+      content: "";
+      position: absolute;
+      top: -7px;
+      width: 1px;
+      height: 6px;
+      background: var(--sx-text-soft);
+    }
 
+    .sx-anat-caption::before {
+      left: -1px;
+    }
+
+    .sx-anat-caption::after {
+      right: -1px;
+    }
+
+    .sx-anat-owner .sx-anat-caption {
+      border-top: 2px solid var(--sx-text);
+    }
+
+    .sx-anat-owner .sx-anat-caption::before,
+    .sx-anat-owner .sx-anat-caption::after {
+      top: -8px;
+      width: 2px;
+      height: 7px;
+      background: var(--sx-text);
+    }
+
+    .sx-anat-owner .sx-anat-caption::before {
+      left: -2px;
+    }
+
+    .sx-anat-owner .sx-anat-caption::after {
+      right: -2px;
+    }
+  }
+}
 /*
  * Inline, a wrapped caption fills its part, so it would run into the next
  * one. Each caption but the last keeps a gap at its end; the brackets
@@ -1720,72 +1757,6 @@
     height: 7px;
     border-inline: 2px solid var(--sx-text);
   }
-}
-
-/*
- * Stacked: every phone, and any link with a middle part too short to
- * carry its caption inline (`a.example.com`), where a caption would either
- * widen its part and break the link apart or wrap a word per line.
- */
-@media (max-width: 39.99rem) {
-  .sx-anat {
-    flex-direction: column;
-    align-items: stretch;
-    row-gap: 0.75rem;
-  }
-
-  .sx-anat-part {
-    border-left: 1px solid var(--sx-text-soft);
-    padding-left: 0.75rem;
-  }
-
-  .sx-anat-owner {
-    border-left: 3px solid var(--sx-text);
-    padding-left: 0.625rem;
-  }
-
-  .sx-anat-caption,
-  .sx-anat-owner .sx-anat-caption {
-    margin: 0.1875rem 0 0;
-    border: 0;
-    padding: 0;
-    contain: none;
-  }
-
-  .sx-anat-caption::before,
-  .sx-anat-caption::after {
-    display: none;
-  }
-}
-
-.sx-anat-stacked {
-  flex-direction: column;
-  align-items: stretch;
-  row-gap: 0.75rem;
-}
-
-.sx-anat-stacked .sx-anat-part {
-  border-left: 1px solid var(--sx-text-soft);
-  padding-left: 0.75rem;
-}
-
-.sx-anat-stacked .sx-anat-owner {
-  border-left: 3px solid var(--sx-text);
-  padding-left: 0.625rem;
-}
-
-.sx-anat-stacked .sx-anat-caption,
-.sx-anat-stacked .sx-anat-owner .sx-anat-caption {
-  margin: 0.1875rem 0 0;
-  border: 0;
-  padding: 0;
-  white-space: normal;
-  contain: none;
-}
-
-.sx-anat-stacked .sx-anat-caption::before,
-.sx-anat-stacked .sx-anat-caption::after {
-  display: none;
 }
 
 /* Where a short part calls for stacked rows on a wide screen, keep the
@@ -1908,19 +1879,6 @@
 .sx-anat {
   font-family: var(--font-mono);
   color: var(--sx-text-soft);
-}
-
-.sx-anat-caption {
-  font-family: var(--font-sans);
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  letter-spacing: normal;
-  color: var(--sx-text-muted);
-}
-
-.sx-anat-owner .sx-anat-caption {
-  font-weight: 600;
-  color: var(--sx-text);
 }
 
 .sx-link-result {
