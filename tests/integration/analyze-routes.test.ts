@@ -751,8 +751,13 @@ describe("analysis routes", () => {
     });
   });
 
-  it("stops dispatching queued URLs after the client disconnects", async () => {
+  it.each([
+    ["the stream is cancelled", "stream"],
+    // The request's own signal can fire first, with the stream still open.
+    ["the request is aborted", "request"],
+  ])("stops dispatching queued URLs when %s", async (_when, cancelledBy) => {
     vi.resetModules();
+    const request = new AbortController();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const runAnalysis = vi.fn(
       async (
@@ -784,19 +789,27 @@ describe("analysis routes", () => {
 
     const { POST } = await import("@/app/api/analyze/batch/route");
     const response = await POST(
-      scanRequest("/api/analyze/batch", {
-        urls: Array.from(
-          { length: 10 },
-          (_, index) => `https://batch-${index}.example`,
-        ),
-      }),
+      scanRequest(
+        "/api/analyze/batch",
+        {
+          urls: Array.from(
+            { length: 10 },
+            (_, index) => `https://batch-${index}.example`,
+          ),
+        },
+        { signal: request.signal },
+      ),
     );
 
-    const reader = response.body?.getReader();
-    expect(reader).toBeDefined();
-    await reader?.read();
-    await reader?.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await vi.waitFor(() => expect(runAnalysis).toHaveBeenCalledTimes(3));
+    if (cancelledBy === "stream") {
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    } else {
+      request.abort(new Error("The request was aborted."));
+      const events = await parseNdjsonEvents(response);
+      expect(events.at(-1)?.type).toBe("batch_error");
+    }
 
     expect(runAnalysis).toHaveBeenCalledTimes(3);
     // An ordinary cancel is not an internal failure.
