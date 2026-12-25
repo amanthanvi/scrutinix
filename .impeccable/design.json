@@ -7,1562 +7,502 @@
       "sky": {
         "role": "neutral",
         "displayName": "Sky",
-        "canonical": "oklch(0.951 0.032 241)",
-        "tonalRamp": [
-          "oklch(0.150 0.010 241.00)",
-          "oklch(0.265 0.018 241.00)",
-          "oklch(0.380 0.026 241.00)",
-          "oklch(0.495 0.031 241.00)",
-          "oklch(0.610 0.032 241.00)",
-          "oklch(0.725 0.027 241.00)",
-          "oklch(0.840 0.021 241.00)",
-          "oklch(0.950 0.011 241.00)"
-        ]
+        "canonical": "oklch(0.951 0.032 241)"
       },
       "dark-sky": {
         "role": "neutral",
         "displayName": "Night Sky",
-        "canonical": "oklch(0.208 0.047 255)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 255.00)",
-          "oklch(0.265 0.026 255.00)",
-          "oklch(0.380 0.038 255.00)",
-          "oklch(0.495 0.046 255.00)",
-          "oklch(0.610 0.047 255.00)",
-          "oklch(0.725 0.040 255.00)",
-          "oklch(0.840 0.031 255.00)",
-          "oklch(0.950 0.016 255.00)"
-        ]
+        "canonical": "oklch(0.208 0.047 255)"
       },
       "horizon": {
         "role": "neutral",
         "displayName": "Horizon",
-        "canonical": "oklch(0.99 0.007 226)",
-        "tonalRamp": [
-          "oklch(0.150 0.002 226.00)",
-          "oklch(0.265 0.004 226.00)",
-          "oklch(0.380 0.006 226.00)",
-          "oklch(0.495 0.007 226.00)",
-          "oklch(0.610 0.007 226.00)",
-          "oklch(0.725 0.006 226.00)",
-          "oklch(0.840 0.005 226.00)",
-          "oklch(0.950 0.002 226.00)"
-        ]
+        "canonical": "oklch(0.99 0.007 226)"
       },
       "dark-horizon": {
         "role": "neutral",
         "displayName": "Night Horizon",
-        "canonical": "oklch(0.308 0.073 253)",
-        "tonalRamp": [
-          "oklch(0.150 0.022 253.00)",
-          "oklch(0.265 0.041 253.00)",
-          "oklch(0.380 0.058 253.00)",
-          "oklch(0.495 0.071 253.00)",
-          "oklch(0.610 0.073 253.00)",
-          "oklch(0.725 0.062 253.00)",
-          "oklch(0.840 0.047 253.00)",
-          "oklch(0.950 0.026 253.00)"
-        ]
+        "canonical": "oklch(0.308 0.073 253)"
       },
       "deep-water": {
         "role": "neutral",
         "displayName": "Deep Water",
-        "canonical": "oklch(0.276 0.064 251)",
-        "tonalRamp": [
-          "oklch(0.150 0.019 251.00)",
-          "oklch(0.265 0.036 251.00)",
-          "oklch(0.380 0.051 251.00)",
-          "oklch(0.495 0.062 251.00)",
-          "oklch(0.610 0.064 251.00)",
-          "oklch(0.725 0.054 251.00)",
-          "oklch(0.840 0.042 251.00)",
-          "oklch(0.950 0.022 251.00)"
-        ]
+        "canonical": "oklch(0.276 0.064 251)"
       },
       "dark-deep-water": {
         "role": "neutral",
         "displayName": "Night Deep Water",
-        "canonical": "oklch(0.165 0.039 257)",
-        "tonalRamp": [
-          "oklch(0.150 0.012 257.00)",
-          "oklch(0.265 0.022 257.00)",
-          "oklch(0.380 0.031 257.00)",
-          "oklch(0.495 0.038 257.00)",
-          "oklch(0.610 0.039 257.00)",
-          "oklch(0.725 0.033 257.00)",
-          "oklch(0.840 0.025 257.00)",
-          "oklch(0.950 0.014 257.00)"
-        ]
+        "canonical": "oklch(0.165 0.039 257)"
       },
       "lamp": {
         "role": "secondary",
         "displayName": "Lamp Gold",
-        "canonical": "oklch(0.923 0.092 87)",
-        "tonalRamp": [
-          "oklch(0.150 0.028 87.00)",
-          "oklch(0.265 0.052 87.00)",
-          "oklch(0.380 0.074 87.00)",
-          "oklch(0.495 0.089 87.00)",
-          "oklch(0.610 0.092 87.00)",
-          "oklch(0.725 0.078 87.00)",
-          "oklch(0.840 0.060 87.00)",
-          "oklch(0.950 0.032 87.00)"
-        ]
+        "canonical": "oklch(0.923 0.092 87)"
       },
       "dark-lamp": {
         "role": "secondary",
         "displayName": "Night Lamp Gold",
-        "canonical": "oklch(0.885 0.1 87)",
-        "tonalRamp": [
-          "oklch(0.150 0.030 87.00)",
-          "oklch(0.265 0.056 87.00)",
-          "oklch(0.380 0.080 87.00)",
-          "oklch(0.495 0.097 87.00)",
-          "oklch(0.610 0.100 87.00)",
-          "oklch(0.725 0.085 87.00)",
-          "oklch(0.840 0.065 87.00)",
-          "oklch(0.950 0.035 87.00)"
-        ]
+        "canonical": "oklch(0.885 0.1 87)"
       },
       "lamp-ink": {
         "role": "neutral",
         "displayName": "Lamp Ink",
-        "canonical": "oklch(0.28 0.066 254)",
-        "tonalRamp": [
-          "oklch(0.150 0.020 254.00)",
-          "oklch(0.265 0.037 254.00)",
-          "oklch(0.380 0.053 254.00)",
-          "oklch(0.495 0.064 254.00)",
-          "oklch(0.610 0.066 254.00)",
-          "oklch(0.725 0.056 254.00)",
-          "oklch(0.840 0.043 254.00)",
-          "oklch(0.950 0.023 254.00)"
-        ]
+        "canonical": "oklch(0.28 0.066 254)"
       },
       "dark-lamp-ink": {
         "role": "neutral",
         "displayName": "Night Lamp Ink",
-        "canonical": "oklch(0.208 0.047 255)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 255.00)",
-          "oklch(0.265 0.026 255.00)",
-          "oklch(0.380 0.038 255.00)",
-          "oklch(0.495 0.046 255.00)",
-          "oklch(0.610 0.047 255.00)",
-          "oklch(0.725 0.040 255.00)",
-          "oklch(0.840 0.031 255.00)",
-          "oklch(0.950 0.016 255.00)"
-        ]
+        "canonical": "oklch(0.208 0.047 255)"
       },
       "ground": {
         "role": "neutral",
         "displayName": "Ground",
-        "canonical": "oklch(0.985 0.007 245)",
-        "tonalRamp": [
-          "oklch(0.150 0.002 245.00)",
-          "oklch(0.265 0.004 245.00)",
-          "oklch(0.380 0.006 245.00)",
-          "oklch(0.495 0.007 245.00)",
-          "oklch(0.610 0.007 245.00)",
-          "oklch(0.725 0.006 245.00)",
-          "oklch(0.840 0.005 245.00)",
-          "oklch(0.950 0.002 245.00)"
-        ]
+        "canonical": "oklch(0.985 0.007 245)"
       },
       "dark-ground": {
         "role": "neutral",
         "displayName": "Night Ground",
-        "canonical": "oklch(0.206 0.042 255)",
-        "tonalRamp": [
-          "oklch(0.150 0.013 255.00)",
-          "oklch(0.265 0.024 255.00)",
-          "oklch(0.380 0.034 255.00)",
-          "oklch(0.495 0.041 255.00)",
-          "oklch(0.610 0.042 255.00)",
-          "oklch(0.725 0.036 255.00)",
-          "oklch(0.840 0.027 255.00)",
-          "oklch(0.950 0.015 255.00)"
-        ]
+        "canonical": "oklch(0.206 0.042 255)"
       },
       "surface": {
         "role": "neutral",
         "displayName": "Control Surface",
-        "canonical": "oklch(1 0 0)",
-        "tonalRamp": [
-          "oklch(0.150 0.000 0.00)",
-          "oklch(0.265 0.000 0.00)",
-          "oklch(0.380 0.000 0.00)",
-          "oklch(0.495 0.000 0.00)",
-          "oklch(0.610 0.000 0.00)",
-          "oklch(0.725 0.000 0.00)",
-          "oklch(0.840 0.000 0.00)",
-          "oklch(0.950 0.000 0.00)"
-        ]
+        "canonical": "oklch(1 0 0)"
       },
       "dark-surface": {
         "role": "neutral",
         "displayName": "Night Control Surface",
-        "canonical": "oklch(0.265 0.05 254)",
-        "tonalRamp": [
-          "oklch(0.150 0.015 254.00)",
-          "oklch(0.265 0.028 254.00)",
-          "oklch(0.380 0.040 254.00)",
-          "oklch(0.495 0.049 254.00)",
-          "oklch(0.610 0.050 254.00)",
-          "oklch(0.725 0.043 254.00)",
-          "oklch(0.840 0.033 254.00)",
-          "oklch(0.950 0.017 254.00)"
-        ]
+        "canonical": "oklch(0.265 0.05 254)"
       },
       "subtle": {
         "role": "neutral",
         "displayName": "Quiet Surface",
-        "canonical": "oklch(0.95 0.021 246)",
-        "tonalRamp": [
-          "oklch(0.150 0.006 246.00)",
-          "oklch(0.265 0.012 246.00)",
-          "oklch(0.380 0.017 246.00)",
-          "oklch(0.495 0.020 246.00)",
-          "oklch(0.610 0.021 246.00)",
-          "oklch(0.725 0.018 246.00)",
-          "oklch(0.840 0.014 246.00)",
-          "oklch(0.950 0.007 246.00)"
-        ]
+        "canonical": "oklch(0.95 0.021 246)"
       },
       "dark-subtle": {
         "role": "neutral",
         "displayName": "Night Quiet Surface",
-        "canonical": "oklch(0.302 0.053 252)",
-        "tonalRamp": [
-          "oklch(0.150 0.016 252.00)",
-          "oklch(0.265 0.030 252.00)",
-          "oklch(0.380 0.042 252.00)",
-          "oklch(0.495 0.051 252.00)",
-          "oklch(0.610 0.053 252.00)",
-          "oklch(0.725 0.045 252.00)",
-          "oklch(0.840 0.034 252.00)",
-          "oklch(0.950 0.019 252.00)"
-        ]
+        "canonical": "oklch(0.302 0.053 252)"
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "oklch(0.874 0.026 244)",
-        "tonalRamp": [
-          "oklch(0.150 0.008 244.00)",
-          "oklch(0.265 0.015 244.00)",
-          "oklch(0.380 0.021 244.00)",
-          "oklch(0.495 0.025 244.00)",
-          "oklch(0.610 0.026 244.00)",
-          "oklch(0.725 0.022 244.00)",
-          "oklch(0.840 0.017 244.00)",
-          "oklch(0.950 0.009 244.00)"
-        ]
+        "canonical": "oklch(0.874 0.026 244)"
       },
       "dark-hairline": {
         "role": "neutral",
         "displayName": "Night Hairline",
-        "canonical": "oklch(0.403 0.048 253)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 253.00)",
-          "oklch(0.265 0.027 253.00)",
-          "oklch(0.380 0.038 253.00)",
-          "oklch(0.495 0.047 253.00)",
-          "oklch(0.610 0.048 253.00)",
-          "oklch(0.725 0.041 253.00)",
-          "oklch(0.840 0.031 253.00)",
-          "oklch(0.950 0.017 253.00)"
-        ]
+        "canonical": "oklch(0.403 0.048 253)"
       },
       "control-border": {
         "role": "neutral",
         "displayName": "Control Border",
-        "canonical": "oklch(0.6 0.049 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.015 250.00)",
-          "oklch(0.265 0.027 250.00)",
-          "oklch(0.380 0.039 250.00)",
-          "oklch(0.495 0.048 250.00)",
-          "oklch(0.610 0.049 250.00)",
-          "oklch(0.725 0.042 250.00)",
-          "oklch(0.840 0.032 250.00)",
-          "oklch(0.950 0.017 250.00)"
-        ]
+        "canonical": "oklch(0.6 0.049 250)"
       },
       "dark-control-border": {
         "role": "neutral",
         "displayName": "Night Control Border",
-        "canonical": "oklch(0.61 0.045 247)",
-        "tonalRamp": [
-          "oklch(0.150 0.013 247.00)",
-          "oklch(0.265 0.025 247.00)",
-          "oklch(0.380 0.036 247.00)",
-          "oklch(0.495 0.044 247.00)",
-          "oklch(0.610 0.045 247.00)",
-          "oklch(0.725 0.038 247.00)",
-          "oklch(0.840 0.029 247.00)",
-          "oklch(0.950 0.016 247.00)"
-        ]
+        "canonical": "oklch(0.61 0.045 247)"
       },
       "control-hover": {
         "role": "neutral",
         "displayName": "Hovered Control Border",
-        "canonical": "oklch(0.48 0.082 255)",
-        "tonalRamp": [
-          "oklch(0.150 0.025 255.00)",
-          "oklch(0.265 0.046 255.00)",
-          "oklch(0.380 0.066 255.00)",
-          "oklch(0.495 0.080 255.00)",
-          "oklch(0.610 0.082 255.00)",
-          "oklch(0.725 0.070 255.00)",
-          "oklch(0.840 0.053 255.00)",
-          "oklch(0.950 0.029 255.00)"
-        ]
+        "canonical": "oklch(0.48 0.082 255)"
       },
       "dark-control-hover": {
         "role": "neutral",
         "displayName": "Night Hovered Control Border",
-        "canonical": "oklch(0.702 0.061 244)",
-        "tonalRamp": [
-          "oklch(0.150 0.018 244.00)",
-          "oklch(0.265 0.034 244.00)",
-          "oklch(0.380 0.049 244.00)",
-          "oklch(0.495 0.059 244.00)",
-          "oklch(0.610 0.061 244.00)",
-          "oklch(0.725 0.052 244.00)",
-          "oklch(0.840 0.040 244.00)",
-          "oklch(0.950 0.021 244.00)"
-        ]
+        "canonical": "oklch(0.702 0.061 244)"
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "oklch(0.28 0.066 254)",
-        "tonalRamp": [
-          "oklch(0.150 0.020 254.00)",
-          "oklch(0.265 0.037 254.00)",
-          "oklch(0.380 0.053 254.00)",
-          "oklch(0.495 0.064 254.00)",
-          "oklch(0.610 0.066 254.00)",
-          "oklch(0.725 0.056 254.00)",
-          "oklch(0.840 0.043 254.00)",
-          "oklch(0.950 0.023 254.00)"
-        ]
+        "canonical": "oklch(0.28 0.066 254)"
       },
       "dark-ink": {
         "role": "neutral",
         "displayName": "Night Ink",
-        "canonical": "oklch(0.966 0.013 240)",
-        "tonalRamp": [
-          "oklch(0.150 0.004 240.00)",
-          "oklch(0.265 0.007 240.00)",
-          "oklch(0.380 0.010 240.00)",
-          "oklch(0.495 0.013 240.00)",
-          "oklch(0.610 0.013 240.00)",
-          "oklch(0.725 0.011 240.00)",
-          "oklch(0.840 0.008 240.00)",
-          "oklch(0.950 0.005 240.00)"
-        ]
+        "canonical": "oklch(0.966 0.013 240)"
       },
       "muted-ink": {
         "role": "neutral",
         "displayName": "Muted Ink",
-        "canonical": "oklch(0.424 0.064 252)",
-        "tonalRamp": [
-          "oklch(0.150 0.019 252.00)",
-          "oklch(0.265 0.036 252.00)",
-          "oklch(0.380 0.051 252.00)",
-          "oklch(0.495 0.062 252.00)",
-          "oklch(0.610 0.064 252.00)",
-          "oklch(0.725 0.054 252.00)",
-          "oklch(0.840 0.042 252.00)",
-          "oklch(0.950 0.022 252.00)"
-        ]
+        "canonical": "oklch(0.424 0.064 252)"
       },
       "dark-muted-ink": {
         "role": "neutral",
         "displayName": "Night Muted Ink",
-        "canonical": "oklch(0.818 0.038 243)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 243.00)",
-          "oklch(0.265 0.021 243.00)",
-          "oklch(0.380 0.030 243.00)",
-          "oklch(0.495 0.037 243.00)",
-          "oklch(0.610 0.038 243.00)",
-          "oklch(0.725 0.032 243.00)",
-          "oklch(0.840 0.025 243.00)",
-          "oklch(0.950 0.013 243.00)"
-        ]
+        "canonical": "oklch(0.818 0.038 243)"
       },
       "soft-ink": {
         "role": "neutral",
         "displayName": "Soft Ink",
-        "canonical": "oklch(0.495 0.046 251)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 251.00)",
-          "oklch(0.265 0.026 251.00)",
-          "oklch(0.380 0.037 251.00)",
-          "oklch(0.495 0.045 251.00)",
-          "oklch(0.610 0.046 251.00)",
-          "oklch(0.725 0.039 251.00)",
-          "oklch(0.840 0.030 251.00)",
-          "oklch(0.950 0.016 251.00)"
-        ]
+        "canonical": "oklch(0.495 0.046 251)"
       },
       "dark-soft-ink": {
         "role": "neutral",
         "displayName": "Night Soft Ink",
-        "canonical": "oklch(0.741 0.045 244)",
-        "tonalRamp": [
-          "oklch(0.150 0.013 244.00)",
-          "oklch(0.265 0.025 244.00)",
-          "oklch(0.380 0.036 244.00)",
-          "oklch(0.495 0.044 244.00)",
-          "oklch(0.610 0.045 244.00)",
-          "oklch(0.725 0.038 244.00)",
-          "oklch(0.840 0.029 244.00)",
-          "oklch(0.950 0.016 244.00)"
-        ]
+        "canonical": "oklch(0.741 0.045 244)"
       },
       "accent": {
         "role": "primary",
         "displayName": "Link Blue",
-        "canonical": "oklch(0.456 0.181 260)",
-        "tonalRamp": [
-          "oklch(0.150 0.054 260.00)",
-          "oklch(0.265 0.101 260.00)",
-          "oklch(0.380 0.145 260.00)",
-          "oklch(0.495 0.176 260.00)",
-          "oklch(0.610 0.181 260.00)",
-          "oklch(0.725 0.154 260.00)",
-          "oklch(0.840 0.118 260.00)",
-          "oklch(0.950 0.063 260.00)"
-        ]
+        "canonical": "oklch(0.456 0.181 260)"
       },
       "dark-accent": {
         "role": "primary",
         "displayName": "Night Link Blue",
-        "canonical": "oklch(0.786 0.117 241)",
-        "tonalRamp": [
-          "oklch(0.150 0.035 241.00)",
-          "oklch(0.265 0.066 241.00)",
-          "oklch(0.380 0.094 241.00)",
-          "oklch(0.495 0.113 241.00)",
-          "oklch(0.610 0.117 241.00)",
-          "oklch(0.725 0.099 241.00)",
-          "oklch(0.840 0.076 241.00)",
-          "oklch(0.950 0.041 241.00)"
-        ]
+        "canonical": "oklch(0.786 0.117 241)"
       },
       "focus-ring": {
         "role": "primary",
         "displayName": "Focus Blue",
-        "canonical": "oklch(0.503 0.205 261)",
-        "tonalRamp": [
-          "oklch(0.150 0.061 261.00)",
-          "oklch(0.265 0.115 261.00)",
-          "oklch(0.380 0.164 261.00)",
-          "oklch(0.495 0.199 261.00)",
-          "oklch(0.610 0.205 261.00)",
-          "oklch(0.725 0.174 261.00)",
-          "oklch(0.840 0.133 261.00)",
-          "oklch(0.950 0.072 261.00)"
-        ]
+        "canonical": "oklch(0.503 0.205 261)"
       },
       "dark-focus-ring": {
         "role": "primary",
         "displayName": "Night Focus Blue",
-        "canonical": "oklch(0.817 0.128 236)",
-        "tonalRamp": [
-          "oklch(0.150 0.038 236.00)",
-          "oklch(0.265 0.072 236.00)",
-          "oklch(0.380 0.102 236.00)",
-          "oklch(0.495 0.124 236.00)",
-          "oklch(0.610 0.128 236.00)",
-          "oklch(0.725 0.109 236.00)",
-          "oklch(0.840 0.083 236.00)",
-          "oklch(0.950 0.045 236.00)"
-        ]
+        "canonical": "oklch(0.817 0.128 236)"
       },
       "selection": {
         "role": "primary",
         "displayName": "Selection Wash",
-        "canonical": "oklch(0.897 0.053 247)",
-        "tonalRamp": [
-          "oklch(0.150 0.016 247.00)",
-          "oklch(0.265 0.030 247.00)",
-          "oklch(0.380 0.042 247.00)",
-          "oklch(0.495 0.051 247.00)",
-          "oklch(0.610 0.053 247.00)",
-          "oklch(0.725 0.045 247.00)",
-          "oklch(0.840 0.034 247.00)",
-          "oklch(0.950 0.019 247.00)"
-        ]
+        "canonical": "oklch(0.897 0.053 247)"
       },
       "dark-selection": {
         "role": "primary",
         "displayName": "Night Selection Wash",
-        "canonical": "oklch(0.368 0.075 252)",
-        "tonalRamp": [
-          "oklch(0.150 0.022 252.00)",
-          "oklch(0.265 0.042 252.00)",
-          "oklch(0.380 0.060 252.00)",
-          "oklch(0.495 0.073 252.00)",
-          "oklch(0.610 0.075 252.00)",
-          "oklch(0.725 0.064 252.00)",
-          "oklch(0.840 0.049 252.00)",
-          "oklch(0.950 0.026 252.00)"
-        ]
+        "canonical": "oklch(0.368 0.075 252)"
       },
       "action": {
         "role": "primary",
         "displayName": "Cobalt Action",
-        "canonical": "oklch(0.523 0.212 261)",
-        "tonalRamp": [
-          "oklch(0.150 0.064 261.00)",
-          "oklch(0.265 0.119 261.00)",
-          "oklch(0.380 0.170 261.00)",
-          "oklch(0.495 0.206 261.00)",
-          "oklch(0.610 0.212 261.00)",
-          "oklch(0.725 0.180 261.00)",
-          "oklch(0.840 0.138 261.00)",
-          "oklch(0.950 0.074 261.00)"
-        ]
+        "canonical": "oklch(0.523 0.212 261)"
       },
       "dark-action": {
         "role": "primary",
         "displayName": "Night Action",
-        "canonical": "oklch(0.78 0.119 241)",
-        "tonalRamp": [
-          "oklch(0.150 0.036 241.00)",
-          "oklch(0.265 0.067 241.00)",
-          "oklch(0.380 0.095 241.00)",
-          "oklch(0.495 0.115 241.00)",
-          "oklch(0.610 0.119 241.00)",
-          "oklch(0.725 0.101 241.00)",
-          "oklch(0.840 0.077 241.00)",
-          "oklch(0.950 0.042 241.00)"
-        ]
+        "canonical": "oklch(0.78 0.119 241)"
       },
       "action-hover": {
         "role": "primary",
         "displayName": "Cobalt Action Hover",
-        "canonical": "oklch(0.445 0.187 261)",
-        "tonalRamp": [
-          "oklch(0.150 0.056 261.00)",
-          "oklch(0.265 0.105 261.00)",
-          "oklch(0.380 0.150 261.00)",
-          "oklch(0.495 0.181 261.00)",
-          "oklch(0.610 0.187 261.00)",
-          "oklch(0.725 0.159 261.00)",
-          "oklch(0.840 0.122 261.00)",
-          "oklch(0.950 0.065 261.00)"
-        ]
+        "canonical": "oklch(0.445 0.187 261)"
       },
       "dark-action-hover": {
         "role": "primary",
         "displayName": "Night Action Hover",
-        "canonical": "oklch(0.853 0.095 239)",
-        "tonalRamp": [
-          "oklch(0.150 0.028 239.00)",
-          "oklch(0.265 0.053 239.00)",
-          "oklch(0.380 0.076 239.00)",
-          "oklch(0.495 0.092 239.00)",
-          "oklch(0.610 0.095 239.00)",
-          "oklch(0.725 0.081 239.00)",
-          "oklch(0.840 0.062 239.00)",
-          "oklch(0.950 0.033 239.00)"
-        ]
+        "canonical": "oklch(0.853 0.095 239)"
       },
       "action-ink": {
         "role": "primary",
         "displayName": "Action Ink",
-        "canonical": "oklch(1 0 0)",
-        "tonalRamp": [
-          "oklch(0.150 0.000 0.00)",
-          "oklch(0.265 0.000 0.00)",
-          "oklch(0.380 0.000 0.00)",
-          "oklch(0.495 0.000 0.00)",
-          "oklch(0.610 0.000 0.00)",
-          "oklch(0.725 0.000 0.00)",
-          "oklch(0.840 0.000 0.00)",
-          "oklch(0.950 0.000 0.00)"
-        ]
+        "canonical": "oklch(1 0 0)"
       },
       "dark-action-ink": {
         "role": "primary",
         "displayName": "Night Action Ink",
-        "canonical": "oklch(0.22 0.055 249)",
-        "tonalRamp": [
-          "oklch(0.150 0.017 249.00)",
-          "oklch(0.265 0.031 249.00)",
-          "oklch(0.380 0.044 249.00)",
-          "oklch(0.495 0.053 249.00)",
-          "oklch(0.610 0.055 249.00)",
-          "oklch(0.725 0.047 249.00)",
-          "oklch(0.840 0.036 249.00)",
-          "oklch(0.950 0.019 249.00)"
-        ]
+        "canonical": "oklch(0.22 0.055 249)"
       },
       "danger-ink": {
         "role": "semantic",
         "displayName": "UI Danger Ink",
-        "canonical": "oklch(0.505 0.16 20)",
-        "tonalRamp": [
-          "oklch(0.150 0.048 20.00)",
-          "oklch(0.265 0.090 20.00)",
-          "oklch(0.380 0.128 20.00)",
-          "oklch(0.495 0.155 20.00)",
-          "oklch(0.610 0.160 20.00)",
-          "oklch(0.725 0.136 20.00)",
-          "oklch(0.840 0.104 20.00)",
-          "oklch(0.950 0.056 20.00)"
-        ]
+        "canonical": "oklch(0.505 0.16 20)"
       },
       "dark-danger-ink": {
         "role": "semantic",
         "displayName": "Night UI Danger Ink",
-        "canonical": "oklch(0.76 0.12 20)",
-        "tonalRamp": [
-          "oklch(0.150 0.036 20.00)",
-          "oklch(0.265 0.067 20.00)",
-          "oklch(0.380 0.096 20.00)",
-          "oklch(0.495 0.116 20.00)",
-          "oklch(0.610 0.120 20.00)",
-          "oklch(0.725 0.102 20.00)",
-          "oklch(0.840 0.078 20.00)",
-          "oklch(0.950 0.042 20.00)"
-        ]
+        "canonical": "oklch(0.76 0.12 20)"
       },
       "danger-border": {
         "role": "semantic",
         "displayName": "UI Danger Border",
-        "canonical": "oklch(0.505 0.16 20)",
-        "tonalRamp": [
-          "oklch(0.150 0.048 20.00)",
-          "oklch(0.265 0.090 20.00)",
-          "oklch(0.380 0.128 20.00)",
-          "oklch(0.495 0.155 20.00)",
-          "oklch(0.610 0.160 20.00)",
-          "oklch(0.725 0.136 20.00)",
-          "oklch(0.840 0.104 20.00)",
-          "oklch(0.950 0.056 20.00)"
-        ]
+        "canonical": "oklch(0.505 0.16 20)"
       },
       "dark-danger-border": {
         "role": "semantic",
         "displayName": "Night UI Danger Border",
-        "canonical": "oklch(0.66 0.14 22)",
-        "tonalRamp": [
-          "oklch(0.150 0.042 22.00)",
-          "oklch(0.265 0.078 22.00)",
-          "oklch(0.380 0.112 22.00)",
-          "oklch(0.495 0.136 22.00)",
-          "oklch(0.610 0.140 22.00)",
-          "oklch(0.725 0.119 22.00)",
-          "oklch(0.840 0.091 22.00)",
-          "oklch(0.950 0.049 22.00)"
-        ]
+        "canonical": "oklch(0.66 0.14 22)"
       },
       "foam": {
         "role": "neutral",
         "displayName": "Foam",
-        "canonical": "oklch(0.978 0.012 243)",
-        "tonalRamp": [
-          "oklch(0.150 0.004 243.00)",
-          "oklch(0.265 0.007 243.00)",
-          "oklch(0.380 0.010 243.00)",
-          "oklch(0.495 0.012 243.00)",
-          "oklch(0.610 0.012 243.00)",
-          "oklch(0.725 0.010 243.00)",
-          "oklch(0.840 0.008 243.00)",
-          "oklch(0.950 0.004 243.00)"
-        ]
+        "canonical": "oklch(0.978 0.012 243)"
       },
       "safe-fg": {
         "role": "semantic",
         "displayName": "Safe Foreground",
-        "canonical": "oklch(0.44 0.108 164)",
-        "tonalRamp": [
-          "oklch(0.150 0.032 164.00)",
-          "oklch(0.265 0.060 164.00)",
-          "oklch(0.380 0.086 164.00)",
-          "oklch(0.495 0.105 164.00)",
-          "oklch(0.610 0.108 164.00)",
-          "oklch(0.725 0.092 164.00)",
-          "oklch(0.840 0.070 164.00)",
-          "oklch(0.950 0.038 164.00)"
-        ]
+        "canonical": "oklch(0.44 0.108 164)"
       },
       "dark-safe-fg": {
         "role": "semantic",
         "displayName": "Night Safe Foreground",
-        "canonical": "oklch(0.8 0.12 158)",
-        "tonalRamp": [
-          "oklch(0.150 0.036 158.00)",
-          "oklch(0.265 0.067 158.00)",
-          "oklch(0.380 0.096 158.00)",
-          "oklch(0.495 0.116 158.00)",
-          "oklch(0.610 0.120 158.00)",
-          "oklch(0.725 0.102 158.00)",
-          "oklch(0.840 0.078 158.00)",
-          "oklch(0.950 0.042 158.00)"
-        ]
+        "canonical": "oklch(0.8 0.12 158)"
       },
       "safe-surface": {
         "role": "semantic",
         "displayName": "Safe Band",
-        "canonical": "oklch(0.957 0.042 164)",
-        "tonalRamp": [
-          "oklch(0.150 0.013 164.00)",
-          "oklch(0.265 0.024 164.00)",
-          "oklch(0.380 0.034 164.00)",
-          "oklch(0.495 0.041 164.00)",
-          "oklch(0.610 0.042 164.00)",
-          "oklch(0.725 0.036 164.00)",
-          "oklch(0.840 0.027 164.00)",
-          "oklch(0.950 0.015 164.00)"
-        ]
+        "canonical": "oklch(0.957 0.042 164)"
       },
       "dark-safe-surface": {
         "role": "semantic",
         "displayName": "Night Safe Band",
-        "canonical": "oklch(0.286 0.052 169)",
-        "tonalRamp": [
-          "oklch(0.150 0.016 169.00)",
-          "oklch(0.265 0.029 169.00)",
-          "oklch(0.380 0.042 169.00)",
-          "oklch(0.495 0.050 169.00)",
-          "oklch(0.610 0.052 169.00)",
-          "oklch(0.725 0.044 169.00)",
-          "oklch(0.840 0.034 169.00)",
-          "oklch(0.950 0.018 169.00)"
-        ]
+        "canonical": "oklch(0.286 0.052 169)"
       },
       "safe-ink": {
         "role": "semantic",
         "displayName": "Safe Band Ink",
-        "canonical": "oklch(0.42 0.04 158)",
-        "tonalRamp": [
-          "oklch(0.150 0.012 158.00)",
-          "oklch(0.265 0.022 158.00)",
-          "oklch(0.380 0.032 158.00)",
-          "oklch(0.495 0.039 158.00)",
-          "oklch(0.610 0.040 158.00)",
-          "oklch(0.725 0.034 158.00)",
-          "oklch(0.840 0.026 158.00)",
-          "oklch(0.950 0.014 158.00)"
-        ]
+        "canonical": "oklch(0.42 0.04 158)"
       },
       "dark-safe-ink": {
         "role": "semantic",
         "displayName": "Night Safe Band Ink",
-        "canonical": "oklch(0.82 0.03 158)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 158.00)",
-          "oklch(0.265 0.017 158.00)",
-          "oklch(0.380 0.024 158.00)",
-          "oklch(0.495 0.029 158.00)",
-          "oklch(0.610 0.030 158.00)",
-          "oklch(0.725 0.025 158.00)",
-          "oklch(0.840 0.019 158.00)",
-          "oklch(0.950 0.010 158.00)"
-        ]
+        "canonical": "oklch(0.82 0.03 158)"
       },
       "suspicious-fg": {
         "role": "semantic",
         "displayName": "Suspicious Foreground",
-        "canonical": "oklch(0.49 0.12 55)",
-        "tonalRamp": [
-          "oklch(0.150 0.036 55.00)",
-          "oklch(0.265 0.067 55.00)",
-          "oklch(0.380 0.096 55.00)",
-          "oklch(0.495 0.116 55.00)",
-          "oklch(0.610 0.120 55.00)",
-          "oklch(0.725 0.102 55.00)",
-          "oklch(0.840 0.078 55.00)",
-          "oklch(0.950 0.042 55.00)"
-        ]
+        "canonical": "oklch(0.49 0.12 55)"
       },
       "dark-suspicious-fg": {
         "role": "semantic",
         "displayName": "Night Suspicious Foreground",
-        "canonical": "oklch(0.84 0.12 78)",
-        "tonalRamp": [
-          "oklch(0.150 0.036 78.00)",
-          "oklch(0.265 0.067 78.00)",
-          "oklch(0.380 0.096 78.00)",
-          "oklch(0.495 0.116 78.00)",
-          "oklch(0.610 0.120 78.00)",
-          "oklch(0.725 0.102 78.00)",
-          "oklch(0.840 0.078 78.00)",
-          "oklch(0.950 0.042 78.00)"
-        ]
+        "canonical": "oklch(0.84 0.12 78)"
       },
       "suspicious-surface": {
         "role": "semantic",
         "displayName": "Suspicious Band",
-        "canonical": "oklch(0.963 0.046 82)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 82.00)",
-          "oklch(0.265 0.026 82.00)",
-          "oklch(0.380 0.037 82.00)",
-          "oklch(0.495 0.045 82.00)",
-          "oklch(0.610 0.046 82.00)",
-          "oklch(0.725 0.039 82.00)",
-          "oklch(0.840 0.030 82.00)",
-          "oklch(0.950 0.016 82.00)"
-        ]
+        "canonical": "oklch(0.963 0.046 82)"
       },
       "dark-suspicious-surface": {
         "role": "semantic",
         "displayName": "Night Suspicious Band",
-        "canonical": "oklch(0.286 0.047 68)",
-        "tonalRamp": [
-          "oklch(0.150 0.014 68.00)",
-          "oklch(0.265 0.026 68.00)",
-          "oklch(0.380 0.038 68.00)",
-          "oklch(0.495 0.046 68.00)",
-          "oklch(0.610 0.047 68.00)",
-          "oklch(0.725 0.040 68.00)",
-          "oklch(0.840 0.031 68.00)",
-          "oklch(0.950 0.016 68.00)"
-        ]
+        "canonical": "oklch(0.286 0.047 68)"
       },
       "suspicious-ink": {
         "role": "semantic",
         "displayName": "Suspicious Band Ink",
-        "canonical": "oklch(0.42 0.04 62)",
-        "tonalRamp": [
-          "oklch(0.150 0.012 62.00)",
-          "oklch(0.265 0.022 62.00)",
-          "oklch(0.380 0.032 62.00)",
-          "oklch(0.495 0.039 62.00)",
-          "oklch(0.610 0.040 62.00)",
-          "oklch(0.725 0.034 62.00)",
-          "oklch(0.840 0.026 62.00)",
-          "oklch(0.950 0.014 62.00)"
-        ]
+        "canonical": "oklch(0.42 0.04 62)"
       },
       "dark-suspicious-ink": {
         "role": "semantic",
         "displayName": "Night Suspicious Band Ink",
-        "canonical": "oklch(0.82 0.03 72)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 72.00)",
-          "oklch(0.265 0.017 72.00)",
-          "oklch(0.380 0.024 72.00)",
-          "oklch(0.495 0.029 72.00)",
-          "oklch(0.610 0.030 72.00)",
-          "oklch(0.725 0.025 72.00)",
-          "oklch(0.840 0.019 72.00)",
-          "oklch(0.950 0.010 72.00)"
-        ]
+        "canonical": "oklch(0.82 0.03 72)"
       },
       "malicious-fg": {
         "role": "semantic",
         "displayName": "Malicious Foreground",
-        "canonical": "oklch(0.466 0.18 23)",
-        "tonalRamp": [
-          "oklch(0.150 0.054 23.00)",
-          "oklch(0.265 0.101 23.00)",
-          "oklch(0.380 0.144 23.00)",
-          "oklch(0.495 0.175 23.00)",
-          "oklch(0.610 0.180 23.00)",
-          "oklch(0.725 0.153 23.00)",
-          "oklch(0.840 0.117 23.00)",
-          "oklch(0.950 0.063 23.00)"
-        ]
+        "canonical": "oklch(0.466 0.18 23)"
       },
       "dark-malicious-fg": {
         "role": "semantic",
         "displayName": "Night Malicious Foreground",
-        "canonical": "oklch(0.77 0.14 25)",
-        "tonalRamp": [
-          "oklch(0.150 0.042 25.00)",
-          "oklch(0.265 0.078 25.00)",
-          "oklch(0.380 0.112 25.00)",
-          "oklch(0.495 0.136 25.00)",
-          "oklch(0.610 0.140 25.00)",
-          "oklch(0.725 0.119 25.00)",
-          "oklch(0.840 0.091 25.00)",
-          "oklch(0.950 0.049 25.00)"
-        ]
+        "canonical": "oklch(0.77 0.14 25)"
       },
       "malicious-surface": {
         "role": "semantic",
         "displayName": "Malicious Band",
-        "canonical": "oklch(0.953 0.031 27)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 27.00)",
-          "oklch(0.265 0.017 27.00)",
-          "oklch(0.380 0.025 27.00)",
-          "oklch(0.495 0.030 27.00)",
-          "oklch(0.610 0.031 27.00)",
-          "oklch(0.725 0.026 27.00)",
-          "oklch(0.840 0.020 27.00)",
-          "oklch(0.950 0.011 27.00)"
-        ]
+        "canonical": "oklch(0.953 0.031 27)"
       },
       "dark-malicious-surface": {
         "role": "semantic",
         "displayName": "Night Malicious Band",
-        "canonical": "oklch(0.282 0.064 20)",
-        "tonalRamp": [
-          "oklch(0.150 0.019 20.00)",
-          "oklch(0.265 0.036 20.00)",
-          "oklch(0.380 0.051 20.00)",
-          "oklch(0.495 0.062 20.00)",
-          "oklch(0.610 0.064 20.00)",
-          "oklch(0.725 0.054 20.00)",
-          "oklch(0.840 0.042 20.00)",
-          "oklch(0.950 0.022 20.00)"
-        ]
+        "canonical": "oklch(0.282 0.064 20)"
       },
       "malicious-ink": {
         "role": "semantic",
         "displayName": "Malicious Band Ink",
-        "canonical": "oklch(0.42 0.04 22)",
-        "tonalRamp": [
-          "oklch(0.150 0.012 22.00)",
-          "oklch(0.265 0.022 22.00)",
-          "oklch(0.380 0.032 22.00)",
-          "oklch(0.495 0.039 22.00)",
-          "oklch(0.610 0.040 22.00)",
-          "oklch(0.725 0.034 22.00)",
-          "oklch(0.840 0.026 22.00)",
-          "oklch(0.950 0.014 22.00)"
-        ]
+        "canonical": "oklch(0.42 0.04 22)"
       },
       "dark-malicious-ink": {
         "role": "semantic",
         "displayName": "Night Malicious Band Ink",
-        "canonical": "oklch(0.82 0.03 22)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 22.00)",
-          "oklch(0.265 0.017 22.00)",
-          "oklch(0.380 0.024 22.00)",
-          "oklch(0.495 0.029 22.00)",
-          "oklch(0.610 0.030 22.00)",
-          "oklch(0.725 0.025 22.00)",
-          "oklch(0.840 0.019 22.00)",
-          "oklch(0.950 0.010 22.00)"
-        ]
+        "canonical": "oklch(0.82 0.03 22)"
       },
       "critical-fg": {
         "role": "semantic",
         "displayName": "Critical Foreground",
-        "canonical": "oklch(0.46 0.19 355)",
-        "tonalRamp": [
-          "oklch(0.150 0.057 355.00)",
-          "oklch(0.265 0.106 355.00)",
-          "oklch(0.380 0.152 355.00)",
-          "oklch(0.495 0.184 355.00)",
-          "oklch(0.610 0.190 355.00)",
-          "oklch(0.725 0.162 355.00)",
-          "oklch(0.840 0.124 355.00)",
-          "oklch(0.950 0.066 355.00)"
-        ]
+        "canonical": "oklch(0.46 0.19 355)"
       },
       "dark-critical-fg": {
         "role": "semantic",
         "displayName": "Night Critical Foreground",
-        "canonical": "oklch(0.78 0.14 355)",
-        "tonalRamp": [
-          "oklch(0.150 0.042 355.00)",
-          "oklch(0.265 0.078 355.00)",
-          "oklch(0.380 0.112 355.00)",
-          "oklch(0.495 0.136 355.00)",
-          "oklch(0.610 0.140 355.00)",
-          "oklch(0.725 0.119 355.00)",
-          "oklch(0.840 0.091 355.00)",
-          "oklch(0.950 0.049 355.00)"
-        ]
+        "canonical": "oklch(0.78 0.14 355)"
       },
       "critical-surface": {
         "role": "semantic",
         "displayName": "Critical Band",
-        "canonical": "oklch(0.965 0.022 350)",
-        "tonalRamp": [
-          "oklch(0.150 0.007 350.00)",
-          "oklch(0.265 0.012 350.00)",
-          "oklch(0.380 0.018 350.00)",
-          "oklch(0.495 0.021 350.00)",
-          "oklch(0.610 0.022 350.00)",
-          "oklch(0.725 0.019 350.00)",
-          "oklch(0.840 0.014 350.00)",
-          "oklch(0.950 0.008 350.00)"
-        ]
+        "canonical": "oklch(0.965 0.022 350)"
       },
       "dark-critical-surface": {
         "role": "semantic",
         "displayName": "Night Critical Band",
-        "canonical": "oklch(0.268 0.067 347)",
-        "tonalRamp": [
-          "oklch(0.150 0.020 347.00)",
-          "oklch(0.265 0.038 347.00)",
-          "oklch(0.380 0.054 347.00)",
-          "oklch(0.495 0.065 347.00)",
-          "oklch(0.610 0.067 347.00)",
-          "oklch(0.725 0.057 347.00)",
-          "oklch(0.840 0.044 347.00)",
-          "oklch(0.950 0.023 347.00)"
-        ]
+        "canonical": "oklch(0.268 0.067 347)"
       },
       "critical-ink": {
         "role": "semantic",
         "displayName": "Critical Band Ink",
-        "canonical": "oklch(0.42 0.04 352)",
-        "tonalRamp": [
-          "oklch(0.150 0.012 352.00)",
-          "oklch(0.265 0.022 352.00)",
-          "oklch(0.380 0.032 352.00)",
-          "oklch(0.495 0.039 352.00)",
-          "oklch(0.610 0.040 352.00)",
-          "oklch(0.725 0.034 352.00)",
-          "oklch(0.840 0.026 352.00)",
-          "oklch(0.950 0.014 352.00)"
-        ]
+        "canonical": "oklch(0.42 0.04 352)"
       },
       "dark-critical-ink": {
         "role": "semantic",
         "displayName": "Night Critical Band Ink",
-        "canonical": "oklch(0.82 0.03 352)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 352.00)",
-          "oklch(0.265 0.017 352.00)",
-          "oklch(0.380 0.024 352.00)",
-          "oklch(0.495 0.029 352.00)",
-          "oklch(0.610 0.030 352.00)",
-          "oklch(0.725 0.025 352.00)",
-          "oklch(0.840 0.019 352.00)",
-          "oklch(0.950 0.010 352.00)"
-        ]
+        "canonical": "oklch(0.82 0.03 352)"
       },
       "unknown-fg": {
         "role": "semantic",
         "displayName": "Unknown Foreground",
-        "canonical": "oklch(0.45 0.035 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 250.00)",
-          "oklch(0.265 0.020 250.00)",
-          "oklch(0.380 0.028 250.00)",
-          "oklch(0.495 0.034 250.00)",
-          "oklch(0.610 0.035 250.00)",
-          "oklch(0.725 0.030 250.00)",
-          "oklch(0.840 0.023 250.00)",
-          "oklch(0.950 0.012 250.00)"
-        ]
+        "canonical": "oklch(0.45 0.035 250)"
       },
       "dark-unknown-fg": {
         "role": "semantic",
         "displayName": "Night Unknown Foreground",
-        "canonical": "oklch(0.78 0.03 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 250.00)",
-          "oklch(0.265 0.017 250.00)",
-          "oklch(0.380 0.024 250.00)",
-          "oklch(0.495 0.029 250.00)",
-          "oklch(0.610 0.030 250.00)",
-          "oklch(0.725 0.025 250.00)",
-          "oklch(0.840 0.019 250.00)",
-          "oklch(0.950 0.010 250.00)"
-        ]
-      },
-      "unknown-surface": {
-        "role": "semantic",
-        "displayName": "Unknown Band",
-        "canonical": "oklch(0.938 0.027 249)",
-        "tonalRamp": [
-          "oklch(0.150 0.008 249.00)",
-          "oklch(0.265 0.015 249.00)",
-          "oklch(0.380 0.022 249.00)",
-          "oklch(0.495 0.026 249.00)",
-          "oklch(0.610 0.027 249.00)",
-          "oklch(0.725 0.023 249.00)",
-          "oklch(0.840 0.018 249.00)",
-          "oklch(0.950 0.009 249.00)"
-        ]
-      },
-      "dark-unknown-surface": {
-        "role": "semantic",
-        "displayName": "Night Unknown Band",
-        "canonical": "oklch(0.279 0.037 254)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 254.00)",
-          "oklch(0.265 0.021 254.00)",
-          "oklch(0.380 0.030 254.00)",
-          "oklch(0.495 0.036 254.00)",
-          "oklch(0.610 0.037 254.00)",
-          "oklch(0.725 0.031 254.00)",
-          "oklch(0.840 0.024 254.00)",
-          "oklch(0.950 0.013 254.00)"
-        ]
+        "canonical": "oklch(0.78 0.03 250)"
       },
       "unknown-ink": {
         "role": "semantic",
         "displayName": "Unknown Band Ink",
-        "canonical": "oklch(0.42 0.03 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 250.00)",
-          "oklch(0.265 0.017 250.00)",
-          "oklch(0.380 0.024 250.00)",
-          "oklch(0.495 0.029 250.00)",
-          "oklch(0.610 0.030 250.00)",
-          "oklch(0.725 0.025 250.00)",
-          "oklch(0.840 0.019 250.00)",
-          "oklch(0.950 0.010 250.00)"
-        ]
+        "canonical": "oklch(0.42 0.03 250)"
       },
       "dark-unknown-ink": {
         "role": "semantic",
         "displayName": "Night Unknown Band Ink",
-        "canonical": "oklch(0.82 0.02 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.006 250.00)",
-          "oklch(0.265 0.011 250.00)",
-          "oklch(0.380 0.016 250.00)",
-          "oklch(0.495 0.019 250.00)",
-          "oklch(0.610 0.020 250.00)",
-          "oklch(0.725 0.017 250.00)",
-          "oklch(0.840 0.013 250.00)",
-          "oklch(0.950 0.007 250.00)"
-        ]
+        "canonical": "oklch(0.82 0.02 250)"
       },
       "error-fg": {
         "role": "semantic",
         "displayName": "Error Foreground",
-        "canonical": "oklch(0.47 0.08 30)",
-        "tonalRamp": [
-          "oklch(0.150 0.024 30.00)",
-          "oklch(0.265 0.045 30.00)",
-          "oklch(0.380 0.064 30.00)",
-          "oklch(0.495 0.078 30.00)",
-          "oklch(0.610 0.080 30.00)",
-          "oklch(0.725 0.068 30.00)",
-          "oklch(0.840 0.052 30.00)",
-          "oklch(0.950 0.028 30.00)"
-        ]
+        "canonical": "oklch(0.47 0.08 30)"
       },
       "dark-error-fg": {
         "role": "semantic",
         "displayName": "Night Error Foreground",
-        "canonical": "oklch(0.76 0.07 30)",
-        "tonalRamp": [
-          "oklch(0.150 0.021 30.00)",
-          "oklch(0.265 0.039 30.00)",
-          "oklch(0.380 0.056 30.00)",
-          "oklch(0.495 0.068 30.00)",
-          "oklch(0.610 0.070 30.00)",
-          "oklch(0.725 0.060 30.00)",
-          "oklch(0.840 0.046 30.00)",
-          "oklch(0.950 0.025 30.00)"
-        ]
+        "canonical": "oklch(0.76 0.07 30)"
       },
       "error-surface": {
         "role": "semantic",
         "displayName": "Error Band",
-        "canonical": "oklch(0.95 0.017 35)",
-        "tonalRamp": [
-          "oklch(0.150 0.005 35.00)",
-          "oklch(0.265 0.010 35.00)",
-          "oklch(0.380 0.014 35.00)",
-          "oklch(0.495 0.016 35.00)",
-          "oklch(0.610 0.017 35.00)",
-          "oklch(0.725 0.014 35.00)",
-          "oklch(0.840 0.011 35.00)",
-          "oklch(0.950 0.006 35.00)"
-        ]
+        "canonical": "oklch(0.95 0.017 35)"
       },
       "dark-error-surface": {
         "role": "semantic",
         "displayName": "Night Error Band",
-        "canonical": "oklch(0.28 0.031 26)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 26.00)",
-          "oklch(0.265 0.017 26.00)",
-          "oklch(0.380 0.025 26.00)",
-          "oklch(0.495 0.030 26.00)",
-          "oklch(0.610 0.031 26.00)",
-          "oklch(0.725 0.026 26.00)",
-          "oklch(0.840 0.020 26.00)",
-          "oklch(0.950 0.011 26.00)"
-        ]
+        "canonical": "oklch(0.28 0.031 26)"
       },
       "error-ink": {
         "role": "semantic",
         "displayName": "Error Band Ink",
-        "canonical": "oklch(0.42 0.03 30)",
-        "tonalRamp": [
-          "oklch(0.150 0.009 30.00)",
-          "oklch(0.265 0.017 30.00)",
-          "oklch(0.380 0.024 30.00)",
-          "oklch(0.495 0.029 30.00)",
-          "oklch(0.610 0.030 30.00)",
-          "oklch(0.725 0.025 30.00)",
-          "oklch(0.840 0.019 30.00)",
-          "oklch(0.950 0.010 30.00)"
-        ]
+        "canonical": "oklch(0.42 0.03 30)"
       },
       "dark-error-ink": {
         "role": "semantic",
         "displayName": "Night Error Band Ink",
-        "canonical": "oklch(0.82 0.025 30)",
-        "tonalRamp": [
-          "oklch(0.150 0.007 30.00)",
-          "oklch(0.265 0.014 30.00)",
-          "oklch(0.380 0.020 30.00)",
-          "oklch(0.495 0.024 30.00)",
-          "oklch(0.610 0.025 30.00)",
-          "oklch(0.725 0.021 30.00)",
-          "oklch(0.840 0.016 30.00)",
-          "oklch(0.950 0.009 30.00)"
-        ]
-      },
-      "pending-surface": {
-        "role": "semantic",
-        "displayName": "Checking Band",
-        "canonical": "oklch(0.95 0.026 246)",
-        "tonalRamp": [
-          "oklch(0.150 0.008 246.00)",
-          "oklch(0.265 0.015 246.00)",
-          "oklch(0.380 0.021 246.00)",
-          "oklch(0.495 0.025 246.00)",
-          "oklch(0.610 0.026 246.00)",
-          "oklch(0.725 0.022 246.00)",
-          "oklch(0.840 0.017 246.00)",
-          "oklch(0.950 0.009 246.00)"
-        ]
-      },
-      "dark-pending-surface": {
-        "role": "semantic",
-        "displayName": "Night Checking Band",
-        "canonical": "oklch(0.279 0.056 251)",
-        "tonalRamp": [
-          "oklch(0.150 0.017 251.00)",
-          "oklch(0.265 0.031 251.00)",
-          "oklch(0.380 0.045 251.00)",
-          "oklch(0.495 0.054 251.00)",
-          "oklch(0.610 0.056 251.00)",
-          "oklch(0.725 0.048 251.00)",
-          "oklch(0.840 0.036 251.00)",
-          "oklch(0.950 0.020 251.00)"
-        ]
+        "canonical": "oklch(0.82 0.025 30)"
       },
       "cell-track": {
         "role": "semantic",
         "displayName": "Evidence Track",
-        "canonical": "oklch(0.928 0.018 249)",
-        "tonalRamp": [
-          "oklch(0.150 0.005 249.00)",
-          "oklch(0.265 0.010 249.00)",
-          "oklch(0.380 0.014 249.00)",
-          "oklch(0.495 0.017 249.00)",
-          "oklch(0.610 0.018 249.00)",
-          "oklch(0.725 0.015 249.00)",
-          "oklch(0.840 0.012 249.00)",
-          "oklch(0.950 0.006 249.00)"
-        ]
+        "canonical": "oklch(0.928 0.018 249)"
       },
       "dark-cell-track": {
         "role": "semantic",
         "displayName": "Night Evidence Track",
-        "canonical": "oklch(0.337 0.051 253)",
-        "tonalRamp": [
-          "oklch(0.150 0.015 253.00)",
-          "oklch(0.265 0.029 253.00)",
-          "oklch(0.380 0.041 253.00)",
-          "oklch(0.495 0.049 253.00)",
-          "oklch(0.610 0.051 253.00)",
-          "oklch(0.725 0.043 253.00)",
-          "oklch(0.840 0.033 253.00)",
-          "oklch(0.950 0.018 253.00)"
-        ]
+        "canonical": "oklch(0.337 0.051 253)"
       },
       "cell-flagged": {
         "role": "semantic",
         "displayName": "Evidence Flagged",
-        "canonical": "oklch(0.56 0.2 27)",
-        "tonalRamp": [
-          "oklch(0.150 0.060 27.00)",
-          "oklch(0.265 0.112 27.00)",
-          "oklch(0.380 0.160 27.00)",
-          "oklch(0.495 0.194 27.00)",
-          "oklch(0.610 0.200 27.00)",
-          "oklch(0.725 0.170 27.00)",
-          "oklch(0.840 0.130 27.00)",
-          "oklch(0.950 0.070 27.00)"
-        ]
+        "canonical": "oklch(0.56 0.2 27)"
       },
       "dark-cell-flagged": {
         "role": "semantic",
         "displayName": "Night Evidence Flagged",
-        "canonical": "oklch(0.68 0.18 25)",
-        "tonalRamp": [
-          "oklch(0.150 0.054 25.00)",
-          "oklch(0.265 0.101 25.00)",
-          "oklch(0.380 0.144 25.00)",
-          "oklch(0.495 0.175 25.00)",
-          "oklch(0.610 0.180 25.00)",
-          "oklch(0.725 0.153 25.00)",
-          "oklch(0.840 0.117 25.00)",
-          "oklch(0.950 0.063 25.00)"
-        ]
+        "canonical": "oklch(0.68 0.18 25)"
       },
       "cell-caution": {
         "role": "semantic",
         "displayName": "Evidence Warning",
-        "canonical": "oklch(0.62 0.15 58)",
-        "tonalRamp": [
-          "oklch(0.150 0.045 58.00)",
-          "oklch(0.265 0.084 58.00)",
-          "oklch(0.380 0.120 58.00)",
-          "oklch(0.495 0.145 58.00)",
-          "oklch(0.610 0.150 58.00)",
-          "oklch(0.725 0.128 58.00)",
-          "oklch(0.840 0.098 58.00)",
-          "oklch(0.950 0.052 58.00)"
-        ]
+        "canonical": "oklch(0.62 0.15 58)"
       },
       "dark-cell-caution": {
         "role": "semantic",
         "displayName": "Night Evidence Warning",
-        "canonical": "oklch(0.78 0.14 72)",
-        "tonalRamp": [
-          "oklch(0.150 0.042 72.00)",
-          "oklch(0.265 0.078 72.00)",
-          "oklch(0.380 0.112 72.00)",
-          "oklch(0.495 0.136 72.00)",
-          "oklch(0.610 0.140 72.00)",
-          "oklch(0.725 0.119 72.00)",
-          "oklch(0.840 0.091 72.00)",
-          "oklch(0.950 0.049 72.00)"
-        ]
+        "canonical": "oklch(0.78 0.14 72)"
       },
       "cell-limited": {
         "role": "semantic",
         "displayName": "Evidence Partial Answer",
-        "canonical": "oklch(0.58 0.035 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 250.00)",
-          "oklch(0.265 0.020 250.00)",
-          "oklch(0.380 0.028 250.00)",
-          "oklch(0.495 0.034 250.00)",
-          "oklch(0.610 0.035 250.00)",
-          "oklch(0.725 0.030 250.00)",
-          "oklch(0.840 0.023 250.00)",
-          "oklch(0.950 0.012 250.00)"
-        ]
+        "canonical": "oklch(0.58 0.035 250)"
       },
       "dark-cell-limited": {
         "role": "semantic",
         "displayName": "Night Evidence Partial Answer",
-        "canonical": "oklch(0.62 0.035 250)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 250.00)",
-          "oklch(0.265 0.020 250.00)",
-          "oklch(0.380 0.028 250.00)",
-          "oklch(0.495 0.034 250.00)",
-          "oklch(0.610 0.035 250.00)",
-          "oklch(0.725 0.030 250.00)",
-          "oklch(0.840 0.023 250.00)",
-          "oklch(0.950 0.012 250.00)"
-        ]
+        "canonical": "oklch(0.62 0.035 250)"
       },
       "cell-clear": {
         "role": "semantic",
         "displayName": "Evidence Found Nothing",
-        "canonical": "oklch(0.57 0.036 258)",
-        "tonalRamp": [
-          "oklch(0.150 0.011 258.00)",
-          "oklch(0.265 0.020 258.00)",
-          "oklch(0.380 0.029 258.00)",
-          "oklch(0.495 0.035 258.00)",
-          "oklch(0.610 0.036 258.00)",
-          "oklch(0.725 0.031 258.00)",
-          "oklch(0.840 0.023 258.00)",
-          "oklch(0.950 0.013 258.00)"
-        ]
+        "canonical": "oklch(0.57 0.036 258)"
       },
       "dark-cell-clear": {
         "role": "semantic",
         "displayName": "Night Evidence Found Nothing",
-        "canonical": "oklch(0.693 0.052 249)",
-        "tonalRamp": [
-          "oklch(0.150 0.016 249.00)",
-          "oklch(0.265 0.029 249.00)",
-          "oklch(0.380 0.042 249.00)",
-          "oklch(0.495 0.050 249.00)",
-          "oklch(0.610 0.052 249.00)",
-          "oklch(0.725 0.044 249.00)",
-          "oklch(0.840 0.034 249.00)",
-          "oklch(0.950 0.018 249.00)"
-        ]
+        "canonical": "oklch(0.693 0.052 249)"
       },
       "cell-failed": {
         "role": "semantic",
         "displayName": "Evidence Could Not Run",
-        "canonical": "oklch(0.55 0.012 262)",
-        "tonalRamp": [
-          "oklch(0.150 0.004 262.00)",
-          "oklch(0.265 0.007 262.00)",
-          "oklch(0.380 0.010 262.00)",
-          "oklch(0.495 0.012 262.00)",
-          "oklch(0.610 0.012 262.00)",
-          "oklch(0.725 0.010 262.00)",
-          "oklch(0.840 0.008 262.00)",
-          "oklch(0.950 0.004 262.00)"
-        ]
+        "canonical": "oklch(0.55 0.012 262)"
       },
       "dark-cell-failed": {
         "role": "semantic",
         "displayName": "Night Evidence Could Not Run",
-        "canonical": "oklch(0.62 0.012 260)",
-        "tonalRamp": [
-          "oklch(0.150 0.004 260.00)",
-          "oklch(0.265 0.007 260.00)",
-          "oklch(0.380 0.010 260.00)",
-          "oklch(0.495 0.012 260.00)",
-          "oklch(0.610 0.012 260.00)",
-          "oklch(0.725 0.010 260.00)",
-          "oklch(0.840 0.008 260.00)",
-          "oklch(0.950 0.004 260.00)"
-        ]
+        "canonical": "oklch(0.62 0.012 260)"
       },
       "cell-na": {
         "role": "semantic",
         "displayName": "Evidence Did Not Apply",
-        "canonical": "oklch(0.596 0.042 254)",
-        "tonalRamp": [
-          "oklch(0.150 0.013 254.00)",
-          "oklch(0.265 0.024 254.00)",
-          "oklch(0.380 0.034 254.00)",
-          "oklch(0.495 0.041 254.00)",
-          "oklch(0.610 0.042 254.00)",
-          "oklch(0.725 0.036 254.00)",
-          "oklch(0.840 0.027 254.00)",
-          "oklch(0.950 0.015 254.00)"
-        ]
+        "canonical": "oklch(0.596 0.042 254)"
       },
       "dark-cell-na": {
         "role": "semantic",
         "displayName": "Night Evidence Did Not Apply",
-        "canonical": "oklch(0.654 0.056 251)",
-        "tonalRamp": [
-          "oklch(0.150 0.017 251.00)",
-          "oklch(0.265 0.031 251.00)",
-          "oklch(0.380 0.045 251.00)",
-          "oklch(0.495 0.054 251.00)",
-          "oklch(0.610 0.056 251.00)",
-          "oklch(0.725 0.048 251.00)",
-          "oklch(0.840 0.036 251.00)",
-          "oklch(0.950 0.020 251.00)"
-        ]
+        "canonical": "oklch(0.654 0.056 251)"
       },
       "card-bg": {
         "role": "neutral",
         "displayName": "Share Card Ground",
-        "canonical": "#f6fbff",
-        "tonalRamp": [
-          "oklch(0.150 0.002 241.66)",
-          "oklch(0.265 0.004 241.66)",
-          "oklch(0.380 0.006 241.66)",
-          "oklch(0.495 0.007 241.66)",
-          "oklch(0.610 0.008 241.66)",
-          "oklch(0.725 0.006 241.66)",
-          "oklch(0.840 0.005 241.66)",
-          "oklch(0.950 0.003 241.66)"
-        ]
+        "canonical": "#f6fbff"
       },
       "card-ink": {
         "role": "neutral",
         "displayName": "Share Card Ink",
-        "canonical": "#0f2948",
-        "tonalRamp": [
-          "oklch(0.150 0.020 254.48)",
-          "oklch(0.265 0.037 254.48)",
-          "oklch(0.380 0.053 254.48)",
-          "oklch(0.495 0.064 254.48)",
-          "oklch(0.610 0.066 254.48)",
-          "oklch(0.725 0.056 254.48)",
-          "oklch(0.840 0.043 254.48)",
-          "oklch(0.950 0.023 254.48)"
-        ]
+        "canonical": "#0f2948"
       },
       "card-muted": {
         "role": "neutral",
         "displayName": "Share Card Muted Ink",
-        "canonical": "#335070",
-        "tonalRamp": [
-          "oklch(0.150 0.019 251.80)",
-          "oklch(0.265 0.036 251.80)",
-          "oklch(0.380 0.051 251.80)",
-          "oklch(0.495 0.062 251.80)",
-          "oklch(0.610 0.064 251.80)",
-          "oklch(0.725 0.054 251.80)",
-          "oklch(0.840 0.042 251.80)",
-          "oklch(0.950 0.022 251.80)"
-        ]
+        "canonical": "#335070"
       },
       "card-soft": {
         "role": "neutral",
         "displayName": "Share Card Soft Ink",
-        "canonical": "#4e647c",
-        "tonalRamp": [
-          "oklch(0.150 0.014 250.98)",
-          "oklch(0.265 0.026 250.98)",
-          "oklch(0.380 0.037 250.98)",
-          "oklch(0.495 0.045 250.98)",
-          "oklch(0.610 0.047 250.98)",
-          "oklch(0.725 0.040 250.98)",
-          "oklch(0.840 0.030 250.98)",
-          "oklch(0.950 0.016 250.98)"
-        ]
+        "canonical": "#4e647c"
       },
       "card-track": {
         "role": "neutral",
         "displayName": "Share Card Evidence Track",
-        "canonical": "#dee9f3",
-        "tonalRamp": [
-          "oklch(0.150 0.005 245.39)",
-          "oklch(0.265 0.010 245.39)",
-          "oklch(0.380 0.014 245.39)",
-          "oklch(0.495 0.017 245.39)",
-          "oklch(0.610 0.018 245.39)",
-          "oklch(0.725 0.015 245.39)",
-          "oklch(0.840 0.012 245.39)",
-          "oklch(0.950 0.006 245.39)"
-        ]
+        "canonical": "#dee9f3"
       },
       "card-malicious-surface": {
         "role": "semantic",
         "displayName": "Share Card Malicious Band",
-        "canonical": "#ffe8e4",
-        "tonalRamp": [
-          "oklch(0.150 0.008 29.42)",
-          "oklch(0.265 0.014 29.42)",
-          "oklch(0.380 0.021 29.42)",
-          "oklch(0.495 0.025 29.42)",
-          "oklch(0.610 0.026 29.42)",
-          "oklch(0.725 0.022 29.42)",
-          "oklch(0.840 0.017 29.42)",
-          "oklch(0.950 0.009 29.42)"
-        ]
+        "canonical": "#ffe8e4"
       },
       "card-malicious-ink": {
         "role": "semantic",
         "displayName": "Share Card Malicious Ink",
-        "canonical": "#a71024",
-        "tonalRamp": [
-          "oklch(0.150 0.054 23.01)",
-          "oklch(0.265 0.101 23.01)",
-          "oklch(0.380 0.144 23.01)",
-          "oklch(0.495 0.174 23.01)",
-          "oklch(0.610 0.180 23.01)",
-          "oklch(0.725 0.153 23.01)",
-          "oklch(0.840 0.117 23.01)",
-          "oklch(0.950 0.063 23.01)"
-        ]
+        "canonical": "#a71024"
       }
     },
     "typographyMeta": {
@@ -1720,10 +660,6 @@
         "value": "40rem"
       },
       {
-        "name": "md",
-        "value": "48rem"
-      },
-      {
         "name": "lg",
         "value": "64rem"
       },
@@ -1814,38 +750,5 @@
       "html": "<div class=\"ds-strip\" role=\"toolbar\" aria-label=\"Checks\"><button type=\"button\" class=\"ds-check\" aria-label=\"VirusTotal: Flagged\"><span class=\"ds-tag\" aria-hidden=\"true\">1</span><span class=\"ds-cell-name\">VirusTotal</span><span class=\"ds-cell\" data-state=\"malicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Flagged</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Link pattern: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">2</span><span class=\"ds-cell-name\">Link pattern</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Safe Browsing: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">3</span><span class=\"ds-cell-name\">Safe Browsing</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Threat feeds: Partial\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">4</span><span class=\"ds-cell-name\">Threat feeds</span><span class=\"ds-cell\" data-state=\"neutral\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Partial</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Certificate: Didn't apply\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">5</span><span class=\"ds-cell-name\">Certificate</span><span class=\"ds-cell\" data-state=\"skipped\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Didn't apply</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Registration: Warning sign\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">6</span><span class=\"ds-cell-name\">Registration</span><span class=\"ds-cell\" data-state=\"suspicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Warning sign</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"DNS: Couldn't run\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">7</span><span class=\"ds-cell-name\">DNS</span><span class=\"ds-cell\" data-state=\"error\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Couldn't run</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Redirects: Checking\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">8</span><span class=\"ds-cell-name\">Redirects</span><span class=\"ds-cell\" data-state=\"pending\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Checking</span></button></div>",
       "css": ".ds-strip{display:grid;padding-inline:5px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:.125rem .75rem}.ds-check{display:grid;grid-template-columns:1.25rem minmax(0,1fr);align-items:center;align-content:start;gap:.1875rem .4375rem;box-sizing:border-box;min-height:2.75rem;min-width:0;padding:.375rem 5px;margin-inline:-5px;border:0;border-radius:.375rem;background:none;color:var(--sx-text,oklch(0.28 0.066 254));text-align:left;font:500 .875rem/1.25 system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;cursor:pointer}.ds-check:is(:hover,:focus-visible,:active){background:var(--sx-subtle,oklch(0.95 0.021 246))}.ds-check:is(:hover,:focus-visible) .ds-cell-name{text-decoration:underline;text-underline-offset:3px}.ds-check:focus-visible{outline:2px solid var(--sx-focus-ring,oklch(0.503 0.205 261));outline-offset:2px}.ds-cell{position:relative;display:block;width:100%;height:.75rem;align-self:start;margin-top:.1328125rem;overflow:hidden;border-radius:2px;background:var(--sx-cell-track,oklch(0.928 0.018 249))}.ds-cell[data-state=malicious]{background:var(--sx-cell-flagged, oklch(0.56 0.2 27))}.ds-cell[data-state=suspicious]{background:repeating-linear-gradient(-45deg,var(--sx-cell-caution, oklch(0.62 0.15 58)) 0 2.4px,transparent 2.4px 6.5px),var(--sx-cell-track, oklch(0.928 0.018 249))}.ds-cell:is([data-state=clear],[data-state=neutral])::after{content:'';position:absolute;border-radius:1px}.ds-cell[data-state=clear]::after{inset:calc(50% - max(1px,6%)) 24%;background:var(--sx-cell-clear, oklch(0.57 0.036 258))}.ds-cell[data-state=neutral]::after{inset:20% 30%;background:var(--sx-cell-limited, oklch(0.58 0.035 250))}.ds-cell[data-state=error]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sx-cell-failed, oklch(0.55 0.012 262))}.ds-cell[data-state=skipped]{background:transparent;outline:1px dashed var(--sx-cell-na, oklch(0.596 0.042 254));outline-offset:-1px}.ds-cell-name{text-wrap:balance;overflow-wrap:anywhere}.ds-reading,.ds-check::after{grid-area:2 / 2;align-self:start;font-size:.8125rem;font-weight:400;color:var(--sx-text-muted,oklch(0.424 0.064 252));overflow-wrap:anywhere}.ds-check::after{content:\"Warning sign\";font-weight:600;visibility:hidden}.ds-cell[data-state=malicious]+.ds-reading{color:var(--sx-malicious-fg,oklch(0.466 0.18 23));font-weight:600}.ds-cell[data-state=suspicious]+.ds-reading{color:var(--sx-suspicious-fg,oklch(0.49 0.12 55));font-weight:600}@media(max-width:19.99rem){.ds-strip{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}@media(min-width:40rem){.ds-strip{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-flow:row;gap:.75rem}}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
     }
-  ],
-  "narrative": {
-    "northStar": "The harbor lookout",
-    "overview": "Scrutinix opens on a quiet blue harbor with a lighthouse on the shore. The question, address field and Analyze button sit together above the water. In daylight the sky is pale and cool. At night the shore deepens to navy and the lighthouse is lit. The same lighthouse silhouette identifies the site in the header, app icon and share previews.\n\nWhen a scan starts, the answer takes the center of the page. The verdict, instruction and main finding sit directly on the sky. The highlighted address, checks and history form one column above the shore. About and Privacy carry the sky into their introductions and settle into a flat reading surface.",
-    "keyCharacteristics": [
-      "Cool light and dark palettes with clear blue actions and focus.",
-      "Newsreader for the headline, verdict and headings, with system faces for controls and data.",
-      "A gold highlight on the registered domain in an address.",
-      "One centered reading order, with numbered evidence and plainly named states."
-    ],
-    "rules": [
-      {
-        "name": "The Registered Domain Rule",
-        "body": "Apply gold to the part of the address that names the site. Keep its bold weight, heavier rule and Registered domain caption in the breakdown.",
-        "section": "colors"
-      },
-      {
-        "name": "The Evidence Shapes Rule",
-        "body": "Keep each check state recognizable by shape and text. Check that verdict text keeps 4.5:1 against its surface and each strip mark keeps 3:1 against the surface behind it in both themes.",
-        "section": "colors"
-      }
-    ],
-    "dos": [
-      "Do give the verdict and its plain-language action the first reading position in a report.",
-      "Do use the labeled registered-domain highlight, check shapes and accessible state names together.",
-      "Do keep the 2px focus outline and 44px minimum targets in the primary keyboard and touch paths. Check both themes, enlarged text, reduced motion and forced colors.",
-      "Do use visible privacy guidance before submission and keep the browser-only address preview available before a scan."
-    ],
-    "donts": [
-      "Don't let the illustration sit behind results or compete with a field, disclosure or history list.",
-      "Don't turn absent evidence, a pending address check or an unverifiable share into a Safe verdict.",
-      "Don't add a second score visualization or repeat the signal count where the strip already conveys it."
-    ]
-  }
+  ]
 }

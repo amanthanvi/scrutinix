@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
+  // The server can't know the theme. Read before the mount, it would name
+  // another button than the server did and break hydration.
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,

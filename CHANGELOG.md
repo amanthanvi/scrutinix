@@ -2,9 +2,33 @@
 
 Notable changes to Scrutinix. Versions follow the product's major relaunches and releases; dates are UTC.
 
+## [Unreleased]
+
+### Changed
+
+- **A new look.** The scanner opens on a harbor with a lighthouse, by day or by night.
+- **The verdict comes first.** The word, what to do and the main finding sit above one highlighted address. **8 checks** opens the score, the evidence and the reasoning.
+- **A report stays with the link you checked.** Editing another link folds the old report away, and a site you said you expected is compared all the way through the scan. Coming back from About or Privacy restores the report and your draft.
+- **Paste a whole message.** Single picks out the one link in it, in your browser. Links that look like they work only once get a warning before any scan.
+- **Faster.** Verdicts and batch results arrive sooner, and typing and filtering stay quick with hundreds of saved scans. History shows ten at a time, and downloads include every match.
+
+### Fixed
+
+- Checks that were blocked, refused or timed out no longer read as clean, and a stalled lookup no longer holds up a scan. Links whose host ends in a dot now match OpenPhish and URLhaus.
+- Look-alike warnings now cover login names on IP addresses and short names such as x.com. There are fewer false warnings on Microsoft sign-in links, GitHub Pages and brands' country sites. Addresses with a port are accepted.
+- Reports name a certificate that couldn't be read, credit the check that flagged a link, and no longer call visible frames hidden. `/privacy` lists what logs keep.
+- Notices use the site's colours, Back returns to your place on About and Privacy, one-time link warnings are spoken, and a check that stops early says to try again.
+- A request over the limit no longer uses up any of it, and the wait the site gives is the real one.
+
+### For operators
+
+- Next.js 16.5.3 brings eight security fixes. Share cards never fetch outside fonts.
+- Shared-cache keys move to `v4`, so results cached by older releases are never replayed.
+- The browser tests and Lighthouse refuse a port another server is using. The `verify:*` commands are gone.
+
 ## [4.1.0] - 2026-10-26
 
-Scrutinix 4.1.0 closes what 4.0.0 left untested or open. Every item below was found with real screen readers, a real Android share sheet, the iPhone Shortcut, live provider scans, or Firefox and WebKit, and is fixed with a test that fails without it.
+Scrutinix 4.1.0 closes what 4.0.0 left untested or open. Every item below was found with real screen readers, a real Android share sheet, the iPhone Shortcut, live provider scans, or Firefox and WebKit.
 
 ### Fixed
 
@@ -35,11 +59,6 @@ Scrutinix 4.1.0 closes what 4.0.0 left untested or open. Every item below was fo
 - A share from your phone with no link in it says so in one quiet line.
 - The iPhone Shortcut steps match iOS 26 (tested on an iOS 26.5 simulator against production).
 - The test suite runs in Chromium, Firefox and WebKit, on macOS and Linux, and CI runs Firefox and WebKit next to the required checks.
-
-### Quality
-
-- First-load JavaScript is 233,567 B gzipped, under the 234,000 budget, after moving export formats and the link breakdown into on-demand chunks and drawing four icons inline.
-- Unit 820, integration 60, DOM 157 and e2e 78 tests per engine (72 in WebKit, which has no default text size setting).
 
 ## [4.0.0] - 2026-10-25
 
@@ -72,17 +91,13 @@ Scrutinix 4.0.0 asks one question of every link: **is this link what it says it 
 - **Speed.**
   - No web fonts for body text.
   - Batch, history and notifications load lazily.
-  - A bundle budget is enforced in CI: 233,165 B of gzipped JS against 234,000, and 46,864 B of fonts against 48,000.
-  - Lighthouse: Performance 0.95, Accessibility 1.00, Best Practices 0.96, SEO 1.00.
 - **Errors.** Clients never see raw exception text. A failed scan names one reference, its scan id, and logs never name an address.
 - **Dependencies.** The audit gate is clean with no exceptions.
 
 ### For operators
 
-- `SHARE_SIGNING_SECRET` lives in the Vercel Production environment only. The rotation and revocation runbooks are in SPEC.md and AGENTS.md.
+- `SHARE_SIGNING_SECRET` lives in the Vercel Production environment only. The rotation and revocation runbooks are in SPEC.md.
 - Shared-cache keys are versioned (`v2`), so results cached by older releases are never replayed.
-
-Pull requests: #79, #58, #59, #70, #71, #73, #74, #75, #76, #77, #78, #64.
 
 ## [3.0.0] - 2026-03-06
 

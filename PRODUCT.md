@@ -50,13 +50,9 @@ Honesty is the mechanism a neighboring scanner cannot truthfully copy:
 - Links arrive in mail, texts, chat, and social feeds; the scan happens in the
   moment before clicking or forwarding.
 - Results are shared as snapshot links (`?shared=`) in chats and threads, and
-  previewed through the OG card. Scrutinix signs each link it issues; only a
-  signed link speaks as Scrutinix (verdict, card, "Verified Scrutinix
-  result"). Anything else, including links shared before signing, opens as
-  "Check this shared link yourself", so a shared link can never launder a
-  phishing URL under Scrutinix's name. A signed Safe look-alike previews as
-  "Look-alike of <brand>", never "Safe", and a sender whose link can't be
-  signed is told so when it is copied.
+  previewed through the OG card. Only a link Scrutinix signed speaks as
+  Scrutinix; any other opens neutral, so a shared link can never launder a
+  phishing URL under its name. (SPEC.md §5)
 - Batch mode (up to 10 URLs) serves triage of a suspicious message with several
   links. Exports (JSON/CSV) serve power users and reports.
 - Light and dark themes receive equal treatment; system preference is the
@@ -86,17 +82,8 @@ Honesty is the mechanism a neighboring scanner cannot truthfully copy:
   costume, terminal / CRT / radar / glow theater, cream-and-purple SaaS.
 - One encoding per fact: a number or severity renders once. No score rings,
   threat gauges, or stacked per-signal badges repeating the same fact.
-- The harbor lookout (P38) frames the first decision, whether to check a
-  public link. A lighthouse marks the service in both day and night scenes.
-  The question, the field and the blue Analyze button come first. The
-  illustrated shore stays below the report when a scan starts.
-- Give the verdict, instruction and main finding the first reading position.
-  Highlight the registered domain once in the address. Open **8 checks**
-  for the score where applicable and the evidence. Newsreader
-  carries the question and verdict. System sans carries controls, instructions
-  and answers. System mono distinguishes links and data.
-- Use blue for actions and focus, gold for the registered domain and a
-  distinct hue for each verdict. Never give an unchecked link a safety color.
+- The harbor lookout is the visual identity. `DESIGN.md` owns its layout, type,
+  color and reading order. Never give an unchecked link a safety color.
 
 ## Evidence on Hand
 

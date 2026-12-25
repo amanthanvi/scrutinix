@@ -13,8 +13,8 @@ the evidence behind the verdict.
 Operating conventions and learned gotchas live in [`AGENTS.md`](./AGENTS.md).
 `SPEC.md` is the product record; `DESIGN.md` is the design constraint of
 record (tokens in its frontmatter, extensions in `.impeccable/design.json`,
-direction contract in `.impeccable/surfaces/app-page-tsx.md`); `PLAN.md` is
-the live execution record.
+direction contract in `.impeccable/surfaces/app-page-tsx.md`); `PLAN.md` has
+the open work.
 
 ## Commands
 
@@ -30,113 +30,36 @@ npm run test:dom -- --run          # Vitest, jsdom + fake-indexeddb
 npm run test:e2e                   # Playwright with offline fixtures, Chromium (E2E_PORT, default 3000)
 npm run test:e2e:engines           # The same suite in Chromium, Firefox, and WebKit
 npm run lighthouse                 # Lighthouse audit (LIGHTHOUSE_PORT, default 3000)
+npm run audit:ci                   # CI's dependency gate, not plain `npm audit`
 npm run check:contrast             # WCAG token-pair guard, both themes
+npm run check:bundle               # After a build: first-load JavaScript and font budget
+npm run check:trace                # After a build: files the deployed functions need
 npm run icons                      # Regenerate favicons/app icons from lib/brand-mark.ts
 ```
 
 ## Architecture
 
 ```
-app/
-  layout.tsx              # Root layout (ThemeProvider + lazy Sonner + Newsreader via next/font/local)
-  page.tsx                # Single-column home: header, headline, ScanForm, ResultsSection, history; ?shared= metadata;
-                          #   ?url= prefill (waits for Analyze); a shared link opens recipient-first
-  scrutinix.css           # CSS-only motion/effects + static sx-* component layout (band, anatomy, strip, questions, reading pages)
-  globals.css             # Tailwind v4 + semantic --sx-* theme tokens
-  api/analyze/            # POST NDJSON stream (single + batch routes)
-  opengraph-image.tsx     # Default OG card (local harbor.svg, Newsreader and Geist)
-  not-found.tsx           # Branded 404 with a direct route back to the scanner
-  og/result/route.tsx     # Verified share image with the local waterline.svg, capped payload
-  share/route.ts          # Web Share Target (POST /share): first link -> /?url= (prefill only; no cookie)
-proxy.ts                  # Rate limiting (scan tier for /api/analyze, image tier for /og/result) + CSP nonces
-
+app/                    # Routes: page.tsx (the scanner and ?shared= reports), about, privacy,
+                        #   api/analyze (single and batch NDJSON), og/result (share image), share (POST /share)
+  globals.css           # --sx-* tokens. scrutinix.css has the sx-* layout, cell shapes and motion
+proxy.ts                # Rate limits (/api/analyze, /og/result) and CSP nonces
 components/
-  ui/                     # Minimal primitives: button, input, textarea, sonner; icons.tsx (inline SVG)
-  theme-provider.tsx      # next-themes wrapper (system default)
-  theme-toggle.tsx        # Mount-safe light/dark toggle in the header
-  scrutinix/
-    analyzer-runtime.tsx  # Form, result and history props, active scan, share and re-scan
-    scanner-visit.tsx     # Current document's last scanner visit, for browser Back
-    shared-scanner.tsx    # Shared report first in Single, editor before rows in Batch
-    app-header.tsx        # Header: lighthouse + wordmark, About/Privacy nav, theme toggle
-    app-footer.tsx        # Footer links
-    scan-form.tsx         # Single/Batch inputs, paste routing and draft notices (id="scan-console")
-    scan-modes.tsx        # Manually activated tablist with one keyboard stop
-    input-panels.tsx      # Single input, Paste, Clear, example, public-link disclosure and BatchFrame
-    batch-input.tsx       # Batch textarea, original line validation and compact submitted list
-    input-anatomy.tsx     # The typed link taken apart before a scan (optional labels) + "Expecting a particular site?"
-    no-link-note.tsx      # /?nolink=1: one muted line under the form, said once via the announcer; goes once the visitor moves on
-    results-section.tsx   # Actions → verdict → address → 8 checks (score, index, Summary / Full, details)
-    verdict-panel.tsx     # VerdictBand, VerdictScore and VerdictDetails
-    link-anatomy.tsx      # Registered domain emphasised, look-alike sentence, full-link toggle
-    signal-strip.tsx      # SignalStrip (numbered roving toolbar), SignatureStrip, cellNumber
-    signal-cell.tsx       # Server-safe atoms: SignalCell, cellNames, checkReadings, BrandMark
-    signal-row.tsx        # Typed per-signal disclosure row (<li>, strip cell as marker)
-    summary-questions.tsx # Summary: the five questions (h4 each), placeholder while pending, QuestionSources
-    batch-table.tsx       # Submitted rows, return focus and scoped downloads
-    result-exports.tsx    # CSV and JSON controls shared by batch results and local history
-    result-row.tsx        # Shared history/batch row parts: verdict word (look-alike tone), compact anatomy
-    history-section.tsx   # Dynamic-import wrapper; drains completed-result queue
-    history-panel.tsx     # Ten rows per page, filter, export across pages, clear and undo
-    public-page-shell.tsx # Focusable section headings on /about and /privacy
-    reading-index.tsx     # Anchor navigation and current section on both reading pages
-    section-link.tsx      # Focus and scroll to sections, update the hash for the reading index
-    error-boundary.tsx    # Class-based error boundary
-    retryable-chunk.tsx   # Batch and history panels retry failed imports in place
-  shared/
-    scrutinix-types.ts    # Verdict/severity presentation helpers ("clear" = found nothing)
-    signal-utils.ts       # Signal findings, summaries + detail entries
-
-hooks/
-  use-ndjson-request.ts   # Shared stream core
-  use-scan-stream.ts      # NDJSON consumer for one scan
-  use-batch-stream.ts     # NDJSON consumer for batch scans
-  use-scan-history.ts     # Serialized history operations and search across all saved links
-  use-link-anatomy.ts     # Lazy parser chunk (preloadLinkParser, getLoadedLinkParser) + memoized anatomy and status (pending, ready, failed)
-
+  scrutinix/            # Scanner, report, batch and history. signal-cell.tsx stays server-safe
+  ui/                   # Primitives. announcer.tsx speaks what isn't the scan's own progress
+  shared/               # signal-utils.ts: each check's findings and detail rows
+hooks/                  # NDJSON stream readers, IndexedDB history, the lazy link parser
 lib/
-  brand-mark.ts           # Mark geometry: header, OG cards, scripts/generate-icons.mjs
-  domain/                 # Zod schemas, URL validation, verdict logic
-    verdict-guidance.ts   # Imperative line, showScore, announcement, coverage caveat; getSharedGuidance
-    verdict-basis.ts      # The four facts the imperative is worded from (signed into shares)
-    summary-questions.ts  # Summary's five questions: fixed mapping, answers, why clauses, disagreements
-    feed-copy.ts          # Feed display names, feed-match + Google threat-type wording
-    reputation.ts         # Client-safe reputation thresholds + hasConfirmedReputationHit
-    signal-severity.ts    # Per-signal severity ("clear" = found nothing; scored => warning; a feed is "flagged" only for a high-quality listing)
-    certificate.ts        # describeCertificateProblem: a certificate's problem in plain words, never the raw code (probe stores it as ssl.problem for the row/Summary; the lazy engine words its reason)
-    signal-signature.ts   # Eight-cell signature, legacy-record check, share snapshot build/encode and expiry (runtime-safety.ts decodes)
-    link-anatomy.ts       # Isomorphic URL anatomy + look-alike detection (tldts passed in)
-    expected-site.ts      # "Were you expecting…?": compare an expected domain (or IP) with the link's registered domain (names never confirmed or denied)
-    impersonated-brands.ts # Shared brand list (look-alike ccTLD runs, structure-risk scoring)
-    lure-words.ts         # Structure checks' lure words; the model keeps an ID-like run that spells one
-    registrable-domain.ts # registrableDomainOf with tldts bound; the browser runs it too (history backfill), so no node: imports
-    copy.ts               # countOf / formatList / capitalize / formatAge for user-facing copy
-    share-launch.ts       # Share-target link extraction (extractSharedLink) and ?url= prefill (resolvePrefill)
-    methodology.ts        # /about's scoring tables, rules, bands, confidence caps (engine-checked by tests/unit/methodology.test.ts)
-  og/                     # Share-card renderers (cards.tsx) and font loader (fonts.ts: Newsreader TTF + Geist)
-    card-layout.ts        # Fits the registered domain / look-alike sentence to the card (font-measured; middle ellipsis keeps the end)
-  server/                 # Orchestrator, providers, signals, cache, local ONNX ML
-    share-metadata.ts     # ?shared= verify + validate → SharedView, page metadata, image cap
-    share-signing.ts      # HMAC sign/verify for share links; attaches result.share to streamed results
-    rate-limit.ts         # Upstash/in-memory limiter with "scan" and "image" tiers
-  client/                 # NDJSON parser, downloads (export.ts), export formats (export-formats.ts: Batch/history only)
-    result-validators.ts  # Load stream and storage validators on demand
-    scan-history.ts       # IndexedDB migration, indexed batch writes, clear and restore
-    link-parser.ts        # The lazy parser chunk: tldts parse + link anatomy + expected-site (nothing eager imports these)
-  config/                 # Environment validation
-
-scripts/
-  build-display-fonts.sh  # Rebuild fonts/newsreader/ from the pinned Fontsource tarball (needs fontTools)
-  check-contrast.mjs      # WCAG token-pair guard for both themes (also run by the unit suite)
-  check-pr-proof.mjs      # Proof workflow: PR body needs a Proof section quoting the current head SHA
-  generate-icons.mjs      # `npm run icons`: favicons/app icons from lib/brand-mark.ts (sharp; embeds provenance)
-  run-e2e.mjs             # Build + start + Playwright on E2E_PORT
-
-tests/
-  unit/                   # Vitest unit coverage
-  integration/            # Route/provider integration coverage
-  dom/                    # Client state and IndexedDB coverage
-  e2e/                    # Playwright smoke/accessibility coverage
+  domain/               # Schemas, URL rules, scoring and all result copy. verdict.ts is the engine and
+                        #   pulls in the suffix list, so client code imports thresholds from reputation.ts
+  server/               # analyze.ts runs the checks: providers/, signals/, ml/ (the bundled model)
+  client/               # Storage, downloads, validators. link-parser.ts is how components reach
+                        #   link-anatomy.ts. export-formats.ts loads with Batch and history only
+  og/                   # Share cards
+  config/env.ts         # Environment validation
+  brand-mark.ts         # Lighthouse geometry for the header, cards and icons
+scripts/                # CI checks, and the browser-test and Lighthouse runners (next-server.mjs)
+tests/                  # unit, integration, dom, e2e
 ```
 
 ## Key Patterns
@@ -167,26 +90,14 @@ tests/
   does not delay the verdict. Outside a request, await the bounded write.
 - **Abort plumbing**: request abort, stream cancel, and scan budget signals
   reach network-bound providers. Local ML and Node DNS use internal timeouts.
-- **Local ML**: `lib/server/ml/` runs a bundled quantized ONNX classifier via
-  `onnxruntime-node` and `@huggingface/tokenizers`. Each writing gets its own
-  unpadded inference on one CPU thread. Lexical heuristics are the second
-  ensemble member. No hosted inference call is required. User-facing copy names the
-  two members "link pattern model" and "structure checks" everywhere
-  (details rows, consensus notes, verdict reasons). The model reads only
-  the host and path (no query; no fragment, which scans drop anyway,
-  unless a `#/` route; UUIDs and IDs left out, but an ID-like run that
-  spells a listed brand or lure word stays, so most listed lures can't
-  hide as an ID; a mostly-digit spelling with inserted digits can), with and without scheme and `www.`, and flags only past
-  `PATTERN_MODEL_BAR`, set by an offline evaluation to 2% of ordinary
-  links, sign-in and account links included
-  (`lib/server/ml/model/README.md`). Its own score is a
-  distance from that bar, so no copy states it as a percentage; the
-  Combined result's "risk N of 100" and /about's points rows use the
-  ensemble's combined score of that distance and the structure checks. A
-  model flag never scores below the structure checks alone, and a
-  structure-led result leads with the structure checks' reasons. A new bar
-  needs a new evaluation and new /about figures (`PATTERN_MODEL_EVALUATION`,
-  whose `bar` a test holds equal to `PATTERN_MODEL_BAR`).
+- **Local ML**: `lib/server/ml/` runs a bundled ONNX classifier offline, one
+  unpadded inference per writing of the link. Lexical heuristics are the
+  second member. User-facing copy names the two "link pattern model" and
+  "structure checks" everywhere (details rows, consensus notes, verdict
+  reasons). The model's score is a distance from `PATTERN_MODEL_BAR`, so no
+  copy states it as a percentage. To change the writings, the ID rule or the
+  bar, rerun the evaluation in `lib/server/ml/model/README.md` and update
+  `PATTERN_MODEL_EVALUATION`, which `/about` prints.
 - **Verdict engine**: confirmed sources can convict; unreachable hosts produce
   an honest `unknown`; exculpatory evidence never erases confirmed hits.
 - **Client errors**: only `PublicError` messages are shown as written;
@@ -199,7 +110,7 @@ tests/
 - **One encoding per fact**: threat score renders once; severity renders once
   per signal. Verdict text uses AA-safe `--sx-<verdict>-fg` tokens. A source
   that found nothing is `clear` (gray `--sx-cell-clear`), never green; Unknown has
-  its own slate `--sx-unknown` pair.
+  its own slate ink (`--sx-unknown-fg`).
 - **Verdict copy is pure**: `lib/domain/verdict-guidance.ts` (imperative,
   score visibility, live announcement, caveat) and `lib/domain/verdict.ts`
   (summary naming the evidence, reasons) own every verdict string; counts go
@@ -207,249 +118,73 @@ tests/
   the single source of truth for which checks drove the verdict (the strip
   and Full rows never draw them as "found nothing"). Feed-match `detail` is a clause that follows the feed's
   display name ("lists this link as phishing"); `describeFeedMatch` adds it.
-- **Scanner**. A clipboard read requires a click. A user paste can supply
-  one explicit link inside a message. Extract it locally, preserve lists for
-  Batch and never auto-submit. Unencoded whitespace fails URL validation.
-  A possible one-time link gets a warning before either scan action. An edit or clear invalidates
-  outstanding reads. The example uses the same local address breakdown as
-  pasted links and focuses Analyze. Both modes show the notice about visits and outside
-  services when there is input or the visitor opens Public links only.
-  Batch keeps it visible beside Check again. Selecting a completed row
-  opens its report without following the link. Preserve
-  the Single draft when opening or re-checking a result. Restore Batch focus
-  by row position so duplicate links return to the right row.
-  The submitted editor folds under Check another link. Open 8 checks for the
-  score and evidence, a question for numbered sources and verdict details for Scoring.
-  Editing a different link folds the previous report until the visitor
-  asks for it. Keep the submitted expected domain in the visit only, bound
-  to the normalized link. A Safe mismatch without a look-alike reads
-  “Different site” and leaves the underlying verdict in details. Never add
-  that comparison to the scan record or the shared payload.
-- **Back from a reading page**. A layout-scoped slot holds one visit in
-  memory. The App Router's `bfcacheId` distinguishes Back from a fresh visit.
-  Incoming shares and prefills always take precedence. Leave drafts out of
-  URLs, history state, browser storage and server requests. Reuse completed
-  data without submitting again, and leave interrupted rows stopped.
-- **Verdict**. Give the word the corresponding `--sx-<verdict>-fg` on
-  the open sky. Download, Share and Re-scan sit above the answer. The
-  link anatomy highlights the registered domain once and supplies the
-  ownership sentence. Keep coverage caveats and cross-host destinations
-  visible. Omit a redundant summary when the evidence is open.
-  `BandRoom` reserves space for the instruction and finding or action.
-  The word has its own slot. `useRoom` keeps potential address warnings
-  in the set of outcomes until the next scan. Test the transition with
-  checks both closed and open in `tests/e2e/landing.fixture.spec.ts`.
-  When a scan fails, Try again replaces Cancel. Inside 8 checks, pair
-  the labeled score meter with confidence where applicable. Keep the
-  scoring link inside How we reached this verdict.
-- **Summary questions**: Summary answers five plain questions
-  (`lib/domain/summary-questions.ts`, which holds every Summary string), in
-  fixed order with a fixed mapping so each check is cited by exactly one:
-  "Has it been reported?" (VirusTotal, Safe Browsing, threat feeds),
-  "Where does it lead?" (redirects and the final page), "Any other warnings?"
-  (link pattern model, registration), "Does HTTPS make it safe?"
-  (certificate), "What does DNS show?" (DNS, hosting network).
-  Keep the answer visible. Opening a question reveals numbered sources,
-  supporting facts, an explanation and an optional disagreement sentence
-  when checks conflict in a way a reader would notice (lists clean on a
-  brand-new domain, a list hit VirusTotal hasn't caught, the pattern model
-  flagging what every list passed, naming whichever member flagged it, a
-  VirusTotal conviction no list shares).
-  The HTTPS answer always starts "No." (a valid certificate is encryption,
-  not trust) and dates the leaf certificate it read ("This certificate was
-  issued 2 hours ago"), never "first". Hosting is "network AS… , registered
-  in NL", never "located/hosted in". Listing dates, certificate age, and
-  hosting add no score contribution (the one existing certificate-age rule,
-  a days-old certificate on a brand-new domain, predates them, and the
-  HTTPS why names it unless a certificate error takes the why); nothing
-  here changes a verdict or score, and the
-  questions read signals only (not `scoredSignals`), so a weak scored hit
-  under Safe never reads as a "threat report". Every scored finding is
-  named by its question: `tests/unit/summary-questions.test.ts` walks
-  every scorer branch via `getScoredFindings`, and the thresholds it names
-  are shared from `signal-severity.ts`. The link pattern model and
-  structure checks are each described from their own label (agreement
-  only when the labels match; the combined reading is its own sentence).
-  A redirect chain that stopped partway keeps the hops it saw and leaves
-  the destination unconfirmed. Show this warning beside the verdict
-  even after a timeout. A page forwarding elsewhere also triggers it.
-  A reload of the same URL does not.
-  Unscored page findings (one hard-to-read sign, under three frames) are
-  not raised. Ages of what was seen, in Summary and Full rows alike, count
-  from the result's check time (`evidenceTimeOf`: `checkedAt`, else
-  `completedAt`; the stream's start while scanning), never from when it is
-  reopened. So does an expiry already past at the check; one still ahead
-  counts from now. The same clock judges a
-  VirusTotal analysis current: `buildThreatAssessment(signals, asOf)` (a
-  cache hit passes the original check time), the coverage caveat, the
-  verdict basis's "known threat", and Summary's reported/DNS whys. A plain
-  HTTP link that moves to HTTPS says so and still gives the certificate. A
-  name with no public address says so ("We found no address", or "only
-  private or reserved addresses"), never "points nowhere". A question is pending
-  until every check it cites lands; its placeholder holds room shaped like
-  a typical clean answer (`PLACEHOLDER_SHAPE`, invisible generated content,
-  never text), so later headings hold still in the common case (findings
-  and long hosts still grow a question; "couldn't check" answers shrink). Question
-  text wraps anywhere (long hosts break, never truncate). The sources line
-  has two parts: an `sr-only` plain list ("Sources: VirusTotal, Safe
-  Browsing"), which is what assistive technology hears and what a copy
-  gives, and the corresponding numbers with visible names,
-  which is `aria-hidden` and `select-none`. The
-  owner and look-alike are stated by the anatomy, never by a question; the
-  evidence below states all eight checks. Legacy records, Error results, and
-  shared snapshots get no questions. An Error result has one view, its
-  eight rows, so it draws no Summary/Full switch (a switch must never claim
-  a view that isn't shown); the stored choice carries to the next result.
-  Identical failures share one visible reason above or below the eight
-  numbered names. Each focused row retains its spoken reason. Distinct
-  reasons stay with their checks.
-  Full keeps the eight rows. A strip cell focuses its question in Summary
-  and its row in Full or on an Error result, opening the row when it has
-  evidence (an Error's rows have none, so its strip hint says "Each check
-  moves to its row below."). The PSL lookup is passed in (`registeredDomainOf`);
-  without it a different host is named but never called "a different
-  site".
-- **Eight-cell strip**: severities from `lib/domain/signal-signature.ts` in
-  fixed `signalNames` order. Every state has its own shape, so no two differ
-  by hue alone: flagged solid, caution hatched, found-nothing a short centred dash,
-  partial a centred short block, failed an outline, didn't-apply dashed,
-  running the empty track. `tests/unit/contrast.test.ts` checks the shapes stay
-  distinct and each mark stands 3:1 off the track. One grammar for
-  progress, evidence rows and signed result images
-  (`lib/og/cards.tsx` mirrors the shapes). Entries saved before signals were
-  kept (`isLegacySignalRecord`: every check carries the sanitizer's
-  `MISSING_SIGNAL_DATA`) show a plain note, never
-  eight "failed" cells; a real all-failed scan still draws them. The feeds
-  cell is flagged only for a listing `feedMatchWeight` rates high (the one
-  the confidence math counts as the feeds flagging it); a listing of other
-  links on the site is a warning sign. A plain-HTTP link whose redirects
-  never reach HTTPS has its own host's 443 read, as browsers that try
-  HTTPS first do (a link naming its port is not); only a certificate a
-  browser accepts there is stated, else it has none (`ssl.noHttps`): its
-  cell didn't apply, it counts as skipped in confidence, and it is not
-  partial. The live
-  strip heads Evidence as its index: cells numbered 1-8 (`cellNumber`, in
-  `signalNames` order, `aria-hidden` tags), and each question's citation
-  (`QuestionSources`) cites the same numbers while assistive technology
-  hears "Sources: <names>". A check has a visible short reading and its
-  accessible description gives the finding. Reserve the widest reading to
-  avoid a jump when a check finishes. Phones get two columns of four rows, so
-  the roving keys follow the layout (`stripColumns`): Left/Right always step
-  in order; Up/Down step in order on phones and move a row from 40rem, stopping at the edge. Scored citations stand out in Summary. Full rows link to the associated check in the points tables on About.
-- **Link anatomy**: `lib/domain/link-anatomy.ts` is isomorphic (tldts passed
-  in). In the browser it ships only in the lazy parser chunk
-  (`lib/client/link-parser.ts`, reached through `getLoadedLinkParser()` or
-  `loadLinkParser()`); `hostOf`, which the page
-  needs before that chunk, lives in `url.ts`.
-  Every contiguous run of 2+ subdomain labels is tested; a two-letter
-  country-code run counts only for a listed brand (`amazon.de`), so
-  regional/tenant hosts (`acme.us.auth0.com`) never read as look-alikes,
-  and a one- or two-letter name counts only before `com` or `co` (`x.com`,
-  never `qa.net`). A login name is searched the same way on any host, an
-  IP address included.
-  Look-alikes change presentation only; the stored verdict and score never
-  change. A Safe look-alike is shown as "Look-alike" (`verdictWord`) on the
-  band, history/batch rows, the live region, and the share card; its band
-  shows no score, and the details state the checks' own verdict and score
-  (`getUnderlyingVerdictNote`). `getVerdictGuidance` returns the
-  action-only imperative, `tone: "suspicious"` (the band, rows, and OG card
-  use it, never the raw verdict), and a `confidenceNote` in place of "High
-  confidence". The owner fact is
-  stated once, by `ownershipSentence` (anatomy, live region, share
-  description, OG card). History/batch rows use `LinkAnatomyCompact`
-  (`result-row.tsx`): the subdomain truncates from its left so the owner
-  never gets cut. Shared
-  links get their anatomy from the server (`SharedView.anatomy`) so the
-  hedge is in the first paint. Elsewhere absent anatomy never means "not a
-  look-alike": `useLinkAnatomy` reports a `status` of `"pending"`,
-  `"ready"`, or `"failed"` (a failed import retries once after 1s, and
-  stays "failed" until a later load succeeds). While pending, a Safe band
-  holds in its Checking state ("Checking the link's address", no word,
-  tint, score, or confidence), rows hold "—", and its announcement waits;
-  other verdicts show and are announced at once. If it failed, a Safe
-  result reads "Unconfirmed" (`addressUnchecked`): neutral tone, no score,
-  "Check the link's address before you open it.", and a note that we
-  couldn't check the address, on
-  the band, rows, live region, and history search (which re-runs on each
-  status change, `useLinkParserStatus`). CSV export waits for the parser
-  (`loadLinkParser`) and says "Not checked" only if it still can't load.
-- **Signed shares**: a `?shared=` payload is plain base64 anyone can write,
-  so Scrutinix states a shared verdict only when `&sig=` is its own HMAC
-  (`lib/server/share-signing.ts`, `SHARE_SIGNING_SECRET`). The server builds
-  and signs the payload for every streamed result (`result.share`, kept in
-  history); `app/page.tsx` and `/og/result` verify it. Unverified links
-  (unsigned, tampered, secret unset, or shared before signing) keep the
-  site's default title, description, and card, and open a neutral "Check
-  this shared link yourself" band with Scrutinix's own link anatomy and
-  "Scan this link": no verdict, tint, score, summary, or strip from the
-  payload. The browser never decodes the payload; it receives a
-  `SharedView` whose `snapshot` is null unless verified. A signed Safe
-  look-alike's preview leads with "Look-alike of <brand>", never "Safe"
-  (`shareHeadline`). The payload signs `basis` too: the four facts the
-  instruction is worded from (`getVerdictBasis`,
-  `lib/domain/verdict-basis.ts`: confidence label, nothing scored, partial
-  coverage or an unchecked redirect, a confirmed reputation hit), never
-  the wording, so
-  `getSharedGuidance` gives the band, metadata, and card the instruction
-  the sender's band showed ("Looks safe to open.", "… it's a known
-  threat."; `tests/unit/share-parity.test.ts` checks every verdict). A
-  payload signed before it (or with a malformed basis) keeps the hedged
-  forms.
-  One deliberate difference: a sender whose link parser failed saw
-  "Unconfirmed"; the recipient gets the server's own anatomy instead. The
-  shared band drops a summary that only repeats its instruction
-  (`shouldShowSharedSummary`: "No check flagged this link." under "Looks
-  safe to open."). The signed check time is `metadata.checkedAt`, which a
-  cache hit keeps from the original scan. Spaces in `?shared=` are restored
-  to "+" before verifying (`normalizeSharedPayload`). Share with no `sig`
-  copies the link with a distinct "isn't verified" toast. A signed result
-  expires: past `SHARE_MAX_AGE` (72h, `lib/domain/signal-signature.ts`)
-  after `capturedAt`, or more than 5 minutes in the future, it is treated
-  exactly like an unverified link (neutral band saying it is more than 3
-  days old, default metadata, `/og/result` redirect). `resolveSharedView`,
-  `describeSharedSnapshot`, and `getSharedMetadata` take `now` explicitly;
-  tests pass fixed times. The share toast tells the sender the 3-day
-  window, and sharing an expired history entry says so with "Scan again".
-  `share-signing.ts` and `env.ts` import `server-only` (vitest aliases it).
-- **Evidence is not a score**: `dns.hosting` (Team Cymru IP-to-ASN over
-  DNS, `lib/server/providers/team-cymru.ts`) and feed `listedAt` are
-  evidence only; no scoring path reads them. Hosting looks up the first
-  public address (IPv4 preferred; IPv6 only inside global unicast
-  2000::/3), never a private one, with a 2 s abort-aware resolver; only
-  the IP leaves the server. NXDOMAIN is recorded as `asn: null` ("no
-  network routes this address"); a timeout or malformed answer leaves
-  `hosting` unset and never fails the DNS signal, and a stored record with
-  a missing or invalid ASN is dropped, never read as `null`. The country
-  is the AS record's registration ("registered in NL", never "located
-  in"); the origin prefix's country is never a stand-in. Full-view rows come from `getSignalDetailEntries` (one
-  fact per row, explicit `now`); TXT values are counted and named by
-  kind, never dumped.
-
-- **Links from outside**: nothing starts a scan on its own. `/?url=`
-  fills in the Single field. The server normalizes it with `resolvePrefill`
-  and renders the link's anatomy. Edits and expected-site comparisons use
-  the lazy browser parser. Analyze takes focus (not the field, so a phone's keyboard doesn't cover
-  the link); it scans only when the person taps Analyze. An invalid or
-  unscannable value prefills nothing, silently. The installed app's
-  share target (`share_target` in `public/site.webmanifest` →
-  `POST /share`) takes the first http(s) link from `url` (whole), `text`,
-  then `title` (`extractSharedLink`; only a link inside prose is trimmed)
-  and redirects (303, relative, `no-store`) to `/?url=`, so it behaves
-  exactly like the bookmarklet and the iOS Shortcut; the body is counted
-  as it streams (`readBoundedBody`, 16 KiB), and it sets no cookie for
-  any poster. `normalizeUrlInput` holds the 2,048 limit on the normalized
-  link, so every boundary agrees on a link that grows when
-  percent-encoded. `?shared=` outranks `?url=`. No service worker (not
-  needed to install), and the site never mentions installing; the README
-  documents Android, the iOS Shortcut steps, and the bookmarklet.
-- **Recipient-first shared view**: when the page opens on a shared link
-  (verified, unverified, or expired), `app/page.tsx` renders the results
-  section first (verdict, anatomy, folded checks when verified) and the form under
-  "Check another link", with an `sr-only` h1; the order holds for the
-  visit, so a fresh scan replaces the band in place. Once any result
-  replaces what the page opened on, `clearLaunchParams` drops `shared`,
-  `sig`, `url`, and `nolink` from the address. `resolveSharedView` returns null for
-  a link `normalizeUrlInput` rejects (private/local hosts), signed or not.
+- **Scanner flows**: `SPEC.md` owns them (2.2, 2.3 and "Current
+  Implementation Notes") and `DESIGN.md` owns the layout. Nothing submits
+  without a tap. A paste may extract one link from a message but never
+  submits. Read the clipboard only on a click, and drop that read once the
+  field is edited or cleared. Warn about a possible one-time link before every
+  scan action. Opening or re-checking a result keeps the Single draft. Batch
+  restores focus by row position, because a list can repeat a link. Drafts and
+  the expected-site comparison live only in the tab's memory
+  (`scanner-visit.tsx`, keyed by `bfcacheId`), never in URLs, storage,
+  requests, saved results or shares. An incoming share or prefill beats a
+  restored visit. Coverage caveats and a destination on another host stay
+  visible beside the verdict. `useRoom` holds space for every address warning
+  that can still arrive; `tests/e2e/landing.fixture.spec.ts` checks that.
+- **Links from outside**: `/?url=` and `POST /share` only fill in the field
+  (`SPEC.md`, "`?url=` contract" and "Share-target contract"). `?shared=`
+  outranks `?url=`. The 2,048 limit holds on the normalized link, so every
+  boundary agrees. `/share` counts bytes as they stream and sets no cookie.
+  `clearLaunchParams` drops `shared`, `sig`, `url` and `nolink` once a result
+  replaces what the page opened on.
+- **Summary questions**: `lib/domain/summary-questions.ts` holds every Summary
+  string and `SPEC.md` 2.5 is the contract. Each check is cited by exactly one
+  question. Read the signals, never `scoredSignals`, and change no verdict or
+  score. A new scorer branch needs a question that names it, or
+  `tests/unit/summary-questions.test.ts` fails. Describe the link pattern model
+  and the structure checks each from its own label. The HTTPS answer starts
+  "No." Hosting is "registered in", never "located in". Ages count from
+  `evidenceTimeOf`; an expiry still ahead counts from now. Whether a VirusTotal
+  analysis is current is judged at the same check time
+  (`buildThreatAssessment(signals, asOf)`). A redirect chain that stopped
+  partway leaves the destination unconfirmed and is warned about beside the
+  verdict. Only the anatomy states the owner and any look-alike. Error and
+  shared results get no questions.
+- **Eight-cell strip**: severities come from `lib/domain/signal-signature.ts`
+  in `signalNames` order. Every state differs by shape, never by hue alone, and
+  `lib/og/cards.tsx` mirrors the shapes. The feeds cell is flagged only for a
+  listing `feedMatchWeight` rates high; a listing of other links on the site is
+  a warning sign. The strip, the citations and the Full rows share one
+  numbering (`cellNumber`). Arrow keys follow the columns on screen
+  (`stripColumns`). `DESIGN.md` has the drawing rules.
+- **Link anatomy**: `lib/domain/link-anatomy.ts` takes tldts as an argument.
+  Components reach it through the lazy parser chunk
+  (`lib/client/link-parser.ts`, by `getLoadedLinkParser()` or
+  `loadLinkParser()`), so eager client imports of it stay type-only. Server and
+  page code may import it. `hostOf`, which the page
+  needs before that chunk, lives in `url.ts`. A two-letter country-code run
+  counts only for a listed brand, and a one- or two-letter name only before
+  `com` or `co`, so `acme.us.auth0.com` never reads as a look-alike. Look-alikes
+  never change the stored verdict or score: render `verdictWord` and the
+  guidance `tone`, never the raw verdict. `ownershipSentence` states the owner
+  once. Missing anatomy is "pending" or "failed", never "not a look-alike". On
+  every surface a Safe result is held while pending and reads "Unconfirmed"
+  after a failure (`SPEC.md`, "Current Implementation Notes").
+- **Signed shares**: anyone can write a `?shared=` payload, so state its
+  verdict only when `sig` verifies (`lib/server/share-signing.ts`) and the check
+  is under `SHARE_MAX_AGE` (72h) old. Every other link keeps the site's default
+  metadata and card and opens the neutral band with Scrutinix's own link
+  anatomy. The browser receives a `SharedView`, never the payload to decode. A
+  signed Safe look-alike never previews as "Safe" (`shareHeadline`). Sign facts
+  (`basis`), never wording; both sides word the instruction through
+  `getSharedGuidance` (`tests/unit/share-parity.test.ts`). The signed time is
+  `metadata.checkedAt`, not a cache hit's. Pass `now` in. `share-signing.ts`
+  and `env.ts` stay `server-only`. Full contract: `SPEC.md` section 5 and its
+  "Shared result links" note.
+- **Evidence is not a score**: `dns.hosting` (Team Cymru, asked by server IP
+  only) and feed `listedAt` are shown, never scored. A failed hosting lookup
+  leaves the field unset and never makes a scan partial. Never print raw TXT
+  values.
 - **Speech**: every message a screen reader should hear goes through a
   region already on the page: the results live region (scan start and
   result) or the root layout's `role="status"` `Announcer`
@@ -459,20 +194,18 @@ tests/
   `sr-only` string with the drawn copy `aria-hidden` (so `getByText` finds
   it twice; tests locate `p.sx-owner`, toasts in `[data-sonner-toast]`);
   no `title` beside an `aria-label`; unstyled lists carry `role="list"`.
-  `aria-hidden` goes on the drawn parts themselves, never only on a
-  `display: contents` wrapper (WebKit ignores it there).
+  `aria-hidden` goes on the drawn parts themselves, generated numbers
+  included, never only on a parent (WebKit ignores it on a
+  `display: contents` wrapper, Chrome read a hidden tag's `::before`). Give
+  each `aria-describedby` state its own element and id: Safari keeps reading
+  the old text. axe and Chromium can't show any of this. Assert it in the DOM
+  (`tests/dom/helpers/speech.ts`) and prove a change with a real VoiceOver or
+  TalkBack run.
 - **UI danger is not a verdict**: form/stream errors and destructive
   confirms use `--sx-danger-fg` / `--sx-danger-border`, never
   `--sx-malicious-*`.
-- **Display face**: Newsreader, exactly two static latin cuts (400/opsz 16,
-  600/opsz 60, 46,864 bytes) in `fonts/newsreader/` (OFL), loaded by
-  `next/font/local` on `<html>`; `--font-display` reads its variable and
-  Tailwind's `font-serif` points at it. It sets the headline, verdict word,
-  score, owner sentence, Summary questions, section
-  titles and wordmark. The system sans handles controls, instructions and
-  answers. System mono distinguishes URLs and data. `bundleBudget.fontBytes`
-  is 48,000: a third cut or face trips it. Share cards read the same cuts as
-  TTF.
+- **Display face**: two static Newsreader cuts and no more; a third trips
+  `bundleBudget.fontBytes`. `DESIGN.md` says which face sets what.
 - **Type scale**: custom `text-*` steps live in `@theme`; `lib/utils.ts`
   teaches them to tailwind-merge or `cn()` silently drops them.
 - **Open methodology**: `/about` prints every weight and rule from
@@ -494,45 +227,23 @@ tests/
   scenarios under `npm run test:e2e`. Fixtures score unknown hosts Safe, so
   fixture mode signs shares only with the published e2e key, and that key
   signs nothing outside fixture mode (`shareSecretProblem` in `env.ts`).
-- **CSS layering**. `app/globals.css` owns semantic tokens. `app/scrutinix.css`
-  owns the component layouts, cell shapes and CSS-only motion. Rules there
-  take precedence over utilities except for shared `.sx-button` variants in
-  `@layer components`, which allow local spacing and size utilities. Keep
-  transitions below 300ms and respect `prefers-reduced-motion`.
-- **Artwork**. `public/harbor.svg` responds to the page's color scheme.
-  The default share card reads its daylight palette on the server. Keep
-  the explicit trace in `next.config.ts` and check the rendered image
-  after editing the SVG. `public/waterline.svg` appears on result share cards.
-  Keep illustrations off the report itself. `npm run icons` rebuilds the lighthouse
-  icons from `lib/brand-mark.ts`.
-
-## Stack
-
-- Node 24 LTS, Next.js 16, React 19, TypeScript 5.9 (strict + noUncheckedIndexedAccess)
-- Tailwind CSS v4, Newsreader (self-hosted display serif) + system sans/mono (bundled Geist only for server OG cards), native mode buttons, inline SVG icons, Zod 4, idb, sonner,
-  next-themes, local `onnxruntime-node` and `@huggingface/tokenizers`
-- ESLint 10 with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
-- Vitest, MSW, fake-indexeddb, Playwright, axe-core, Lighthouse
+- **CSS layering**: `app/scrutinix.css` is unlayered, so its rules beat
+  utilities on the same element, except the `.sx-button` variants in
+  `@layer components`. Keep transitions under 300ms and honor reduced motion.
+- **Artwork**: keep `public/harbor.svg` and `public/waterline.svg` traced in
+  `next.config.ts`, and look at the rendered share card after editing either.
+  No illustration behind a report.
+- **First-load budget**: `npm run check:bundle` enforces `bundleBudget` in
+  `package.json`. Load new client code on demand; `SPEC.md` section 4.5 says
+  what loads when.
 
 ## Env
 
 Optional keys treat empty strings as unset; the app degrades honestly without
 them. See `.env.example` for the full annotated list.
 
-```
-VIRUSTOTAL_API_KEY=...
-GOOGLE_SAFE_BROWSING_API_KEY=...  # optional
-URLHAUS_AUTH_KEY=...              # optional; also authenticates ThreatFox
-SPAMHAUS_DQS_KEY=...              # optional; DBL via DQS (public mirror blocks cloud DNS)
-UPSTASH_REDIS_REST_URL/TOKEN=...  # optional (rate limiting + shared cache)
-KV_REST_API_URL/TOKEN=...         # optional Vercel KV aliases
-OPENPHISH_FEED_URL=https://openphish.com/feed.txt
-NEXT_PUBLIC_APP_URL=https://www.scrutinix.net
-SHARE_SIGNING_SECRET=...          # optional; >= 32 chars (openssl rand -base64 48); unset = shared links open neutral
-SHARE_SIGNING_SECRET_PREVIOUS=... # optional; verifies (never signs) during key rotation
-```
-
-Set both share-signing keys in the Vercel **Production** environment only.
+Set `SHARE_SIGNING_SECRET` and `SHARE_SIGNING_SECRET_PREVIOUS` in the Vercel
+**Production** environment only.
 Preview and Development leave them unset (shared links open neutral) or
 use a separate key that is never valid in production: any deployment
 holding the production key, including an unreviewed preview branch, can
@@ -541,14 +252,3 @@ the committed e2e key (`scripts/run-e2e.mjs`; `env.ts` ignores it unless
 `SCRUTINIX_TEST_FIXTURES=1`, and ignores every other key when fixtures are
 on). Rotate the production key if it was ever set for Preview/Development
 or pulled with `vercel env pull`.
-
-### First-load performance
-
-`npm run check:bundle` measures browser requests after a production build.
-The limits in `package.json` are 200,000 gzip bytes of JavaScript and 48,000
-font bytes. The two Newsreader cuts total 46,864 bytes. History opens storage
-on arrival. The scanner loads result validators on focus or submission.
-Hovering over or focusing a shared scan or retry button also starts that
-download. Only activation can send a link. Saved scans need the validators
-to read history. Batch panels, the history list and notifications load when
-needed. Focusing the Batch field loads the site parser.

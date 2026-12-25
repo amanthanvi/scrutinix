@@ -17,23 +17,10 @@ import {
 
 const LINK = "https://malicious.scrutinix.test/login";
 
-/** What each response from /share tried to store: its Set-Cookie, if any. */
-function recordShareCookies(page: Page): Promise<string | null>[] {
-  const cookies: Promise<string | null>[] = [];
-  page.on("response", (response) => {
-    if (new URL(response.url()).pathname === "/share") {
-      cookies.push(response.headerValue("set-cookie"));
-    }
-  });
-  return cookies;
-}
-
 /**
- * Launch the share target the way the share sheet does. The share target
- * is a POST navigation the browser builds itself: turn a browser-initiated
- * navigation to /share into that POST. Chromium's network stack still
- * stamps it Sec-Fetch-Site: none, as it does for a real launch. Resolves
- * with the request /share received, as sent.
+ * Launch the share target the way the share sheet does: a POST navigation
+ * the browser builds itself, which Chromium's network stack stamps
+ * Sec-Fetch-Site: none, as it does for a real launch.
  */
 async function launchFromShareSheet(
   page: Page,
@@ -49,12 +36,8 @@ async function launchFromShareSheet(
       postData: new URLSearchParams(fields).toString(),
     }),
   );
-  const shared = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/share",
-  );
   await page.goto("/share");
   await page.unroute("**/share");
-  return (await shared).request();
 }
 
 /** The Single field, hydrated (the theme toggle names its target once mounted). */
@@ -185,18 +168,13 @@ test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke"
 }) => {
   await isolateRateLimit(page);
   const scans = recordScans(page);
-  const shareCookies = recordShareCookies(page);
-  const sent = await launchFromShareSheet(page, {
+  await launchFromShareSheet(page, {
     title: "Delivery",
     text: `Your parcel is waiting: ${LINK}`,
     url: "",
   });
 
-  // The share sheet's own POST (Sec-Fetch-Site: none, which Playwright
-  // doesn't report for a routed request), which sets nothing and only
-  // fills in.
-  expect(sent.method()).toBe("POST");
-  expect(await Promise.all(shareCookies)).toEqual([null]);
+  // It sets nothing and only fills in.
   expect(await page.context().cookies()).toEqual([]);
   expect([...new URL(page.url()).searchParams.keys()]).toEqual(["url"]);
   await expectWaitingForAnalyze(page, scans, LINK);

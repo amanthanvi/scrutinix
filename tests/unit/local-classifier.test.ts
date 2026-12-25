@@ -282,9 +282,10 @@ describe("modelWritings", () => {
         "shop-example.com/",
       );
     }
-    // The known limit that rule leaves (AGENTS.md): "r3537x" spells reset
-    // and stays, but one inserted digit ("r35037x") hides it, since only
-    // the r is written as itself. Changing it needs the evaluation rerun.
+    // The known limit that rule leaves (the model README, "Reading and
+    // bar"): "r3537x" spells reset and stays, but one inserted digit
+    // ("r35037x") hides it, since only the r is written as itself. Changing
+    // it needs the evaluation rerun.
     expect(modelWritings("https://shop-example.com/r3537x")[1]).toBe(
       "shop-example.com/r3537x",
     );

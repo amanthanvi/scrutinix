@@ -100,9 +100,6 @@ async function main() {
   for (const entry of ACCEPTED_ADVISORIES) {
     const daysLeft = daysUntil(entry.expires, today);
 
-    if (daysLeft === null) {
-      continue;
-    }
     if (daysLeft < 0) {
       expired.push({ entry, daysLeft });
     } else if (daysLeft <= EXPIRY_WARNING_DAYS) {
@@ -145,201 +142,68 @@ async function main() {
     advisories,
     report,
     failed,
+    today,
   });
 
   process.exit(failed ? 1 : 0);
 }
 
-function render(state) {
-  const {
-    accepted,
-    acceptedById,
-    unexpected,
-    stale,
-    expired,
-    expiringSoon,
-    fixable,
-    registrySkips,
-    advisories,
-    report,
-    failed,
-  } = state;
+// Findings only reach a human if they leave the log. The same report goes to
+// the log, the Actions run summary and, when anything needs attention, a file
+// the scheduled workflow turns into a tracking issue.
+function render({
+  accepted,
+  acceptedById,
+  unexpected,
+  stale,
+  expired,
+  expiringSoon,
+  fixable,
+  registrySkips,
+  advisories,
+  report,
+  failed,
+  today,
+}) {
+  const needsAttention = failed || expiringSoon.length > 0;
+  const outcome = failed
+    ? "failed"
+    : `passed${needsAttention ? " — action needed soon" : ""}`;
+  const lines = [`## Audit gate ${outcome}`, ""];
 
-  const fixableById = new Map(
-    fixable.map((item) => [item.advisory.id, item.version]),
-  );
-
-  for (const advisory of accepted) {
-    const entry = acceptedById.get(advisory.id);
-    const daysLeft = daysUntil(entry.expires, startOfUtcDay(new Date()));
-
-    console.log(
-      `accepted  ${advisory.severity.padEnd(8)} ${advisory.id}  ${advisory.package}`,
-    );
-    console.log(`          reviewed ${entry.reviewed}: ${advisory.title}`);
-    console.log(
-      `          expires ${entry.expires ?? "(never)"}` +
-        (daysLeft === null ? "" : ` (${daysLeft} day(s) left)`),
-    );
-  }
-
-  for (const advisory of unexpected) {
-    console.error(
-      `BLOCKING  ${advisory.severity.padEnd(8)} ${advisory.id}  ${advisory.package}`,
-    );
-    console.error(`          ${advisory.title}`);
-    if (advisory.range) {
-      console.error(`          affected range: ${advisory.range}`);
-    }
-    if (advisory.url) {
-      console.error(`          ${advisory.url}`);
-    }
-  }
-
-  for (const { advisory, version } of fixable) {
-    console.error(
-      `FIXABLE   ${advisory.id} (${advisory.package}) has a published fix: ${version}.`,
-    );
-    console.error(
-      `          ${advisory.package}@${version} is outside the vulnerable ` +
-        `range ${advisory.range || "(unreported)"}.`,
-    );
-    console.error(
-      "          Take the fix, then delete the exception from " +
-        "ACCEPTED_ADVISORIES in scripts/audit-gate.mjs.",
-    );
-    console.error(
-      `          If an "overrides" entry pins ${advisory.package}, raise it ` +
-        "-- an exact pin blocks the upgrade and hides it from npm audit.",
-    );
-  }
-
-  for (const entry of stale) {
-    console.error(
-      `STALE     ${entry.id} (${entry.package}) no longer matches any advisory at ` +
-        `${THRESHOLD} or above.`,
-    );
-    console.error(
-      "          Remove it from ACCEPTED_ADVISORIES in scripts/audit-gate.mjs.",
-    );
-  }
-
-  for (const { entry, daysLeft } of expired) {
-    console.error(
-      `EXPIRED   ${entry.id} (${entry.package}) lapsed on ${entry.expires} ` +
-        `(${Math.abs(daysLeft)} day(s) ago).`,
-    );
-    console.error(
-      "          Re-read the rationale. If it still holds, set a new " +
-        "`reviewed` and `expires` date in scripts/audit-gate.mjs. " +
-        "If it does not, remove the exception and fix the dependency.",
-    );
-  }
-
-  for (const { entry, daysLeft } of expiringSoon) {
-    console.log(
-      `EXPIRING  ${entry.id} (${entry.package}) is due for re-review by ` +
-        `${entry.expires} (${daysLeft} day(s) left).`,
-    );
-  }
-
-  for (const { advisory, reason } of registrySkips) {
-    // Not fatal: the audit itself already ran and passed its own fail-closed
-    // check. This lookup only ever *adds* failures, so being unable to reach
-    // the registry cannot weaken the gate -- it just cannot strengthen it.
-    console.log(
-      `NOTICE    could not check the registry for a ${advisory.package} fix ` +
-        `(${reason}).`,
-    );
-  }
-
-  const counts = report.metadata?.vulnerabilities ?? {};
-  console.log(
-    `\nnpm audit reported ${counts.total ?? 0} package entries ` +
-      `(${advisories.size} distinct advisories); threshold is ${THRESHOLD}.`,
-  );
-
-  if (failed) {
-    console.error(
-      `\nAudit gate failed: ${unexpected.length} unreviewed, ` +
-        `${fixable.length} fixable, ${stale.length} stale, ` +
-        `${expired.length} expired.`,
-    );
-  } else {
-    console.log(
-      `Audit gate passed with ${accepted.length} reviewed exception(s).`,
-    );
-  }
-
-  publishReport({
-    accepted,
-    acceptedById,
-    unexpected,
-    stale,
-    expired,
-    expiringSoon,
-    fixable,
-    fixableById,
-    failed,
-  });
-}
-
-// Findings only reach a human if they leave the log. Write a run summary to
-// the Actions UI, and -- when anything needs attention -- a report file the
-// scheduled workflow turns into a tracking issue.
-function publishReport(state) {
-  const {
-    accepted,
-    acceptedById,
-    unexpected,
-    stale,
-    expired,
-    expiringSoon,
-    fixable,
-    failed,
-  } = state;
-
-  const needsAttention =
-    failed || expiringSoon.length > 0 || unexpected.length > 0;
-
-  const lines = [];
-
-  if (failed) {
-    lines.push("## Audit gate failed");
-  } else if (needsAttention) {
-    lines.push("## Audit gate passed — action needed soon");
-  } else {
-    lines.push("## Audit gate passed");
-  }
-  lines.push("");
-
-  for (const advisory of unexpected) {
+  for (const { id, package: name, severity, title, range, url } of unexpected) {
     lines.push(
-      `- **Unreviewed** \`${advisory.id}\` (${advisory.package}, ` +
-        `${advisory.severity}) — ${advisory.title}`,
+      `- **Unreviewed** \`${id}\` (${name}, ${severity}) — ${title}. ` +
+        `Affected range: \`${range || "(unreported)"}\`. ${url}`,
     );
   }
 
   for (const { advisory, version } of fixable) {
     lines.push(
       `- **Fix published** \`${advisory.id}\` — ${advisory.package}@${version} ` +
-        "is outside the vulnerable range. Take the fix and delete the " +
-        "exception. If an `overrides` entry pins this package, raise it too.",
+        `is outside the vulnerable range \`${advisory.range}\`. Take the fix, ` +
+        "then delete the exception from `ACCEPTED_ADVISORIES` in " +
+        "scripts/audit-gate.mjs. If an `overrides` entry pins this package, " +
+        "raise it too: an exact pin blocks the upgrade and hides it from " +
+        "npm audit.",
     );
   }
 
   for (const entry of stale) {
     lines.push(
       `- **Stale exception** \`${entry.id}\` (${entry.package}) matches no ` +
-        `advisory at ${THRESHOLD} or above. Remove it.`,
+        `advisory at ${THRESHOLD} or above. Remove it from ` +
+        "`ACCEPTED_ADVISORIES` in scripts/audit-gate.mjs.",
     );
   }
 
   for (const { entry, daysLeft } of expired) {
     lines.push(
       `- **Expired** \`${entry.id}\` (${entry.package}) lapsed on ` +
-        `${entry.expires}, ${Math.abs(daysLeft)} day(s) ago. Re-review, then ` +
-        "either renew the dates or remove the exception.",
+        `${entry.expires}, ${-daysLeft} day(s) ago. Re-read the rationale. ` +
+        "If it still holds, set new `reviewed` and `expires` dates in " +
+        "scripts/audit-gate.mjs. If not, remove the exception and fix the " +
+        "dependency.",
     );
   }
 
@@ -350,30 +214,40 @@ function publishReport(state) {
     );
   }
 
-  if (accepted.length > 0) {
-    lines.push("");
-    lines.push("<details><summary>Accepted advisories</summary>");
-    lines.push("");
-    for (const advisory of accepted) {
-      const entry = acceptedById.get(advisory.id);
-      lines.push(`**\`${advisory.id}\`** — ${advisory.package}`);
-      lines.push("");
-      lines.push(
-        `Reviewed ${entry.reviewed}, expires ${entry.expires ?? "(never)"}.`,
-      );
-      lines.push("");
-      lines.push(entry.reason);
-      lines.push("");
-    }
-    lines.push("</details>");
+  for (const { advisory, reason } of registrySkips) {
+    // Not fatal: the audit itself already ran and passed its own fail-closed
+    // check. This lookup only ever *adds* failures, so being unable to reach
+    // the registry cannot weaken the gate -- it just cannot strengthen it.
+    lines.push(
+      `- Could not check the registry for a ${advisory.package} fix (${reason}).`,
+    );
   }
 
-  const body = `${lines.join("\n")}\n`;
+  for (const { id, package: name, severity, title } of accepted) {
+    const { reviewed, expires, reason } = acceptedById.get(id);
+    lines.push(
+      `- Accepted \`${id}\` (${name}, ${severity}) — ${title}. Reviewed ` +
+        `${reviewed}, expires ${expires} (${daysUntil(expires, today)} day(s) ` +
+        `left). ${reason}`,
+    );
+  }
+
+  lines.push(
+    "",
+    `npm audit reported ${report.metadata?.vulnerabilities?.total ?? 0} package ` +
+      `entries (${advisories.size} distinct advisories); the threshold is ` +
+      `${THRESHOLD}. ${unexpected.length} unreviewed, ${fixable.length} ` +
+      `fixable, ${stale.length} stale, ${expired.length} expired, ` +
+      `${accepted.length} accepted.`,
+    "",
+  );
+
+  const body = lines.join("\n");
+  console[failed ? "error" : "log"](body);
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   }
-
   if (process.env.AUDIT_GATE_REPORT && needsAttention) {
     writeFileSync(process.env.AUDIT_GATE_REPORT, body);
   }
@@ -403,7 +277,6 @@ function collectAdvisories(auditReport) {
           nodes:
             auditReport.vulnerabilities[via.name ?? vulnerability.name]
               ?.nodes ?? [],
-          fixAvailable: vulnerability.fixAvailable,
         });
       }
     }
@@ -422,10 +295,6 @@ export function staleExceptions(accepted, blocking) {
 // Returns the lowest published version that fixes every installed copy
 // without a downgrade, or a `skipped` marker when that cannot be told.
 export async function findPublishedFix(advisory, packages) {
-  if (process.env.AUDIT_GATE_SKIP_REGISTRY === "1") {
-    return { skipped: true, reason: "AUDIT_GATE_SKIP_REGISTRY=1" };
-  }
-
   if (!advisory.range || !semver.validRange(advisory.range)) {
     return { skipped: true, reason: "advisory reported no usable range" };
   }
@@ -660,11 +529,5 @@ function parseIsoDate(value) {
 }
 
 function daysUntil(isoDate, todayUtcMs) {
-  const parsed = parseIsoDate(isoDate);
-
-  if (parsed === null) {
-    return null;
-  }
-
-  return Math.round((parsed - todayUtcMs) / 86_400_000);
+  return Math.round((parseIsoDate(isoDate) - todayUtcMs) / 86_400_000);
 }
