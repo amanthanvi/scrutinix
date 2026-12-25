@@ -1,6 +1,5 @@
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
-  MISSING_SIGNAL_DATA,
   signalNames,
   type AnalysisResult,
   type SharedSnapshot,
@@ -33,35 +32,6 @@ export function getSignalSignature(
 }
 
 /**
- * Saved before signals were stored: the sanitizer fills every missing
- * check as an error carrying its own "missing" message. Such an entry has
- * no real signature to draw. A real scan whose checks all failed (an
- * Error verdict) carries the providers' messages instead, so it still
- * draws eight failed cells.
- */
-export function isLegacySignalRecord(signals: SignalResults): boolean {
-  return signalNames.every(
-    (name) =>
-      signals[name].status === "error" &&
-      signals[name].data === null &&
-      signals[name].error === MISSING_SIGNAL_DATA,
-  );
-}
-
-/** The signature of a stored result, or null for legacy records. */
-export function getResultSignature(
-  result: Pick<AnalysisResult, "signals" | "threatInfo">,
-): SignalSignature | null {
-  if (isLegacySignalRecord(result.signals)) {
-    return null;
-  }
-  return getSignalSignature(
-    result.signals,
-    result.threatInfo?.scoredSignals ?? [],
-  );
-}
-
-/**
  * What a Share link embeds: a point-in-time snapshot, never the payloads.
  * `basis` is the four facts the instruction is worded from, so a verified
  * share reads the instruction the sender's band showed.
@@ -78,7 +48,10 @@ export function buildSharedSnapshot(
     url: result.url,
     summary: (result.threatInfo?.summary ?? "").slice(0, 600),
     capturedAt,
-    signature: getResultSignature(result) ?? undefined,
+    signature: getSignalSignature(
+      result.signals,
+      result.threatInfo?.scoredSignals,
+    ),
     basis: getVerdictBasis(result),
   };
 }

@@ -53,10 +53,7 @@ import {
 } from "@/lib/domain/types";
 import { CHECK_FAILURE, countOf } from "@/lib/domain/copy";
 import { SignalCell } from "@/components/scrutinix/signal-cell";
-import {
-  getSignalSignature,
-  isLegacySignalRecord,
-} from "@/lib/domain/signal-signature";
+import { getSignalSignature } from "@/lib/domain/signal-signature";
 import {
   evidenceTimeOf,
   getSummaryQuestions,
@@ -359,11 +356,9 @@ const Results = memo(function Results({
     setRevealRequest({ name, at: Date.now() });
   };
 
-  // Saved before per-check results were kept: no strip, no rows to show.
-  const legacyRecord = active !== null && isLegacySignalRecord(active.signals);
   // A cancelled or failed stream can still hold partial readings. They
   // never belong to a shared link that comes back into view underneath.
-  const hasSignalActivity = active ? !legacyRecord : scan.state.isStreaming;
+  const hasSignalActivity = active !== null || scan.state.isStreaming;
   // When every check has returned the same failure, show the group as
   // soon as the last check arrives. Waiting for the verdict would flash
   // five empty answers and then move the rest of the page.
@@ -637,13 +632,6 @@ const Results = memo(function Results({
               </Checks>
             ) : null}
 
-            {legacyRecord ? (
-              <p className="text-body mt-10 max-w-[65ch] text-[var(--sx-text-muted)]">
-                This scan was saved before per-check results were kept, so its
-                eight checks can&apos;t be shown. Re-scan for a fresh result.
-              </p>
-            ) : null}
-
             {signature ? (
               <Checks
                 signature={signature}
@@ -762,11 +750,6 @@ const Results = memo(function Results({
                 )}
                 {details}
               </Checks>
-            ) : legacyRecord ? (
-              <>
-                {score}
-                {details}
-              </>
             ) : null}
           </div>
         </>

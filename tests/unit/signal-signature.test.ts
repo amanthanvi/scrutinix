@@ -8,9 +8,7 @@ import {
 import {
   buildSharedSnapshot,
   encodeSharedSnapshot,
-  getResultSignature,
   getSignalSignature,
-  isLegacySignalRecord,
 } from "@/lib/domain/signal-signature";
 import {
   decodeSharedSnapshot,
@@ -84,46 +82,6 @@ describe("getSignalSignature (strip state mapping)", () => {
     expect(signature[signalNames.indexOf("googleSafeBrowsing")]).toBe(
       "skipped",
     );
-  });
-});
-
-describe("legacy records", () => {
-  it("draws no signature for entries saved before signals were kept", () => {
-    const legacy = sanitizeHistoryEntry({
-      id: "old",
-      url: "https://old.example/",
-      verdict: "safe",
-      signals: {},
-      metadata: { scanId: "old" },
-      savedAt: "2025-01-01T00:00:00.000Z",
-    });
-    expect(legacy).not.toBeNull();
-    expect(isLegacySignalRecord(legacy!.signals)).toBe(true);
-    expect(getResultSignature(legacy!)).toBeNull();
-  });
-
-  it("still draws eight failed cells for a real scan whose checks all failed", () => {
-    const failed = sanitizeHistoryEntry({
-      id: "failed",
-      url: "https://down.example/",
-      verdict: "error",
-      signals: Object.fromEntries(
-        signalNames.map((name) => [
-          name,
-          {
-            status: "error",
-            data: null,
-            error: "The provider timed out.",
-            durationMs: 0,
-          },
-        ]),
-      ),
-      metadata: { scanId: "failed" },
-      savedAt: "2026-10-01T00:00:00.000Z",
-    });
-    expect(failed).not.toBeNull();
-    expect(isLegacySignalRecord(failed!.signals)).toBe(false);
-    expect(getResultSignature(failed!)).toEqual(Array(8).fill("error"));
   });
 });
 
@@ -236,17 +194,6 @@ describe("shared snapshots", () => {
     const oversized = padded(SHARED_PAYLOAD_MAX_LENGTH * 0.75);
     expect(oversized.length).toBeGreaterThan(SHARED_PAYLOAD_MAX_LENGTH);
     expect(decodeSharedSnapshot(oversized)).toBeNull();
-  });
-
-  it("omits the signature for legacy history entries", () => {
-    const legacy = sanitizeHistoryEntry({
-      id: "old",
-      url: "https://old.example/",
-      verdict: "safe",
-      signals: {},
-      metadata: { scanId: "old", completedAt: "2025-01-01T00:00:00.000Z" },
-    });
-    expect(buildSharedSnapshot(legacy!).signature).toBeUndefined();
   });
 
   it("dates a snapshot by when the evidence was gathered", () => {

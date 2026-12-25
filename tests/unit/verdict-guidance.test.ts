@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  createPendingSignalResults,
-  type SignalResults,
-} from "@/lib/domain/types";
-import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
-import {
   bandSays,
   destinationNotice,
   getConfidenceReasons,
@@ -577,41 +572,6 @@ describe("look-alike hedging (presentation only)", () => {
     expect(getConfidenceReasons(safe)).toEqual(
       safe.threatInfo?.confidenceReasons ?? [],
     );
-  });
-});
-
-describe("legacy records and the coverage caveat", () => {
-  const legacy = (verdict: string) =>
-    sanitizeHistoryEntry({
-      id: "legacy",
-      url: "https://example.com/",
-      verdict,
-      signals: {},
-      metadata: { scanId: "legacy" },
-      savedAt: "2026-01-01T00:00:00.000Z",
-    });
-
-  it("says nothing about checks that finished but were never stored", () => {
-    for (const verdict of ["safe", "suspicious"]) {
-      const entry = legacy(verdict);
-      expect(entry).not.toBeNull();
-      expect(getCoverageCaveat(entry!)).toBeNull();
-    }
-  });
-
-  it("still names checks that really failed with a provider message", () => {
-    const signals = createPendingSignalResults();
-    for (const name of Object.keys(signals) as Array<keyof SignalResults>) {
-      signals[name] = {
-        status: "error",
-        data: null,
-        error: "Provider timed out",
-        durationMs: 10,
-      };
-    }
-    expect(
-      getCoverageCaveat(buildResult("suspicious", { signals, score: 30 })),
-    ).toMatch(/didn't finish/);
   });
 });
 

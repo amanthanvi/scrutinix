@@ -13,7 +13,6 @@ import type {
   Verdict,
   VerdictBasis,
 } from "@/lib/domain/types";
-import { isLegacySignalRecord } from "@/lib/domain/signal-signature";
 import { evidenceTimeOf, getVerdictBasis } from "@/lib/domain/verdict-basis";
 
 /**
@@ -512,7 +511,7 @@ export function getCoverageCaveat(
     Partial<Pick<AnalysisResult, "metadata">>,
   destinationShown = false,
 ): string | null {
-  if (result.verdict === "error" || isLegacySignalRecord(result.signals)) {
+  if (result.verdict === "error") {
     return null;
   }
 

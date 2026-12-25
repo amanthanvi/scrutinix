@@ -15,7 +15,6 @@ import {
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
 import { VERDICT_HEADING_ID } from "@/components/scrutinix/verdict-panel";
-import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
   buildSharedSnapshot,
   encodeSharedSnapshot,
@@ -1275,28 +1274,6 @@ describe("ResultsSection focus and states", () => {
     });
   });
 
-  it("says plainly when a saved entry predates per-check results", async () => {
-    const legacy = sanitizeHistoryEntry({
-      id: "legacy-1",
-      url: "https://old.example/",
-      verdict: "safe",
-      signals: {},
-      metadata: { scanId: "legacy-1" },
-      savedAt: "2025-01-01T00:00:00.000Z",
-    });
-    expect(legacy).not.toBeNull();
-    renderApp(<OpenStored result={legacy!} />);
-    fireEvent.click(screen.getByRole("button", { name: "open stored" }));
-
-    expect(
-      await screen.findByText(/saved before per-check results were kept/),
-    ).toBeTruthy();
-    // No strip claiming eight failed checks, no rows, and no questions.
-    expect(screen.queryByRole("toolbar", { name: "Checks" })).toBeNull();
-    expect(screen.queryByRole("list", { name: "Signals" })).toBeNull();
-    expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
-  });
-
   it("draws eight failed cells for a real scan whose checks all failed", async () => {
     const signals = createPendingSignalResults();
     for (const name of signalNames) {
@@ -1308,6 +1285,7 @@ describe("ResultsSection focus and states", () => {
       };
     }
     const failed = resultFrom("all-failed", signals, "https://down.example/");
+    expect(failed.threatInfo).toBeNull();
     renderApp(<OpenStored result={failed} />);
     fireEvent.click(screen.getByRole("button", { name: "open stored" }));
 
@@ -1319,7 +1297,6 @@ describe("ResultsSection focus and states", () => {
     ).toHaveLength(1);
     const strip = await screen.findByRole("toolbar", { name: "Checks" });
     expect(strip.querySelectorAll('[data-severity="error"]').length).toBe(8);
-    expect(screen.queryByText(/saved before per-check results/)).toBeNull();
     // Nothing to answer with: Summary keeps the eight failed rows.
     expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
     expect(
