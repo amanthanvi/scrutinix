@@ -92,8 +92,8 @@ export async function runAnalysis(
     const cachedResult = {
       ...cached,
       // Re-derive the verdict from the cached signals so results cached by
-      // an older release get current copy and `scoredSignals` (the Summary
-      // view's source of truth). The engine is pure, so this is cheap. Its
+      // an older release get current copy and `scoredSignals` (the checks
+      // the strip and rows mark). The engine is pure, so this is cheap. Its
       // ages count from the original check, as the basis, caveat, and
       // Summary do, so a hit reads exactly as the scan it repeats.
       ...buildThreatAssessment(

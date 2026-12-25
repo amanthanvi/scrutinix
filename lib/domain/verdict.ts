@@ -50,7 +50,7 @@ interface Subject {
 }
 
 interface Contribution {
-  /** The check this evidence came from; drives the Summary row selection. */
+  /** The check this evidence came from, for `scoredSignals`. */
   signal: SignalName;
   score: number;
   category: string;
@@ -117,10 +117,10 @@ export function scoredFindings(
 }
 
 /**
- * The checks that added score to the verdict. The Summary view shows
- * exactly these (plus failures), so it can never say "All 8 checks found
- * nothing." under a verdict those checks raised. Exculpatory (negative)
- * evidence is not a driver.
+ * The checks that added score to the verdict. The strip and the Full rows
+ * never draw one of these as "found nothing", and Summary highlights their
+ * source numbers; its questions and answers read the signals only.
+ * Exculpatory (negative) evidence is not a driver.
  */
 export function getScoredSignals(
   signals: SignalResults,
@@ -152,10 +152,10 @@ export function getScoredFindings(
 
 /**
  * Fills `threatInfo.scoredSignals` on a result saved before the field
- * existed, so Summary shows the checks that drove its verdict instead of
- * guessing from row severity. Only the missing list is derived: the stored
- * verdict, score, and copy stay as saved, and an explicit list (even an
- * empty one) is kept. Judged as of the entry's check time
+ * existed, so the strip and rows mark the checks that drove its verdict
+ * instead of guessing from row severity. Only the missing list is derived:
+ * the stored verdict, score, and copy stay as saved, and an explicit list
+ * (even an empty one) is kept. Judged as of the entry's check time
  * (`evidenceTimeOf`), as its verdict was: a certificate days old then is
  * not weeks old now.
  */

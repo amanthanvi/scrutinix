@@ -288,10 +288,6 @@ describe("a plain-HTTP link with no certificate in its path", () => {
       },
       3,
     );
-    const skipped = structuredClone(signals);
-    skipped.ssl = skippedSignal("Not applicable.", 3);
-
-    const { verdict, threatInfo } = buildThreatAssessment(signals);
     // /about's arithmetic: the cell says "didn't apply", so it adds what a
     // check that didn't apply adds, not what a certificate we couldn't read
     // does. A listed link, so Safe's 97% ceiling can't hide the difference.
@@ -306,6 +302,8 @@ describe("a plain-HTTP link with no certificate in its path", () => {
       perSkippedCheck - (perThinCheck - perLimitation),
       5,
     );
+
+    const { verdict, threatInfo } = buildThreatAssessment(signals);
     expect(verdict).toBe("safe");
     expect(threatInfo?.limitations).toEqual([]);
     expect(threatInfo?.confidenceReasons.join(" ")).not.toMatch(/TLS/);
