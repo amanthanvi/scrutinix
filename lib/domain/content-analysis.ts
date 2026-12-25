@@ -367,6 +367,9 @@ const NAMED_REFERENCES = new Map([
   ["trade", "™"],
 ]);
 
+/** HTML reads numbers 128 to 159 as Windows-1252: &#128; is the euro sign. */
+const WINDOWS_1252 = new TextDecoder("windows-1252");
+
 /** Character references as a browser decodes them, once. */
 function decodeReferences(text: string): string {
   return text.replace(
@@ -374,6 +377,9 @@ function decodeReferences(text: string): string {
     (reference, hex?: string, decimal?: string, name?: string) => {
       if (name) return NAMED_REFERENCES.get(name) ?? reference;
       const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+      if (code >= 0x80 && code <= 0x9f) {
+        return WINDOWS_1252.decode(Uint8Array.of(code));
+      }
       const valid =
         code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
       return valid ? String.fromCodePoint(code) : "\ufffd";

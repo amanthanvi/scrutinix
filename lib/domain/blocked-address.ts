@@ -59,10 +59,8 @@ const IPV4_IN_IPV6 = ["::ffff:0:0", "::", "64:ff9b::"];
 export function isBlockedHostname(hostname: string) {
   const normalized = normalizeHostname(hostname);
 
-  if (
-    normalized === "localhost" ||
-    PRIVATE_ENDINGS.some((ending) => normalized.endsWith(ending))
-  ) {
+  // With a dot in front, so an ending's own name (localhost) counts too.
+  if (PRIVATE_ENDINGS.some((ending) => `.${normalized}`.endsWith(ending))) {
     return true;
   }
 

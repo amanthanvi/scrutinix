@@ -180,6 +180,18 @@ describe("shareResult", () => {
     expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith("notice");
   });
 
+  it("keeps one Scan again notice, so an older one can't outlast the page", async () => {
+    toastMock.mockReturnValueOnce("first").mockReturnValueOnce("second");
+    await share(base);
+    await act(async () => {
+      screen.getByRole("button", { name: "share" }).click();
+    });
+    expect(toastMock).toHaveBeenCalledTimes(2);
+    expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith("first");
+    leavePage();
+    expect(toastMock.dismiss).toHaveBeenLastCalledWith("second");
+  });
+
   it("offers no Scan again if the visitor left before the notice loaded", async () => {
     let copied = () => {};
     writeText.mockReturnValue(new Promise((resolve) => (copied = resolve)));
