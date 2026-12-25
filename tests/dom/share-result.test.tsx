@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AnalyzerRuntimeProvider,
-  VERIFIED_SHARE_NOTE,
   useAnalyzerRuntime,
 } from "@/components/scrutinix/analyzer-runtime";
 import { encodeSharedSnapshot } from "@/lib/domain/signal-signature";
@@ -95,12 +94,8 @@ describe("shareResult", () => {
     expect(link.searchParams.get("shared")).toBe(payload);
     expect(link.searchParams.get("sig")).toBe(SIG);
     expect(toastMock.success).toHaveBeenCalledWith("Link copied to clipboard", {
-      description: VERIFIED_SHARE_NOTE,
+      description: "It shows this result for 3 days after the check.",
     });
-    // The sender learns the window in one plain line.
-    expect(VERIFIED_SHARE_NOTE).toBe(
-      "It shows this result for 3 days after the check.",
-    );
     expect(toastMock).not.toHaveBeenCalled();
   });
 

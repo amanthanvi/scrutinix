@@ -16,11 +16,10 @@ import { countOf } from "@/lib/domain/copy";
 import type { HistoryEntry } from "@/lib/domain/types";
 import {
   ROW_LAYOUT,
-  ROW_TRAILING,
   RowLink,
   RowVerdict,
-  useRowAnatomy,
 } from "@/components/scrutinix/result-row";
+import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Search } from "@/components/ui/icons";
@@ -94,7 +93,7 @@ const HistoryRow = memo(function HistoryRow({
   onSelect: (entry: HistoryEntry) => void;
   today: string;
 }) {
-  const { anatomy, status: anatomyStatus } = useRowAnatomy(entry.url);
+  const { anatomy, status: anatomyStatus } = useLinkAnatomy(entry.url);
   return (
     <li>
       <button
@@ -112,12 +111,7 @@ const HistoryRow = memo(function HistoryRow({
           anatomyStatus={anatomyStatus}
         />
         <RowLink url={entry.url} anatomy={anatomy} />
-        <span
-          className={cn(
-            ROW_TRAILING,
-            "text-caption font-mono text-[var(--sx-text-soft)]",
-          )}
-        >
+        <span className="text-caption ml-auto shrink-0 font-mono text-[var(--sx-text-soft)] sm:ml-0">
           {entry.savedAt ? (
             <>
               {/* The space outside the hidden words keeps the time separate
@@ -194,7 +188,6 @@ function HistoryList({
           </span>
           <div className="-mr-[10px] ml-auto flex flex-wrap gap-1">
             <Button
-              type="button"
               size="sm"
               aria-label="Newer scans"
               aria-disabled={current === 0}
@@ -203,7 +196,6 @@ function HistoryList({
               Newer
             </Button>
             <Button
-              type="button"
               size="sm"
               aria-label="Older scans"
               aria-disabled={current === lastPage}
@@ -275,15 +267,12 @@ export const HistoryPanel = memo(function HistoryPanel({
   // A second Clear queued before the first finishes would replace the
   // Undo snapshot with an empty one. Keep focus while the write settles.
   const [updating, startUpdate] = useTransition();
-  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    return () => {
-      if (clearTimerRef.current) {
-        clearTimeout(clearTimerRef.current);
-      }
-    };
-  }, []);
+    if (!confirmClear) return;
+    const timer = setTimeout(() => setConfirmClear(false), 3000);
+    return () => clearTimeout(timer);
+  }, [confirmClear]);
 
   // A successful write removes the button that triggered it. A failed
   // write leaves it in place and must not announce a later scan as Undo.
@@ -315,10 +304,6 @@ export const HistoryPanel = memo(function HistoryPanel({
   const handleClear = () => {
     if (updating) return;
     if (confirmClear) {
-      if (clearTimerRef.current) {
-        clearTimeout(clearTimerRef.current);
-        clearTimerRef.current = null;
-      }
       pressedRef.current = { action: "clear", focus: document.activeElement };
       startUpdate(onClear);
       setConfirmClear(false);
@@ -326,17 +311,7 @@ export const HistoryPanel = memo(function HistoryPanel({
     }
 
     setConfirmClear(true);
-    clearTimerRef.current = setTimeout(() => {
-      setConfirmClear(false);
-      clearTimerRef.current = null;
-    }, 3000);
   };
-
-  // Absence is the empty state: with nothing saved and nothing to undo, the
-  // region stays in the page (landmark and tests) but draws nothing.
-  if (totalCount === 0 && !canUndoClear) {
-    return <section aria-label="Scan history" />;
-  }
 
   const title =
     totalCount > 0 ? `History (${countOf(totalCount, "scan")})` : "History";
@@ -357,37 +332,34 @@ export const HistoryPanel = memo(function HistoryPanel({
   return (
     <section aria-label="Scan history">
       <div className="sx-history-head flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--sx-border)] pb-2">
-        <div className="flex flex-col items-start gap-x-3 sm:flex-row sm:items-baseline">
-          {/* One name, "History (2 scans)": the heading's own text would
-            read as "History2" and its parts as a group of items. */}
-          <h2
-            id="sx-history-heading"
-            tabIndex={-1}
-            className="sx-section-title"
-            aria-label={title}
-          >
-            {collapsible ? (
-              <button
-                ref={toggleRef}
-                type="button"
-                className="sx-history-toggle inline-flex min-h-11 items-center"
-                onClick={() => setExpanded(!expanded)}
-                aria-label={`History ${countOf(totalCount, "scan")}`}
-                aria-expanded={expanded}
-                aria-controls="sx-saved-scans"
-              >
-                {label}
-              </button>
-            ) : (
-              label
-            )}
-          </h2>
-        </div>
+        {/* One name, "History (2 scans)": the heading's own text would
+          read as "History2" and its parts as a group of items. */}
+        <h2
+          id="sx-history-heading"
+          tabIndex={-1}
+          className="sx-section-title"
+          aria-label={title}
+        >
+          {collapsible ? (
+            <button
+              ref={toggleRef}
+              type="button"
+              className="sx-history-toggle inline-flex min-h-11 items-center"
+              onClick={() => setExpanded(!expanded)}
+              aria-label={`History ${countOf(totalCount, "scan")}`}
+              aria-expanded={expanded}
+              aria-controls="sx-saved-scans"
+            >
+              {label}
+            </button>
+          ) : (
+            label
+          )}
+        </h2>
         <div className="sx-history-actions -mr-[10px] ml-auto flex items-center gap-1">
           {canUndoClear ? (
             <Button
               ref={undoRef}
-              type="button"
               aria-busy={updating || undefined}
               aria-disabled={updating || undefined}
               onClick={() => {
@@ -398,7 +370,6 @@ export const HistoryPanel = memo(function HistoryPanel({
                 };
                 startUpdate(onUndoClear);
               }}
-              variant="ghost"
               size="sm"
               aria-label="Undo clear history"
             >
@@ -408,11 +379,9 @@ export const HistoryPanel = memo(function HistoryPanel({
           {totalCount > 0 && showList ? (
             <Button
               ref={clearRef}
-              type="button"
               aria-busy={updating || undefined}
               aria-disabled={updating || undefined}
               onClick={handleClear}
-              variant="ghost"
               size="sm"
               className={
                 confirmClear

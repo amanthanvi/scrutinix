@@ -1032,9 +1032,6 @@
 .sx-history-head:has(.sx-history-toggle[aria-expanded="false"]) > :first-child {
   flex: 1;
 }
-.sx-history-head:has(.sx-history-toggle) h2 {
-  width: 100%;
-}
 .sx-history-actions:empty {
   display: none;
 }
@@ -1269,11 +1266,6 @@
   letter-spacing: -0.015em;
   font-synthesis: none;
   color: var(--sx-text);
-}
-
-.sx-link-breakdown:has(h3:focus-visible) {
-  outline: 2px solid var(--sx-focus-ring);
-  outline-offset: 4px;
 }
 
 /* The strip as the evidence's index, between the title and the answers. */

@@ -39,7 +39,6 @@ export function retryableChunk<P extends object>(
           {failure}
         </p>
         <Button
-          type="button"
           variant="outline"
           aria-busy={retrying || undefined}
           onClick={() => {

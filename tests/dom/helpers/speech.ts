@@ -33,13 +33,17 @@ export function spokenTextNodes(node: Node): string[] {
   return Array.from(node.childNodes).flatMap(spokenTextNodes);
 }
 
-/** What a sighted reader sees: text outside `.sr-only` and `hidden`. */
+/** What a sighted reader sees: outside `.sr-only`, `hidden` and closed details. */
 export function visibleText(node: Node): string {
   if (
     node instanceof Element &&
     (node.classList.contains("sr-only") || node.hasAttribute("hidden"))
   ) {
     return "";
+  }
+  if (node instanceof HTMLDetailsElement && !node.open) {
+    const summary = node.querySelector(":scope > summary");
+    return summary ? visibleText(summary) : "";
   }
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
   return Array.from(node.childNodes).map(visibleText).join("");

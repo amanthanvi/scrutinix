@@ -49,7 +49,6 @@ function clearLaunchParams() {
 
 export type Tab = "single" | "batch";
 
-/** The share link, read-only and selected on focus, when copying failed. */
 function ShareLinkField({ link }: { link: string }) {
   return (
     <input
@@ -75,9 +74,6 @@ const EXPIRED_SHARE = {
   lead: "This result has expired.",
   note: `Shared results show for ${SHARE_MAX_AGE_WORDS} after the check, so whoever opens it is asked to check the link themselves.`,
 };
-
-/** The one line a sender needs about a verified link. */
-export const VERIFIED_SHARE_NOTE = `It shows this result for ${SHARE_MAX_AGE_WORDS} after the check.`;
 
 function useCreateAnalyzerRuntime(
   shared: SharedView | null,
@@ -185,33 +181,16 @@ function useCreateAnalyzerRuntime(
         batchError: batch.state.error,
         result: scan.state.result,
       });
-  }, [
-    activeTab,
-    single,
-    comparison,
-    submittedSite,
-    showPrevious,
-    batchInput,
-    submittedBatch,
-    selection,
-    checksOpen,
-    viewMode,
-    historyPosition,
-    batch.state.items,
-    batch.state.error,
-    scan.state.result,
-    visitKey,
-    slot,
-  ]);
+  });
 
   const active = selection?.result ?? scan.state.result;
   const live = scan.state.isStreaming || batch.state.isStreaming;
 
-  const updateSingleUrl = useCallback((value: string) => {
+  const updateSingleUrl = (value: string) => {
     setSingle({ value, draft: true });
     setShowPrevious(false);
     if (!value.trim()) setComparison({ open: false, value: "" });
-  }, []);
+  };
 
   // Reading or re-checking a report isn't an instruction to discard the
   // link being edited. Fill an untouched or empty field as usual.
@@ -223,15 +202,14 @@ function useCreateAnalyzerRuntime(
     );
   }, []);
 
-  const startSingleScan = useCallback(async () => {
+  const startSingleScan = async () => {
     setFormError(null);
-    const value = normalizeUrlInput(singleUrl);
-    if (!value.ok) {
-      setFormError(value.error);
+    if (!typed.ok) {
+      setFormError(typed.error);
       return;
     }
     setSelection(null);
-    const url = value.value.normalizedUrl;
+    const url = typed.value.normalizedUrl;
     // The comparison field is available only after the parser loads.
     const parser = getLoadedLinkParser();
     const site =
@@ -251,7 +229,7 @@ function useCreateAnalyzerRuntime(
     setShowPrevious(false);
     warmLinkParser();
     await scan.startScan(url);
-  }, [comparison, inputEditedSinceResult, scan, singleUrl]);
+  };
 
   const startBatchScan = (urls: string[]) => {
     setSubmittedBatch(batchInput);
@@ -259,6 +237,7 @@ function useCreateAnalyzerRuntime(
     if (selection?.batchIndex !== undefined) {
       setSelection({ result: selection.result });
     }
+    warmLinkParser();
     void batch.startBatch(urls);
   };
 
@@ -289,8 +268,6 @@ function useCreateAnalyzerRuntime(
     };
   }, []);
 
-  // A result (a fresh scan, or one opened from history or a batch) has
-  // replaced what the page opened on.
   const hasActive = active !== null;
   useEffect(() => {
     if (hasActive) clearLaunchParams();
@@ -298,27 +275,19 @@ function useCreateAnalyzerRuntime(
 
   const shareResult = useCallback(
     async (result: AnalysisResult) => {
-      // The snapshot (verdict, link, summary, and the eight-cell signature)
-      // travels in the link itself; the server keeps no share database. The
-      // server issued the payload and its signature with the result, and
-      // only a signed link opens as a Scrutinix result. Without one (saved
-      // before signing, or signing off) the link still carries the
-      // snapshot, opens as "check this shared link yourself", and the
-      // sender is told so.
+      // The snapshot travels in the link: the server keeps no share database.
+      // Only a link it signed opens as a Scrutinix result; a result without
+      // that payload is encoded here and opens unverified.
       const targetUrl = new URL(window.location.origin);
       targetUrl.searchParams.set(
         "shared",
         result.share?.payload ??
           encodeSharedSnapshot(buildSharedSnapshot(result)),
       );
-      const signed = Boolean(result.share?.sig);
-      if (result.share?.sig) {
-        targetUrl.searchParams.set("sig", result.share.sig);
-      }
-      // A signed result shows for SHARE_MAX_AGE after its check; sharing an
-      // older one (from history) opens the neutral view, so say so.
+      const sig = result.share?.sig;
+      if (sig) targetUrl.searchParams.set("sig", sig);
       const expired =
-        signed &&
+        !!sig &&
         sharedSnapshotAge(
           buildSharedSnapshot(result).capturedAt,
           Date.now(),
@@ -336,7 +305,7 @@ function useCreateAnalyzerRuntime(
               label: "Scan again",
               onClick: () => void rescanUrl(result.url),
             };
-      const notice = expired ? EXPIRED_SHARE : signed ? null : UNVERIFIED_SHARE;
+      const notice = expired ? EXPIRED_SHARE : sig ? null : UNVERIFIED_SHARE;
       const tellNotice = async (done: "copied" | "shared") => {
         if (!notice) return;
         const toast = await getToast();
@@ -358,7 +327,7 @@ function useCreateAnalyzerRuntime(
           await tellNotice("copied");
         } else {
           (await getToast()).success("Link copied to clipboard", {
-            description: VERIFIED_SHARE_NOTE,
+            description: `It shows this result for ${SHARE_MAX_AGE_WORDS} after the check.`,
           });
         }
       } catch {
@@ -379,7 +348,6 @@ function useCreateAnalyzerRuntime(
           "Couldn't copy the link — select it below and copy it yourself.",
           {
             duration: Infinity,
-            closeButton: true,
             description: (
               <>
                 {notice ? (
@@ -397,7 +365,6 @@ function useCreateAnalyzerRuntime(
     [rescanUrl],
   );
 
-  /** Show a stored result (history entry or batch row) as the active one. */
   const openStoredResult = useCallback(
     (result: AnalysisResult, batchIndex?: number) => {
       setFormError(null);
@@ -500,16 +467,8 @@ export function useAnalyzerRuntime() {
 
 interface RuntimeProps {
   children: ReactNode;
-  /**
-   * The page's `?shared=` link, resolved on the server: the link and its
-   * anatomy (so a shared look-alike hedges before the browser parser
-   * loads), and the snapshot only when Scrutinix signed it.
-   */
   shared?: SharedView | null;
-  /**
-   * The link `?url=` fills in, normalized on the server. It waits for the
-   * person to tap Analyze; nothing scans it on arrival.
-   */
+  /** The link `?url=` fills in, normalized on the server. */
   prefill?: string | null;
 }
 

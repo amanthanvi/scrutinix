@@ -4,11 +4,11 @@ import {
   ROW_LAYOUT,
   RowLink,
   RowVerdict,
-  useRowAnatomy,
 } from "@/components/scrutinix/result-row";
 import { spokenLink } from "@/components/scrutinix/link-anatomy";
 import { Chevron } from "@/components/ui/icons";
 import type { BatchItem } from "@/hooks/use-batch-stream";
+import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { ResultExports } from "@/components/scrutinix/result-exports";
 import { countOf } from "@/lib/domain/copy";
 import { formatDisplayUrl } from "@/lib/domain/url";
@@ -114,7 +114,7 @@ function BatchRow({
   onSelectResult: BatchTableProps["onSelectResult"];
   onReturn: BatchTableProps["onReturn"];
 }) {
-  const { anatomy, status: anatomyStatus } = useRowAnatomy(item.url);
+  const { anatomy, status: anatomyStatus } = useLinkAnatomy(item.url);
   const impersonates = anatomy?.impersonates ?? null;
   const lookAlike = item.result
     ? isLookAlikeSafe({ verdict: item.result.verdict, impersonates })
