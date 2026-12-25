@@ -67,24 +67,22 @@ export const PAIRS = [
   ]),
   // Verdict words on the ground (report, history, batch, about).
   ...VERDICTS.map((v) => [`--sx-${v}-fg`, "--sx-bg", TEXT, "verdict word"]),
-  ...VERDICTS.map((v) => [
+  // The note under a shared link we can't vouch for.
+  ["--sx-pending-ink", "--sx-sky", TEXT, "shared link note"],
+  ["--sx-pending-ink", "--sx-bg", TEXT, "shared link note"],
+  // Verdict words on their tints (About's score bands). Nothing draws one
+  // for Unknown.
+  ...VERDICTS.filter((v) => v !== "unknown").map((v) => [
     `--sx-${v}-fg`,
     `--sx-${v}-surface`,
     TEXT,
     "verdict on band",
   ]),
-  // Ink inside each verdict band.
-  ...[...VERDICTS, "pending"].flatMap((v) => [
-    ["--sx-text", `--sx-${v}-surface`, TEXT, "band ink"],
-    ["--sx-text-muted", `--sx-${v}-surface`, TEXT, "band secondary"],
-    [`--sx-${v}-ink`, `--sx-${v}-surface`, TEXT, "band tinted secondary"],
-    ["--sx-accent", `--sx-${v}-surface`, TEXT, "band link"],
-    ["--sx-focus-ring", `--sx-${v}-surface`, GRAPHIC, "focus in band"],
-  ]),
-  ...["malicious", "critical"].flatMap((v) => [
-    ["--sx-button", `--sx-${v}-surface`, GRAPHIC, "warning action"],
-    ["--sx-button-hover", `--sx-${v}-surface`, GRAPHIC, "warning action hover"],
-  ]),
+  // The error panel (components/scrutinix/error-boundary.tsx).
+  ["--sx-text", "--sx-error-surface", TEXT, "error panel"],
+  ["--sx-error-ink", "--sx-error-surface", TEXT, "error panel"],
+  ["--sx-focus-ring", "--sx-error-surface", GRAPHIC, "error panel focus"],
+  ["--sx-button", "--sx-error-surface", GRAPHIC, "error panel button"],
   // Graphics and boundaries.
   ["--sx-focus-ring", "--sx-bg", GRAPHIC, "focus ring"],
   ["--sx-control", "--sx-bg", GRAPHIC, "control border"],
@@ -92,7 +90,8 @@ export const PAIRS = [
   ["--sx-button", "--sx-bg", GRAPHIC, "primary button edge"],
   ["--sx-button", "--sx-surface", GRAPHIC, "primary button edge on field"],
   ...VERDICTS.map((v) => [`--sx-${v}`, "--sx-bg", GRAPHIC, "verdict graphic"]),
-  // Strip cells that state a finding, on the ground.
+  // Strip cells that state a finding, on the ground and on the hover plate
+  // behind every cell of the hovered control.
   ...[
     "--sx-cell-flagged",
     "--sx-cell-caution",
@@ -100,32 +99,20 @@ export const PAIRS = [
     "--sx-cell-limited",
     "--sx-cell-clear",
     "--sx-cell-na",
-  ].map((cell) => [cell, "--sx-bg", GRAPHIC, "strip cell"]),
-  // Adjacent states are deliberately not held to 3:1 against each other:
-  // WCAG 1.4.11 is met by shape plus the text label, title, and evidence
-  // row. Every filled mark (solid, hatch stripes, centred partial block,
-  // dash) sits on the empty track and must stand off it at 3:1. States
-  // that share a lightness (flagged / caution / found nothing) are told
-  // apart by shape in app/scrutinix.css (solid / hatched / dash); failed
-  // and didn't-apply share a lightness and are told apart by a solid inset
-  // edge versus a dashed outline. tests/unit/contrast.test.ts checks those
-  // shapes stay distinct. The bare track (still running) is a slot, not a
-  // mark: its state is stated in text ("3 of 8 checks finished", names).
+  ].flatMap((cell) => [
+    [cell, "--sx-bg", GRAPHIC, "strip cell"],
+    [cell, "--sx-subtle", GRAPHIC, "strip cell on hover plate"],
+  ]),
+  // States aren't held to 3:1 against each other: shape and text tell them
+  // apart (WCAG 1.4.11; tests/unit/contrast.test.ts checks the shapes). Filled
+  // marks must stand off the track. Failed and didn't-apply have none, and the
+  // bare track is a slot, not a mark.
   ...[
     "--sx-cell-flagged",
     "--sx-cell-caution",
     "--sx-cell-limited",
     "--sx-cell-clear",
   ].map((cell) => [cell, "--sx-cell-track", GRAPHIC, "mark on track"]),
-  // The strip's hover plate sits behind every cell of the hovered control.
-  ...[
-    "--sx-cell-flagged",
-    "--sx-cell-caution",
-    "--sx-cell-failed",
-    "--sx-cell-limited",
-    "--sx-cell-clear",
-    "--sx-cell-na",
-  ].map((cell) => [cell, "--sx-subtle", GRAPHIC, "strip cell on hover plate"]),
 ];
 
 function blockOf(css, selector) {

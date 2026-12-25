@@ -81,7 +81,6 @@
   --sx-critical-ink: oklch(0.42 0.04 352);
   --sx-unknown: oklch(0.58 0.035 250);
   --sx-unknown-fg: oklch(0.45 0.035 250);
-  --sx-unknown-surface: oklch(0.938 0.027 249);
   --sx-unknown-edge: oklch(0.9 0.014 250);
   --sx-unknown-ink: oklch(0.42 0.03 250);
   --sx-error: oklch(0.57 0.08 30);
@@ -91,8 +90,6 @@
   --sx-error-ink: oklch(0.42 0.03 30);
   /* The band before a verdict lands (and a shared link we can't vouch for). */
   --sx-pending: var(--sx-border);
-  --sx-pending-surface: oklch(0.95 0.026 246);
-  --sx-pending-edge: var(--sx-border);
   --sx-pending-ink: var(--sx-text-muted);
 
   /*
@@ -179,7 +176,6 @@
   --sx-critical-ink: oklch(0.82 0.03 352);
   --sx-unknown: oklch(0.66 0.035 250);
   --sx-unknown-fg: oklch(0.78 0.03 250);
-  --sx-unknown-surface: oklch(0.279 0.037 254);
   --sx-unknown-edge: oklch(0.43 0.063 252);
   --sx-unknown-ink: oklch(0.82 0.02 250);
   --sx-error: oklch(0.66 0.08 30);
@@ -187,7 +183,6 @@
   --sx-error-surface: oklch(0.28 0.031 26);
   --sx-error-edge: oklch(0.32 0.03 30);
   --sx-error-ink: oklch(0.82 0.025 30);
-  --sx-pending-surface: oklch(0.279 0.056 251);
 
   --sx-danger-fg: oklch(0.76 0.12 20);
   --sx-danger-border: oklch(0.66 0.14 22);

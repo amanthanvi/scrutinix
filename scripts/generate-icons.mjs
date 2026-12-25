@@ -1,15 +1,7 @@
 #!/usr/bin/env node
 /**
  * Regenerates every shipping raster icon from the brand-mark geometry in
- * lib/brand-mark.ts (white lighthouse on a blue tile):
- *
- *   public/icon.svg                 vector source (also linked as an icon)
- *   public/favicon.ico              16 + 32 + 48 px PNG entries
- *   public/favicon-16x16.png
- *   public/favicon-32x32.png
- *   public/apple-touch-icon.png     180 px
- *   public/android-chrome-192x192.png
- *   public/android-chrome-512x512.png
+ * lib/brand-mark.ts (white lighthouse on a blue tile).
  *
  * Provenance: authored geometry only (no third-party artwork, no fonts),
  * rasterised with sharp. Each standalone PNG carries that origin in an
