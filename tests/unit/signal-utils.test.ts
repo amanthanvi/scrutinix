@@ -559,6 +559,87 @@ describe("evidence rows", () => {
     ]);
   });
 
+  it("lists every fact a check holds, in a fixed order", async () => {
+    const day = "2026-10-01T12:00:00.000Z";
+    const { whois, mlEnsemble } = await fixtureSignals("example.com");
+    const labels = (...args: Parameters<typeof getSignalDetailEntries>) =>
+      getSignalDetailEntries(...args).map((entry) => entry.label);
+
+    expect(
+      getSignalDetailEntries("virusTotal", {
+        ...buildVirusTotal({ lastAnalysisDate: day }),
+        results: [{ engine: "Avira", category: "malicious", result: null }],
+      }).slice(1),
+    ).toEqual([
+      { label: "Avira", value: "malicious" },
+      { label: "Last analyzed", value: new Date(day).toLocaleDateString() },
+    ]);
+    expect(
+      getSignalDetailEntries("mlEnsemble", {
+        ...mlEnsemble.data!,
+        consensusLabel: "risky",
+        consensusScore: 0.41,
+        reasons: ["One.", "Two.", "Three."],
+      }),
+    ).toMatchObject([
+      { label: "Combined result", value: "Looks risky · risk 41 of 100" },
+      { label: "Structure checks" },
+      { label: "Model reading", value: "Normal" },
+      { label: "Why", value: "One. Two." },
+    ]);
+    const undated = buildSsl({ issuer: null, validFrom: null, validTo: null });
+    expect(
+      getSignalDetailEntries("ssl", undated, NOW).slice(1, 5),
+    ).toMatchObject([
+      { label: "Issuer", value: "Unknown" },
+      { label: "Subject", value: "example.com" },
+      { label: "Valid from", value: "Unknown" },
+      { label: "Valid to", value: "Unknown" },
+    ]);
+    expect(
+      getSignalDetailEntries("whois", { ...whois.data!, registeredAt: day }),
+    ).toContainEqual({
+      label: "Registered",
+      value: new Date(day).toLocaleDateString(),
+    });
+    expect(
+      labels(
+        "dns",
+        buildDns({ reverseHostnames: ["a."], anomalies: ["b."] }),
+        NOW,
+      ),
+    ).toEqual(["Addresses", "MX records", "Reverse DNS", "Anomalies"]);
+    expect(
+      labels(
+        "redirectChain",
+        buildRedirectData({
+          terminalError: "Timed out.",
+          observations: ["Slow."],
+          content: {
+            title: "Sign in",
+            crossOriginFormHosts: ["a.example"],
+            crossOriginPasswordFormHosts: ["a.example"],
+            passwordInputCount: 1,
+            iframeCount: 1,
+            hiddenIframeCount: 0,
+            obfuscationHints: ["eval() call"],
+            metaRefreshTarget: "https://b.example/",
+          },
+        }),
+      ).slice(2),
+    ).toEqual([
+      "What happened",
+      "Page title",
+      "Cross-origin forms",
+      "Credential fields",
+      "Password form",
+      "Iframes",
+      "Obfuscation hints",
+      "Meta refresh",
+      "Notes",
+    ]);
+  });
+
   it("adds one VirusTotal breakdown row", () => {
     const entries = getSignalDetailEntries(
       "virusTotal",

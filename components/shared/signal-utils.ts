@@ -1,11 +1,13 @@
 import {
   capitalize,
   countOf,
+  daysSince,
   formatAge,
   formatElapsed,
   formatList,
 } from "@/lib/domain/copy";
 import {
+  describeElsewhereListings,
   describeFeedFinding,
   describeFeedMatch,
   describeSafeBrowsingThreat,
@@ -30,20 +32,12 @@ import type {
   WhoisData,
 } from "@/lib/domain/types";
 
-/** The finding as one sentence: what this check found, not its status. */
 /** Model labels in plain words: "benign" is jargon for "normal". */
-function plainModelLabel(label: string): string {
-  switch (label) {
-    case "benign":
-      return "Normal";
-    case "risky":
-      return "Looks risky";
-    case "malicious":
-      return "Looks malicious";
-    default:
-      return `Looks like ${label}`;
-  }
-}
+const modelLabels: Record<MLSignalData["consensusLabel"], string> = {
+  benign: "Normal",
+  risky: "Looks risky",
+  malicious: "Looks malicious",
+};
 
 export function getSignalFinding<N extends SignalName>(
   name: N,
@@ -198,32 +192,16 @@ export function getSignalSummary(
         ? "Resolved without redirects."
         : `${countOf(d.totalHops, "redirect")} to ${d.finalUrl}.`;
     }
-    default:
-      return "Signal complete.";
   }
 }
 
 /**
- * The Threat Feeds finding. A feed listing this link (or its domain) is a
- * direct listing and keeps the feed's own description; a feed listing a
- * different link on the same host must not read as if this link were
- * listed.
+ * Direct listings keep the feed's own words; a listing of another link on
+ * this host must not read as if this one were listed.
  */
 function describeFeedMatches(matches: ThreatFeedsData["matches"]): string {
   const direct = matches.filter((match) => !isElsewhereOnHost(match));
-  const elsewhereFeeds = [
-    ...new Set(
-      matches
-        .filter((match) => isElsewhereOnHost(match))
-        .map((match) => feedDisplayNames[match.feed]),
-    ),
-  ];
-  const elsewhere =
-    elsewhereFeeds.length > 0
-      ? `${formatList(elsewhereFeeds)} ${
-          elsewhereFeeds.length === 1 ? "lists" : "list"
-        } other links on this site`
-      : null;
+  const elsewhere = describeElsewhereListings(matches);
 
   if (direct.length === 0) {
     return `No listing for this link; ${elsewhere ?? "no feed lists it"}.`;
@@ -240,24 +218,17 @@ export interface DetailEntry {
   value: string;
 }
 
-const VIRUSTOTAL_CATEGORY_RANK: Record<string, number> = {
-  malicious: 0,
-  suspicious: 1,
-};
-
 /**
- * Engines that flagged the link first (malicious, then suspicious), the
- * rest in VirusTotal's order. Details show only the first few, and VT
- * returns engines alphabetically, so an unsorted slice could hide every
- * engine that flagged it. Sorting here, not in the provider, also orders
- * results saved before this ranking existed.
+ * Engines that flagged the link come first (malicious, then suspicious),
+ * the rest in VirusTotal's alphabetical order: only five rows show, so an
+ * unsorted slice could hide every engine that flagged it. Sorting here
+ * also orders results saved before this ranking existed.
  */
-export function rankVirusTotalResults<T extends { category: string }>(
-  results: readonly T[],
-): T[] {
-  const rank = (category: string) => VIRUSTOTAL_CATEGORY_RANK[category] ?? 2;
-  return [...results].sort((a, b) => rank(a.category) - rank(b.category));
-}
+const flagRank = (category: string) =>
+  category === "malicious" ? 0 : category === "suspicious" ? 1 : 2;
+
+const localDay = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString() : null;
 
 /**
  * The expanded evidence for one check: one plain fact per row. `now`
@@ -273,354 +244,192 @@ export function getSignalDetailEntries(
   now: number = Date.now(),
   evidenceTime: number = now,
 ): DetailEntry[] {
+  const entries: DetailEntry[] = [];
+  const add = (label: string, value: string | null | undefined) => {
+    if (value) entries.push({ label, value });
+  };
+
   switch (name) {
     case "virusTotal": {
       const d = data as VirusTotalData;
-      const entries: DetailEntry[] = [];
-      const breakdown = describeEngineBreakdown(d);
-      if (breakdown) {
-        entries.push({ label: "Engine results", value: breakdown });
-      }
-      entries.push(
-        ...rankVirusTotalResults(d.results ?? [])
-          .slice(0, 5)
-          .map((r) => ({
-            label: r.engine,
-            value: r.result ?? r.category,
-          })),
+      add("Engine results", describeEngineBreakdown(d));
+      const ranked = [...(d.results ?? [])].sort(
+        (a, b) => flagRank(a.category) - flagRank(b.category),
       );
-      if (d.lastAnalysisDate) {
-        entries.push({
-          label: "Last analyzed",
-          value: new Date(d.lastAnalysisDate).toLocaleDateString(),
-        });
-      }
-      return entries;
+      for (const r of ranked.slice(0, 5)) add(r.engine, r.result || r.category);
+      add("Last analyzed", localDay(d.lastAnalysisDate));
+      break;
     }
     case "mlEnsemble": {
       const d = data as MLSignalData;
-      const entries: DetailEntry[] = [
-        {
-          label: "Combined result",
-          value: `${plainModelLabel(d.consensusLabel)} · risk ${Math.round(d.consensusScore * 100)} of 100`,
-        },
-        {
-          label: "Structure checks",
-          value: `${plainModelLabel(d.lexicalModel.label)} · risk ${Math.round(d.lexicalModel.score * 100)} of 100`,
-        },
-      ];
+      add(
+        "Combined result",
+        `${modelLabels[d.consensusLabel]} · risk ${Math.round(d.consensusScore * 100)} of 100`,
+      );
+      add(
+        "Structure checks",
+        `${modelLabels[d.lexicalModel.label]} · risk ${Math.round(d.lexicalModel.score * 100)} of 100`,
+      );
       if (d.transformerModel) {
         // No percentage: the model's score is its distance from the bar
         // it must clear (lib/server/ml/local-classifier.ts), not a
         // calibrated certainty.
-        entries.push({
-          label: "Model reading",
-          value: plainModelLabel(d.transformerModel.label),
-        });
+        add("Model reading", modelLabels[d.transformerModel.label]);
       }
-      if (d.reasons?.length) {
-        entries.push({ label: "Why", value: d.reasons.slice(0, 2).join(" ") });
-      }
-      if (d.warnings?.length) {
-        entries.push({ label: "Warnings", value: d.warnings.join(" ") });
-      }
-      return entries;
+      add("Why", d.reasons?.slice(0, 2).join(" "));
+      add("Warnings", d.warnings?.join(" "));
+      break;
     }
     case "googleSafeBrowsing": {
       const d = data as GoogleSafeBrowsingData;
-      return (d.matches ?? []).map((m) => ({
-        label: capitalize(describeSafeBrowsingThreat(m.threatType)),
-        value: `${m.threatEntryType === "URL" ? "Link" : capitalize(humanizeToken(m.threatEntryType))} on ${m.platformType === "ANY_PLATFORM" ? "any platform" : humanizeToken(m.platformType)}`,
-      }));
+      for (const m of d.matches ?? []) {
+        add(
+          capitalize(describeSafeBrowsingThreat(m.threatType)),
+          `${m.threatEntryType === "URL" ? "Link" : capitalize(humanizeToken(m.threatEntryType))} on ${m.platformType === "ANY_PLATFORM" ? "any platform" : humanizeToken(m.platformType)}`,
+        );
+      }
+      break;
     }
     case "threatFeeds": {
       const d = data as ThreatFeedsData;
-      const entries: DetailEntry[] = (d.matches ?? []).flatMap((m) => {
+      for (const m of d.matches ?? []) {
+        add(feedDisplayNames[m.feed], describeFeedFinding(m));
+        // The row right after its feed, so each date names one listing.
         const listedAt = m.listedAt ? Date.parse(m.listedAt) : Number.NaN;
-        return [
-          { label: feedDisplayNames[m.feed], value: describeFeedFinding(m) },
-          // The row right after its feed, so each date names one listing.
-          ...(Number.isFinite(listedAt)
-            ? [
-                {
-                  label: "Listed",
-                  value: `${formatElapsed(evidenceTime - listedAt)} ago`,
-                },
-              ]
-            : []),
-        ];
-      });
-      if (d.observations?.length) {
-        entries.push({
-          label: "Notes",
-          value: d.observations.join(" "),
-        });
+        if (Number.isFinite(listedAt)) {
+          add("Listed", `${formatElapsed(evidenceTime - listedAt)} ago`);
+        }
       }
-      if (d.warnings?.length) {
-        entries.push({ label: "Warnings", value: d.warnings.join(" ") });
-      }
-      return entries;
+      add("Notes", d.observations?.join(" "));
+      add("Warnings", d.warnings?.join(" "));
+      break;
     }
     case "ssl": {
       const d = data as SSLData;
       // No certificate in the link's path: nothing to list beyond the row.
-      if (d.noHttps) {
-        return [];
-      }
-      const entries: DetailEntry[] = [
-        {
-          label: "Validation",
-          value: d.validationState,
-        },
-        { label: "Issuer", value: d.issuer ?? "Unknown" },
-        { label: "Subject", value: d.subject ?? "Unknown" },
-        {
-          label: "Valid from",
-          value: d.validFrom
-            ? new Date(d.validFrom).toLocaleDateString()
-            : "Unknown",
-        },
-        {
-          label: "Valid to",
-          value: d.validTo
-            ? new Date(d.validTo).toLocaleDateString()
-            : "Unknown",
-        },
-      ];
+      if (d.noHttps) break;
+      add("Validation", d.validationState);
+      add("Issuer", d.issuer || "Unknown");
+      add("Subject", d.subject || "Unknown");
+      add("Valid from", localDay(d.validFrom) ?? "Unknown");
+      add("Valid to", localDay(d.validTo) ?? "Unknown");
       const expiry = describeCertificateExpiry(d, now, evidenceTime);
-      if (expiry) {
-        entries.push(expiry);
-      }
-      const certAgeDays = getCertificateAgeDays(d.validFrom, evidenceTime);
-      if (certAgeDays !== null) {
-        entries.push({
-          label: "Certificate age",
-          value: countOf(certAgeDays, "day"),
-        });
-      }
+      if (expiry) entries.push(expiry);
+      const ageDays = daysSince(d.validFrom, evidenceTime);
+      add("Certificate age", ageDays === null ? null : countOf(ageDays, "day"));
       if (d.protocol && /^TLSv\d/.test(d.protocol)) {
-        entries.push({
-          label: "TLS version",
-          value: d.protocol.replace(/^TLSv/, "TLS "),
-        });
+        add("TLS version", d.protocol.replace(/^TLSv/, "TLS "));
       }
-      if (d.selfSigned) {
-        entries.push({ label: "Self-signed", value: "Yes" });
-      }
-      if (d.fingerprint256) {
-        entries.push({
-          label: "SHA-256",
-          value: shortenFingerprint(d.fingerprint256),
-        });
-      }
-      if (d.observations?.length) {
-        entries.push({
-          label: "Notes",
-          value: d.observations.join(" "),
-        });
-      }
-      return entries;
+      add("Self-signed", d.selfSigned ? "Yes" : null);
+      add("SHA-256", d.fingerprint256 && shortenFingerprint(d.fingerprint256));
+      add("Notes", d.observations?.join(" "));
+      break;
     }
     case "whois": {
       const d = data as WhoisData;
-      const entries: DetailEntry[] = [
-        { label: "Lookup", value: d.available ? "Available" : "Unavailable" },
-        { label: "Registrar", value: d.registrar ?? "Unknown" },
-        {
-          label: "Registered",
-          value: d.registeredAt
-            ? new Date(d.registeredAt).toLocaleDateString()
-            : "Unknown",
-        },
-        {
-          label: "Expires",
-          value: d.expiresAt
-            ? new Date(d.expiresAt).toLocaleDateString()
-            : "Unknown",
-        },
-      ];
-      if (d.observations?.length) {
-        entries.push({ label: "Notes", value: d.observations.join(" ") });
-      }
-      return entries;
+      add("Lookup", d.available ? "Available" : "Unavailable");
+      add("Registrar", d.registrar || "Unknown");
+      add("Registered", localDay(d.registeredAt) ?? "Unknown");
+      add("Expires", localDay(d.expiresAt) ?? "Unknown");
+      add("Notes", d.observations?.join(" "));
+      break;
     }
     case "dns": {
       const d = data as DNSData;
+      const COULD_NOT_CHECK = "Couldn't check";
       // An empty list means "none" only when the lookup answered.
       const failed = (type: string) => d.unanswered?.includes(type) ?? false;
-      const COULD_NOT_CHECK = "Couldn't check";
-      const entries: DetailEntry[] = [
-        // IPv4 and IPv6 alike, or the link's own IP address.
-        {
-          label: "Addresses",
-          value:
-            d.addresses?.join(", ") ||
-            (failed("A") || failed("AAAA") ? COULD_NOT_CHECK : "None"),
-        },
-      ];
+      const listed = (values: string[] | undefined, type: string) =>
+        values?.join(", ") || (failed(type) ? COULD_NOT_CHECK : null);
+      const addresses = d.addresses?.join(", ");
+      // IPv4 and IPv6 alike, or the link's own IP address.
+      add(
+        "Addresses",
+        addresses || (failed("A") || failed("AAAA") ? COULD_NOT_CHECK : "None"),
+      );
       // One family answered; say so when the other didn't.
-      if (d.addresses?.length && failed("A")) {
-        entries.push({ label: "IPv4 addresses", value: COULD_NOT_CHECK });
-      }
-      if (d.addresses?.length && failed("AAAA")) {
-        entries.push({ label: "IPv6 addresses", value: COULD_NOT_CHECK });
-      }
+      if (addresses && failed("A")) add("IPv4 addresses", COULD_NOT_CHECK);
+      if (addresses && failed("AAAA")) add("IPv6 addresses", COULD_NOT_CHECK);
       if (d.hosting) {
-        entries.push({
-          label: "Network",
-          value: describeHostingNetwork(d.hosting, d.addresses?.length ?? 0),
-        });
+        add(
+          "Network",
+          describeHostingNetwork(d.hosting, d.addresses?.length ?? 0),
+        );
       }
-      if (d.cnames?.length || failed("CNAME")) {
-        entries.push({
-          label: "CNAME",
-          value: d.cnames?.join(", ") || COULD_NOT_CHECK,
-        });
-      }
-      entries.push({
-        label: "MX records",
-        value: d.mx?.join(", ") || (failed("MX") ? COULD_NOT_CHECK : "None"),
-      });
-      if (d.nameservers?.length || failed("NS")) {
-        entries.push({
-          label: "Nameservers",
-          value: d.nameservers?.join(", ") || COULD_NOT_CHECK,
-        });
-      }
-      if (d.txt?.length) {
-        entries.push({
-          label: "TXT records",
-          value: describeTxtRecords(d.txt),
-        });
-      } else if (failed("TXT")) {
-        entries.push({ label: "TXT records", value: COULD_NOT_CHECK });
-      }
-      if (d.reverseHostnames?.length || failed("PTR")) {
-        entries.push({
-          label: "Reverse DNS",
-          value: d.reverseHostnames?.join(", ") || COULD_NOT_CHECK,
-        });
-      }
-      if (d.anomalies?.length) {
-        entries.push({ label: "Anomalies", value: d.anomalies.join(" ") });
-      }
-      if (d.observations?.length) {
-        entries.push({ label: "Notes", value: d.observations.join(" ") });
-      }
-      if (d.warnings?.length) {
-        entries.push({ label: "Warnings", value: d.warnings.join(" ") });
-      }
-      return entries;
+      add("CNAME", listed(d.cnames, "CNAME"));
+      add("MX records", listed(d.mx, "MX") ?? "None");
+      add("Nameservers", listed(d.nameservers, "NS"));
+      add(
+        "TXT records",
+        d.txt?.length ? describeTxtRecords(d.txt) : listed([], "TXT"),
+      );
+      add("Reverse DNS", listed(d.reverseHostnames, "PTR"));
+      add("Anomalies", d.anomalies?.join(" "));
+      add("Notes", d.observations?.join(" "));
+      add("Warnings", d.warnings?.join(" "));
+      break;
     }
     case "redirectChain": {
       const d = data as RedirectData;
       // SignalRow renders exactly these entries, so the hop list itself
       // must be here - each observed response, in order.
-      const entries: DetailEntry[] = (d.hops ?? []).map((hop) => ({
-        label: `${hop.status}`,
-        value: hop.location ? `${hop.url} → ${hop.location}` : hop.url,
-      }));
-      if (d.terminalError) {
-        entries.push({
-          label: "What happened",
-          value: d.terminalError,
-        });
-      }
+      entries.push(
+        ...(d.hops ?? []).map((hop) => ({
+          label: `${hop.status}`,
+          value: hop.location ? `${hop.url} → ${hop.location}` : hop.url,
+        })),
+      );
+      add("What happened", d.terminalError);
       if (d.content) {
-        if (d.content.title) {
-          entries.push({ label: "Page title", value: d.content.title });
-        }
-        if (d.content.crossOriginFormHosts.length) {
-          entries.push({
-            label: "Cross-origin forms",
-            value: `Submits to ${d.content.crossOriginFormHosts.join(", ")}`,
-          });
-        }
-        if (d.content.passwordInputCount > 0) {
-          entries.push({
-            label: "Credential fields",
-            value: `${countOf(d.content.passwordInputCount, "password input")} on the final page`,
-          });
-        }
-        if (d.content.crossOriginPasswordFormHosts?.length) {
-          entries.push({
-            label: "Password form",
-            value: `Sends the password to ${formatList(d.content.crossOriginPasswordFormHosts)}`,
-          });
-        }
-        if (d.content.iframeCount > 0 || d.content.hiddenIframeCount > 0) {
-          // Hidden iframes are a subset of all iframes.
-          const total = Math.max(
-            d.content.iframeCount,
-            d.content.hiddenIframeCount,
+        const page = d.content;
+        const senders = page.crossOriginPasswordFormHosts ?? [];
+        const frames = countOf(page.iframeCount, "iframe");
+        add("Page title", page.title);
+        if (page.crossOriginFormHosts.length) {
+          add(
+            "Cross-origin forms",
+            `Submits to ${page.crossOriginFormHosts.join(", ")}`,
           );
-          entries.push({
-            label: "Iframes",
-            value:
-              d.content.hiddenIframeCount > 0
-                ? `${countOf(total, "iframe")}, ${d.content.hiddenIframeCount} hidden`
-                : countOf(total, "iframe"),
-          });
         }
-        if (d.content.obfuscationHints.length) {
-          entries.push({
-            label: "Obfuscation hints",
-            value: d.content.obfuscationHints.join(", "),
-          });
+        if (page.passwordInputCount > 0) {
+          add(
+            "Credential fields",
+            `${countOf(page.passwordInputCount, "password input")} on the final page`,
+          );
         }
-        if (d.content.metaRefreshTarget) {
-          entries.push({
-            label: "Meta refresh",
-            value: d.content.metaRefreshTarget,
-          });
+        if (senders.length) {
+          add("Password form", `Sends the password to ${formatList(senders)}`);
         }
+        if (page.iframeCount > 0) {
+          add(
+            "Iframes",
+            page.hiddenIframeCount > 0
+              ? `${frames}, ${page.hiddenIframeCount} hidden`
+              : frames,
+          );
+        }
+        add("Obfuscation hints", page.obfuscationHints.join(", "));
+        add("Meta refresh", page.metaRefreshTarget);
       }
-      if (d.observations?.length) {
-        entries.push({
-          label: "Notes",
-          value: d.observations.join(" "),
-        });
-      }
-      return entries;
+      add("Notes", d.observations?.join(" "));
+      break;
     }
-    default:
-      return [];
   }
+  return entries;
 }
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
-/** Whole days since the certificate's validFrom; null when unknown/invalid. */
-export function getCertificateAgeDays(
-  validFrom: string | null,
-  now: number = Date.now(),
-): number | null {
-  if (!validFrom) {
-    return null;
-  }
-
-  const issued = new Date(validFrom).getTime();
-  if (Number.isNaN(issued) || issued > now) {
-    return null;
-  }
-
-  return Math.floor((now - issued) / DAY_MS);
-}
-
 /** "7 malicious, 2 suspicious, 40 harmless, 21 undetected"; null with no engine counts. */
 function describeEngineBreakdown(d: VirusTotalData): string | null {
-  const counts = [d.malicious, d.suspicious, d.harmless, d.undetected] as const;
-  if (counts.every((count) => !count)) {
-    return null;
-  }
-
-  const [malicious, suspicious, harmless, undetected] = counts;
+  const { malicious, suspicious, harmless, undetected } = d;
+  if (!malicious && !suspicious && !harmless && !undetected) return null;
   return `${malicious} malicious, ${suspicious} suspicious, ${harmless} harmless, ${undetected} undetected`;
 }
 
 /**
  * Days until expiry, from `validTo` against `now` so a saved result does
- * not repeat the scan day's count; the stored `daysRemaining` otherwise.
+ * not repeat the scan day's count.
  * An expiry already past at the check is something the check saw, so it
  * counts from `evidenceTime`, as Summary and the verdict's reason do.
  * Expired is decided before rounding: a certificate that lapsed six hours
@@ -632,16 +441,9 @@ function describeCertificateExpiry(
   now: number,
   evidenceTime: number,
 ): DetailEntry | null {
-  const validTo = d.validTo ? Date.parse(d.validTo) : Number.NaN;
-  const remainingMs = Number.isFinite(validTo)
-    ? validTo - (validTo < evidenceTime ? evidenceTime : now)
-    : d.daysRemaining === null
-      ? null
-      : d.daysRemaining * DAY_MS;
-  if (remainingMs === null) {
-    return null;
-  }
-
+  const validTo = Date.parse(d.validTo ?? "");
+  if (Number.isNaN(validTo)) return null;
+  const remainingMs = validTo - (validTo < evidenceTime ? evidenceTime : now);
   const days = Math.floor(Math.abs(remainingMs) / DAY_MS);
   const duration = days === 0 ? "less than a day" : countOf(days, "day");
   return remainingMs < 0
@@ -659,11 +461,7 @@ export function shortenFingerprint(fingerprint: string): string {
     : fingerprint;
 }
 
-/**
- * "AS64500 EXAMPLE-NET, registered in NL". The country is the network's
- * registration, never where the server is. The address is named only when
- * the hostname resolved to more than one.
- */
+/** "AS64500 EXAMPLE-NET, registered in NL": never where the server is. */
 export function describeHostingNetwork(
   hosting: HostingNetwork,
   addressCount: number,
