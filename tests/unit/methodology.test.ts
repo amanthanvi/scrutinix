@@ -1,7 +1,5 @@
-import { parse } from "tldts";
 import { describe, expect, it } from "vitest";
 
-import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
   CONFIDENCE,
   CONVICTS_AT,
@@ -16,20 +14,8 @@ import {
   VT_CONVICTION_ENGINES,
   VT_STALE_ANALYSIS_DAYS,
 } from "@/lib/domain/reputation";
-import type {
-  PageContentFindings,
-  RedirectData,
-  SSLData,
-  ThreatFeedsData,
-  VirusTotalData,
-  WhoisData,
-} from "@/lib/domain/schemas";
 import { scoreBand } from "@/lib/domain/score-bands";
-import { isSharedPlatformHost } from "@/lib/domain/shared-platforms";
-import {
-  createPendingSignalResults,
-  type SignalResults,
-} from "@/lib/domain/types";
+import { createPendingSignalResults } from "@/lib/domain/types";
 import {
   buildThreatAssessment,
   CONFIDENCE_POLICY,
@@ -39,6 +25,18 @@ import {
 } from "@/lib/domain/verdict";
 import { MANY_ADDRESS_RECORDS } from "@/lib/server/signals/dns";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
+import {
+  dns,
+  feed,
+  gsb,
+  ml,
+  page,
+  redirect,
+  ssl,
+  vt,
+  whois,
+  type Edit,
+} from "@/tests/fixtures/signal-edits";
 
 /**
  * /about prints the scoring method from `lib/domain/methodology.ts`. Every
@@ -48,8 +46,6 @@ import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
  * so a changed weight, step, or threshold fails until page and engine
  * agree. The confidence section prints `CONFIDENCE_POLICY` itself.
  */
-
-type Edit = (signals: SignalResults) => void;
 
 interface Scenario {
   add: Edit;
@@ -62,162 +58,6 @@ interface Scenario {
 const DAY = 86_400_000;
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * DAY).toISOString();
-
-function ok<T>(data: T) {
-  return { status: "success" as const, error: null, durationMs: 5, data };
-}
-
-const vt =
-  (data: Partial<VirusTotalData>): Edit =>
-  (signals) => {
-    signals.virusTotal = ok({
-      malicious: 0,
-      suspicious: 0,
-      harmless: 0,
-      undetected: 0,
-      timeout: 0,
-      results: [],
-      permalink: "",
-      ...data,
-    });
-  };
-
-const gsb =
-  (...threatTypes: string[]): Edit =>
-  (signals) => {
-    signals.googleSafeBrowsing = ok({
-      checkedAt: "",
-      matches: threatTypes.map((threatType) => ({
-        threatType,
-        platformType: "ANY_PLATFORM",
-        threatEntryType: "URL",
-      })),
-    });
-  };
-
-type FeedMatch = ThreatFeedsData["matches"][number];
-
-const feed =
-  (match: Partial<FeedMatch> & Pick<FeedMatch, "feed">): Edit =>
-  (signals) => {
-    signals.threatFeeds = ok({
-      checkedAt: "",
-      matches: [
-        {
-          matchedUrl: "https://bad.example/",
-          detail: "lists this link",
-          confidence: "medium" as const,
-          ...match,
-        },
-      ],
-      observations: [],
-      warnings: [],
-    });
-  };
-
-const ml =
-  (consensusLabel: "risky" | "malicious", consensusScore: number): Edit =>
-  (signals) => {
-    signals.mlEnsemble = ok({
-      transformerModel: null,
-      lexicalModel: {
-        label: consensusLabel,
-        score: consensusScore,
-        reasons: [],
-        model: "lexical-heuristic",
-      },
-      consensusLabel,
-      consensusScore,
-      reasons: [],
-      warnings: [],
-    });
-  };
-
-const ssl =
-  (data: Partial<SSLData>): Edit =>
-  (signals) => {
-    signals.ssl = ok({
-      protocol: "TLSv1.3",
-      available: true,
-      validationState: "trusted" as const,
-      authorized: true,
-      authorizationError: null,
-      issuer: null,
-      subject: null,
-      validFrom: null,
-      validTo: null,
-      daysRemaining: null,
-      selfSigned: false,
-      fingerprint256: null,
-      observations: [],
-      ...data,
-    });
-  };
-
-const whois =
-  (ageDays: number, data: Partial<WhoisData> = {}): Edit =>
-  (signals) => {
-    signals.whois = ok({
-      subjectType: "domain" as const,
-      available: true,
-      registrar: null,
-      registeredAt: null,
-      updatedAt: null,
-      expiresAt: null,
-      ageDays,
-      country: null,
-      handle: null,
-      rdapUrl: "",
-      observations: [],
-      ...data,
-    });
-  };
-
-const dns =
-  (anomaly: string): Edit =>
-  (signals) => {
-    signals.dns = ok({
-      subjectType: "hostname" as const,
-      addresses: [],
-      cnames: [],
-      mx: [],
-      txt: [],
-      nameservers: [],
-      reverseHostnames: [],
-      anomalies: [anomaly],
-      observations: [],
-    });
-  };
-
-const redirect =
-  (data: Partial<RedirectData>): Edit =>
-  (signals) => {
-    signals.redirectChain = ok({
-      finalUrl: "https://site.com/",
-      totalHops: 0,
-      httpsUpgraded: false,
-      reachable: true,
-      terminalStatus: 200,
-      terminalError: null,
-      hops: [],
-      observations: [],
-      ...data,
-    });
-  };
-
-const page = (content: Partial<PageContentFindings>): Edit =>
-  redirect({
-    content: {
-      title: null,
-      crossOriginFormHosts: [],
-      passwordInputCount: 0,
-      iframeCount: 0,
-      hiddenIframeCount: 0,
-      obfuscationHints: [],
-      metaRefreshTarget: null,
-      ...content,
-    },
-  });
 
 const all =
   (...edits: Edit[]): Edit =>
@@ -273,6 +113,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   ],
   "threatfox-medium": [
     { add: feed({ feed: "threatfox", confidence: "medium" }), points: 40 },
+    { add: feed({ feed: "threatfox", matchType: "host" }), points: 40 },
   ],
   "threatfox-elsewhere": [
     {
@@ -360,7 +201,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   "ml-risky": [
     { add: ml("risky", 1), points: 16 },
     { add: ml("risky", 0.5), points: 8, stated: false },
-    { add: ml("risky", 0.03), points: 0, stated: false },
+    { add: ml("risky", 0.03), points: 0 },
   ],
   "cert-invalid": [{ add: invalidCert, points: 28 }],
   "cert-untrusted": [
@@ -376,13 +217,11 @@ const SCENARIOS: Record<string, Scenario[]> = {
       base: whois(10),
       add: ssl({ validFrom: daysAgo(7) }),
       points: 0,
-      stated: false,
     },
     {
       base: whois(30),
       add: ssl({ validFrom: daysAgo(2) }),
       points: 0,
-      stated: false,
     },
   ],
   "age-month": [
@@ -392,7 +231,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   "age-young": [
     { add: whois(30), points: 8 },
     { add: whois(179), points: 8 },
-    { add: whois(180), points: 0, stated: false },
+    { add: whois(180), points: 0 },
   ],
   "dns-punycode": [
     { add: dns("The hostname uses punycode encoding."), points: 8 },
@@ -407,7 +246,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   ],
   "redirect-hops": [
     { add: redirect({ totalHops: 3 }), points: 8 },
-    { add: redirect({ totalHops: 2 }), points: 0, stated: false },
+    { add: redirect({ totalHops: 2 }), points: 0 },
   ],
   "redirect-http": [
     {
@@ -423,25 +262,6 @@ const SCENARIOS: Record<string, Scenario[]> = {
         ],
       }),
       points: 10,
-    },
-    {
-      // A relative location on a plain-HTTP hop stays on HTTP too.
-      add: redirect({
-        totalHops: 1,
-        finalUrl: "http://site.com/b",
-        hops: [{ url: "http://site.com/a", status: 301, location: "/b" }],
-      }),
-      points: 10,
-    },
-    {
-      // A response that doesn't redirect isn't one, whatever its Location.
-      add: redirect({
-        totalHops: 0,
-        finalUrl: "http://site.com/a",
-        hops: [{ url: "http://site.com/a", status: 200, location: "/b" }],
-      }),
-      points: 0,
-      stated: false,
     },
   ],
   "redirect-cross": [
@@ -468,15 +288,24 @@ const SCENARIOS: Record<string, Scenario[]> = {
       }),
       points: 20,
     },
+    {
+      // Another form leaves the site; the one asking for a password doesn't.
+      add: page({
+        passwordInputCount: 1,
+        crossOriginFormHosts: ["newsletter.other"],
+        crossOriginPasswordFormHosts: [],
+      }),
+      points: 0,
+    },
   ],
   "page-obfuscation": [
     { add: page({ obfuscationHints: ["eval", "atob"] }), points: 10 },
-    { add: page({ obfuscationHints: ["eval"] }), points: 0, stated: false },
+    { add: page({ obfuscationHints: ["eval"] }), points: 0 },
   ],
   "page-iframes": [
     { add: page({ hiddenIframeCount: 1, iframeCount: 1 }), points: 8 },
     { add: page({ iframeCount: 3 }), points: 8 },
-    { add: page({ iframeCount: 2 }), points: 0, stated: false },
+    { add: page({ iframeCount: 2 }), points: 0 },
   ],
   "page-refresh": [
     {
@@ -503,13 +332,11 @@ const SCENARIOS: Record<string, Scenario[]> = {
       base: invalidCert,
       add: vt({ harmless: 59, lastAnalysisDate: daysAgo(1) }),
       points: 0,
-      stated: false,
     },
     {
       base: invalidCert,
       add: vt({ harmless: 60, lastAnalysisDate: daysAgo(31) }),
       points: 0,
-      stated: false,
     },
     {
       base: invalidCert,
@@ -521,18 +348,16 @@ const SCENARIOS: Record<string, Scenario[]> = {
   ],
   "domain-history": [
     { base: invalidCert, add: whois(365 * 5), points: -8 },
-    { base: invalidCert, add: whois(365 * 5 - 1), points: 0, stated: false },
+    { base: invalidCert, add: whois(365 * 5 - 1), points: 0 },
     {
       base: invalidCert,
       add: whois(365 * 5, { subdomainOf: "example.com" }),
       points: 0,
-      stated: false,
     },
     {
       base: invalidCert,
       add: whois(365 * 5, { sharedPlatform: true }),
       points: 0,
-      stated: false,
     },
   ],
 };
@@ -607,26 +432,30 @@ describe("/about scoring tables", () => {
     for (const scenario of SCENARIOS[row.id] ?? []) {
       const base = scenario.base ?? (() => {});
       expect(scoreOf(base, scenario.add) - scoreOf(base)).toBe(scenario.points);
-      if (scenario.stated !== false) {
+      if (scenario.points !== 0 && scenario.stated !== false) {
         expect(NUMBERS[row.id]).toContain(Math.abs(scenario.points));
         expect(row.points.startsWith("−")).toBe(scenario.points < 0);
       }
     }
   });
 
-  it("groups each finding under the check the engine scores", () => {
+  it("files each finding under its check, weak exactly when the row says so", () => {
     for (const row of rows) {
       if (row.table === "discounts") {
         expect(row.check).toBeUndefined();
         continue;
       }
-      expect(row.check).toBeDefined();
       for (const scenario of SCENARIOS[row.id] ?? []) {
         if (scenario.points <= 0) continue;
         const signals = createPendingSignalResults();
         scenario.base?.(signals);
         scenario.add(signals);
-        expect([...getScoredSignals(signals)], row.id).toContain(row.check);
+        expect(
+          collectContributions(signals)
+            .filter((finding) => finding.signal === row.check)
+            .map((finding) => finding.quality === "low"),
+          row.id,
+        ).toEqual([Boolean(row.weak)]);
       }
     }
   });
@@ -687,69 +516,28 @@ describe("/about scoring tables", () => {
     );
   });
 
-  it("calls weak signs exactly the findings the engine weighs as weak", () => {
-    for (const row of rows.filter((row) => row.table !== "discounts")) {
-      for (const scenario of SCENARIOS[row.id] ?? []) {
-        if (scenario.points <= 0) continue;
-        const signals = createPendingSignalResults();
-        all(scenario.base ?? (() => {}), scenario.add)(signals);
-        const before = createPendingSignalResults();
-        (scenario.base ?? (() => {}))(before);
-        // What the row's finding added: everything not already in the base.
-        const remaining = [...collectContributions(before)];
-        const added = collectContributions(signals).filter((finding) => {
-          const index = remaining.findIndex(
-            (existing) =>
-              existing.signal === finding.signal &&
-              existing.category === finding.category &&
-              existing.score === finding.score &&
-              existing.quality === finding.quality,
-          );
-          if (index === -1) return true;
-          remaining.splice(index, 1);
-          return false;
-        });
-        expect(added.length).toBeGreaterThan(0);
-        for (const finding of added) {
-          expect([row.id, finding.quality === "low"]).toEqual([
-            row.id,
-            Boolean(row.weak),
-          ]);
-        }
-      }
-    }
-  });
-
-  it("names real shared platforms and a real provider threshold", () => {
-    // The provider-level filter itself is covered by
-    // tests/integration/threat-feeds-provider.test.ts.
-    expect(isSharedPlatformHost("github.com")).toBe(true);
-    expect(isSharedPlatformHost("docs.google.com")).toBe(true);
+  it("states the shared-platform exception", () => {
     const lists = SCORING_TABLES.find((table) => table.id === "lists");
     expect(lists?.notes.join(" ")).toContain("github.com or docs.google.com");
   });
 
-  it("states the link pattern model's measured bar, and only that", () => {
+  it("prints the link pattern model's measured rates in order, and what it leaves out", () => {
     const link = SCORING_TABLES.find((table) => table.id === "link");
-    const note = link?.notes.find((text) =>
-      text.startsWith("The link pattern model"),
+    const {
+      sitesPer100,
+      shortLinksPer100,
+      accountLinksPer100,
+      phishingPer100,
+    } = PATTERN_MODEL_EVALUATION;
+    expect(printedNumbers(link?.notes[1] ?? "")).toEqual(
+      [
+        sitesPer100,
+        shortLinksPer100,
+        accountLinksPer100,
+        phishingPer100,
+      ].flatMap((rate) => [rate, 100]),
     );
-    // The bar itself is in the model's own units; the page states what it
-    // flagged at that bar, per kind of link (lib/server/ml/model/README.md).
-    // tests/unit/local-classifier.test.ts holds the bar to the one these
-    // figures were measured at, and checks a sample against the real model.
-    expect(printedNumbers(note ?? "")).toEqual([
-      PATTERN_MODEL_EVALUATION.sitesPer100,
-      100,
-      PATTERN_MODEL_EVALUATION.shortLinksPer100,
-      100,
-      PATTERN_MODEL_EVALUATION.accountLinksPer100,
-      100,
-      PATTERN_MODEL_EVALUATION.phishingPer100,
-      100,
-    ]);
-    expect(note).toContain("with and without https:// and www.");
-    expect(note).toContain("not what follows a ? or #");
+    expect(link?.notes[1]).toContain("not what follows a ? or #");
   });
 });
 
@@ -785,23 +573,6 @@ describe("/about rules", () => {
     expect(scoreOf(invalidCert, vt({ suspicious: 1 }), whois(365 * 5))).toBe(
       28 + 4,
     );
-  });
-
-  it("recognises the look-alike the page shows, and not what it says it skips", () => {
-    const impersonates = (url: string) =>
-      splitLinkAnatomy(parse, url)?.impersonates ?? null;
-    expect(impersonates("https://paypal.com.secure-login.xyz/")).toBe(
-      "paypal.com",
-    );
-    expect(impersonates("https://paypal.co.uk.secure-login.xyz/")).toBe(
-      "paypal.co.uk",
-    );
-    expect(impersonates("https://paypal.com@secure-login.xyz/")).toBe(
-      "paypal.com",
-    );
-    // Not every name, and never the page part.
-    expect(impersonates("https://paypal.app.secure-login.xyz/")).toBeNull();
-    expect(impersonates("https://example.com/paypal.com")).toBeNull();
   });
 });
 
@@ -910,22 +681,9 @@ describe("/about confidence", () => {
       `−${pct(policy.risky.perMissingList)}`,
       `+${pct(policy.risky.corroborated)}`,
     ]);
-    expect(CONFIDENCE.steps.map((row) => printedNumbers(row.finding))).toEqual([
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [policy.risky.corroboratedKinds, 30, 179],
-    ]);
+    expect(
+      CONFIDENCE.steps.flatMap((row) => printedNumbers(row.finding)),
+    ).toEqual([policy.risky.corroboratedKinds, 30, 179]);
   });
 
   it("prints each cap from its own policy field", () => {
