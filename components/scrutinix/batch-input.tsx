@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BatchFrame } from "@/components/scrutinix/input-panels";
+import {
+  BatchFrame,
+  listWarning,
+  sayWarning,
+} from "@/components/scrutinix/input-panels";
 import { Button } from "@/components/ui/button";
+import { isComposing } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { countOf } from "@/lib/domain/copy";
-import { mayBeOneTimeLink, normalizeUrlInput } from "@/lib/domain/url";
+import { normalizeUrlInput } from "@/lib/domain/url";
 
 interface BatchInputProps {
   value: string;
@@ -50,9 +55,7 @@ export function BatchInput({
     if (editing) field.current?.focus();
   }, [editing]);
 
-  const sensitive = lines
-    .slice(0, 10)
-    .find((line) => mayBeOneTimeLink(line.url));
+  const warning = listWarning(value);
 
   const submit = () => {
     if (streaming) return;
@@ -85,11 +88,7 @@ export function BatchInput({
   return (
     <BatchFrame
       count={lines.length}
-      warning={
-        sensitive
-          ? `Line ${sensitive.number} may contain a one-time link.`
-          : undefined
-      }
+      warning={warning}
       error={error}
       editAction={
         compact ? (
@@ -147,15 +146,13 @@ export function BatchInput({
         value={value}
         onChange={(e) => {
           setError(null);
+          sayWarning(warning, listWarning(e.target.value));
           onChange(e.target.value);
         }}
         onKeyDown={(e) => {
+          if (isComposing(e)) return;
           if (e.key === "Escape" && streaming) onCancel();
-          if (
-            e.key === "Enter" &&
-            (e.metaKey || e.ctrlKey) &&
-            !e.nativeEvent.isComposing
-          ) {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             submit();
           }

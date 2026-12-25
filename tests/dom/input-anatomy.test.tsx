@@ -196,6 +196,29 @@ describe("the link, taken apart on paste", () => {
     expect(screen.getByText("Matches secure-login.xyz.")).toBeTruthy();
   });
 
+  it.each([
+    ["while composing", { isComposing: true }],
+    ["as Safari sends it, once the composition has ended", { keyCode: 229 }],
+  ])(
+    "leaves the comparison open when Escape drops an input method's list (%s)",
+    async (_, composing) => {
+      renderForm();
+      typeLink("https://paypal.com.secure-login.xyz/verify");
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Expecting a particular site?",
+        }),
+      );
+      const expected = screen.getByRole("textbox", {
+        name: "Which site were you expecting?",
+      });
+      fireEvent.keyDown(expected, { key: "Escape", ...composing });
+      expect(document.activeElement).toBe(expected);
+      fireEvent.keyDown(expected, { key: "Escape" });
+      expect(expected.isConnected).toBe(false);
+    },
+  );
+
   it("speaks the expected-site answer once typing pauses, not on every keystroke", async () => {
     renderForm();
     typeLink("https://paypal.com.secure-login.xyz/verify");

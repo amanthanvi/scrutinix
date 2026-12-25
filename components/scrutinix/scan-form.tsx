@@ -7,7 +7,11 @@ import { getToast } from "@/components/ui/lazy-toaster";
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { InputAnatomy } from "@/components/scrutinix/input-anatomy";
 import { retryableChunk } from "@/components/scrutinix/retryable-chunk";
-import { BatchFrame, SingleInput } from "@/components/scrutinix/input-panels";
+import {
+  BatchFrame,
+  listWarning,
+  SingleInput,
+} from "@/components/scrutinix/input-panels";
 import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { ScanModes } from "@/components/scrutinix/scan-modes";
 import { Textarea } from "@/components/ui/textarea";
@@ -203,7 +207,13 @@ export function ScanForm({
                 focusPastedList.current = true;
                 setActiveTab("batch");
                 announce(
-                  "Links pasted into Batch. Review the list before starting.",
+                  [
+                    "Links pasted into Batch.",
+                    listWarning(list),
+                    "Review the list before starting.",
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
                 );
               }}
               onUrlChange={(value) => {

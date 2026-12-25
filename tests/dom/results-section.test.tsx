@@ -267,6 +267,48 @@ describe("ResultsSection", () => {
     );
   });
 
+  it("returns to the field when the same empty link is submitted again", () => {
+    renderApp();
+    const analyze = screen.getByRole("button", { name: "Analyze URL" });
+    for (let press = 0; press < 2; press++) {
+      act(() => analyze.focus());
+      fireEvent.click(analyze);
+      expect(document.activeElement?.id).toBe("sx-url-input");
+      expect(screen.getByRole("alert").textContent).toMatch(/link/i);
+    }
+  });
+
+  it.each(["Single", "Batch"])(
+    "keeps an input method's own keys from starting or stopping a %s scan",
+    async (mode) => {
+      const stream = stubScanStream();
+      renderApp();
+      fireEvent.click(screen.getByRole("tab", { name: mode }));
+      const field = await screen.findByRole("textbox", {
+        name: /^URLs? to analyze/,
+      });
+      fireEvent.change(field, { target: { value: "example.com" } });
+      const press = (key: string, own: object = {}) =>
+        act(async () => {
+          fireEvent.keyDown(field, { key, metaKey: key === "Enter", ...own });
+        });
+      const running = () =>
+        screen.queryByRole("button", { name: /^Cancel (scan|batch)$/ });
+
+      await press("Enter", { isComposing: true });
+      await press("Enter", { keyCode: 229 });
+      expect(running()).toBeNull();
+      await press("Enter");
+      expect(running()).toBeTruthy();
+      await press("Escape", { isComposing: true });
+      await press("Escape", { keyCode: 229 });
+      expect(running()).toBeTruthy();
+      await press("Escape");
+      expect(running()).toBeNull();
+      stream.close();
+    },
+  );
+
   it("announces the verdict and answers five questions in Summary", async () => {
     const result = buildResult("scan-1", 7);
     const stream = stubScanStream();

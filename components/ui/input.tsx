@@ -2,6 +2,15 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * A key that belongs to an input method: Enter picks a candidate and Escape
+ * drops the list. Safari ends the composition before it sends the key, so
+ * only the old key code still tells.
+ */
+export function isComposing(event: React.KeyboardEvent) {
+  return event.nativeEvent.isComposing || event.keyCode === 229;
+}
+
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
