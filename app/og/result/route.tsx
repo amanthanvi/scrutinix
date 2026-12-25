@@ -8,22 +8,16 @@ import { SHARE_MAX_AGE } from "@/lib/domain/signal-signature";
 import {
   SHARE_IMAGE_MAX_PAYLOAD,
   describeSharedSnapshot,
-  normalizeSharedPayload,
 } from "@/lib/server/share-metadata";
 
 /**
- * Per-result share image for `/?shared=` links. The payload is the
- * snapshot the server built and signed when it streamed the result; it is
- * verified against `sig`, validated against the shared-snapshot schema,
- * rendered, and never stored. A missing, oversize, unsigned, tampered,
- * expired (`SHARE_MAX_AGE`), or invalid payload, or one whose link is not
- * an http(s) URL, redirects to the static default card: this route never
- * draws a verdict (or any payload text) Scrutinix did not sign within the
- * last three days. `proxy.ts` meters it on its own rate-limit tier.
+ * Per-result share image for `/?shared=` links: rendered, and never stored.
+ * A payload `describeSharedSnapshot` refuses, or an oversize one, redirects
+ * to the static default card. `proxy.ts` meters it on its own tier.
  */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const payload = normalizeSharedPayload(params.get("shared"));
+  const payload = params.get("shared");
   const now = Date.now();
   const card =
     payload && payload.length <= SHARE_IMAGE_MAX_PAYLOAD
@@ -54,7 +48,7 @@ export async function GET(request: Request) {
       waterline={waterline}
       verdict={card.snapshot.verdict}
       tone={card.guidance.tone}
-      imperative={card.imperative}
+      imperative={card.guidance.imperative}
       domain={card.domain}
       impersonates={card.impersonates}
       signature={card.snapshot.signature}

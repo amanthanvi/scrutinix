@@ -72,11 +72,7 @@ export class ResultCache {
     }
   }
 
-  async set(
-    key: string,
-    result: AnalysisResult,
-    ttlMs = FULL_RESULT_TTL_MS,
-  ): Promise<void> {
+  async set(key: string, result: AnalysisResult, ttlMs: number): Promise<void> {
     // A scan can return before the shared write finishes. An immediate
     // repeat in this process must hit, so keep this before the first await.
     this.setLocal(key, result, ttlMs);
@@ -115,13 +111,13 @@ export class ResultCache {
 
     this.entries.delete(key);
     this.entries.set(key, entry);
-    return clone(entry.result);
+    return structuredClone(entry.result);
   }
 
   private setLocal(key: string, result: AnalysisResult, ttlMs: number) {
     this.entries.delete(key);
     this.entries.set(key, {
-      result: clone(result),
+      result: structuredClone(result),
       expiresAt: Date.now() + ttlMs,
     });
 
@@ -140,29 +136,18 @@ declare global {
   var __analysisRedis: Promise<Redis> | null | undefined;
 }
 
-export const analysisCache = globalThis.__analysisCache ?? new ResultCache();
+export const analysisCache = (globalThis.__analysisCache ??= new ResultCache());
 
-if (!globalThis.__analysisCache) {
-  globalThis.__analysisCache = analysisCache;
-}
-
-/** Hash cache keys so raw scanned URLs never appear as Redis keys. */
 /**
  * Bump when cached results written by older code must not be replayed: the
- * production namespace outlives releases. v2: results from before public
- * errors could hold raw exception text (a TLS probe's OpenSSL message).
- * v3: DNS data scored IPv4 and IPv6 addresses together as one count, and
- * provider notes carried older wording (a raw certificate code, "spam
- * domain", an internal URLhaus sentence).
- * v4: blocked, refused, or timed-out lookups (SURBL, abuse.ch, DNS) read
- * as clean, domain age was rounded up, and SURBL's hacked sites were called
- * cracked software.
+ * production namespace outlives releases.
  */
 const RESULT_CACHE_VERSION = "v4";
 
 /** Null when no isolated namespace is available; the shared cache is then skipped. */
 function remoteKey(key: string) {
   const namespace = cacheNamespace();
+  // Hashed, so raw scanned URLs never appear as Redis keys.
   return namespace
     ? `sx:result:${RESULT_CACHE_VERSION}:${namespace}:${createHash("sha256").update(key).digest("hex")}`
     : null;
@@ -181,24 +166,13 @@ function cacheNamespace(): string | null {
   if (process.env.SCRUTINIX_TEST_FIXTURES === "1") {
     return null;
   }
-  const env = process.env.VERCEL_ENV?.trim().toLowerCase();
-  if (env === "production" || env === "development") {
-    return env;
-  }
-  if (env === "preview") {
-    // Fail closed: without a per-deployment identity, previews could share
-    // a namespace, so they skip the shared cache instead.
-    const sha = process.env.VERCEL_GIT_COMMIT_SHA?.trim().toLowerCase();
-    if (sha && /^[0-9a-f]{7,40}$/.test(sha)) {
-      return `preview-${sha.slice(0, 12)}`;
-    }
-    const deployment = process.env.VERCEL_DEPLOYMENT_ID?.trim();
-    if (deployment && /^[a-zA-Z0-9_]{1,64}$/.test(deployment)) {
-      return `preview-${deployment.toLowerCase()}`;
-    }
-    return null;
-  }
-  return "local";
+  const env = process.env.VERCEL_ENV || "local";
+  if (env !== "preview") return env;
+  // Fail closed: without a per-deployment identity, previews could share a
+  // namespace, so they skip the shared cache instead.
+  const id =
+    process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID;
+  return id ? `preview-${id}` : null;
 }
 
 function getSharedRedisStore(): RemoteCacheStore | null {
@@ -231,8 +205,4 @@ function getSharedRedisStore(): RemoteCacheStore | null {
     set: async (key, value, ttlMs) =>
       (await redis).set(key, value, { px: ttlMs }),
   };
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }

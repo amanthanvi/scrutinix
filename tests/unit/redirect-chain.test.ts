@@ -136,6 +136,11 @@ describe("runRedirectSignal", () => {
 
     const result = await runRedirectSignal("http://example.test/start");
 
+    // The gate is asked about the next host itself, before any request to it.
+    expect(lookupMock).toHaveBeenLastCalledWith(
+      "internal.example.test",
+      expect.anything(),
+    );
     expect(requestMock).toHaveBeenCalledTimes(1);
     expect(result.finalUrl).toBe("http://internal.example.test/admin");
     expect(result.totalHops).toBe(1);
@@ -223,39 +228,25 @@ describe("runRedirectSignal", () => {
   it("does not return raw redirect exception text", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockLookupAll([{ address: "93.184.216.34", family: 4 }]);
-    requestMock.mockImplementationOnce(() => {
-      const handlers = new Map<string, (error?: Error) => void>();
-      return {
-        once: vi.fn((event: string, handler: (error?: Error) => void) => {
-          handlers.set(event, handler);
-        }),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-        end: vi.fn(() => {
-          queueMicrotask(() => {
-            handlers.get("error")?.(
-              new Error(
-                "socket hang up redis://default:s3cret-token@cache.internal ONNXRuntime",
-              ),
-            );
-          });
-        }),
-      } as never;
-    });
+    requestMock.mockImplementationOnce(() =>
+      failedRequest(
+        new Error(
+          "socket hang up redis://default:s3cret-token@cache.internal ONNXRuntime",
+        ),
+      ),
+    );
 
     const result = await runRedirectSignal(
       "http://example.test/start",
       undefined,
       "scan-1234",
     );
-    const terminalError = result.terminalError ?? "";
 
     expect(result.reachable).toBe(false);
     // The result states the scan's reference once; the row stays plain.
-    expect(terminalError).toBe("The redirect probe failed unexpectedly.");
-    expect(terminalError).not.toContain("s3cret-token");
-    expect(terminalError).not.toContain("redis://");
-    expect(terminalError).not.toContain("ONNXRuntime");
+    expect(result.terminalError).toBe(
+      "The redirect probe failed unexpectedly.",
+    );
 
     const logged = errorSpy.mock.calls.map((call) => String(call[0])).join("");
     expect(logged).toContain('"correlationId":"scan-1234"');
@@ -323,9 +314,10 @@ describe("runRedirectSignal", () => {
 
   it("sends a hostname as the TLS server name, never an IP address", async () => {
     const httpsMock = vi.mocked(https.request);
-    const refused = () => refusedRequest("ECONNREFUSED");
     mockLookupAll([{ address: "93.184.216.34", family: 4 }]);
-    httpsMock.mockImplementation(refused);
+    httpsMock.mockImplementation(() =>
+      failedRequest(codedError("ECONNREFUSED")),
+    );
 
     for (const url of [
       "https://example.test./",
@@ -343,15 +335,14 @@ describe("runRedirectSignal", () => {
   });
 });
 
-/** A request that fails with a socket error code. */
-function refusedRequest(code: string) {
+function codedError(code: string) {
+  return Object.assign(new Error(`connect ${code}`), { code });
+}
+
+function failedRequest(failure: Error) {
   return {
     once: vi.fn((event: string, handler: (error: Error) => void) => {
-      if (event === "error") {
-        queueMicrotask(() =>
-          handler(Object.assign(new Error(`connect ${code}`), { code })),
-        );
-      }
+      if (event === "error") queueMicrotask(() => handler(failure));
     }),
     destroy: vi.fn(),
     end: vi.fn(),
@@ -359,105 +350,67 @@ function refusedRequest(code: string) {
 }
 
 function mockRequestError(code: string) {
-  requestMock.mockImplementationOnce(() => refusedRequest(code));
-}
-
-function mockHttpResponse(statusCode: number, location?: string, delayMs = 0) {
-  requestMock.mockImplementationOnce((...args: unknown[]) => {
-    const options = args[0];
-    const callback = args.find(
-      (arg): arg is (response: unknown) => void => typeof arg === "function",
-    );
-
-    expect(options).toEqual(
-      expect.objectContaining({
-        hostname: "93.184.216.34",
-        headers: expect.objectContaining({
-          host: "example.test",
-        }),
-      }),
-    );
-    const response = {
-      headers: location ? { location } : {},
-      statusCode,
-      destroy: vi.fn(),
-    };
-    const request = {
-      once: vi.fn(),
-      setTimeout: vi.fn(),
-      destroy: vi.fn(),
-      end: vi.fn(() => {
-        const respond = () => callback?.(response as never);
-        if (delayMs > 0) {
-          setTimeout(respond, delayMs);
-        } else {
-          queueMicrotask(respond);
-        }
-      }),
-    };
-
-    return request as never;
-  });
+  requestMock.mockImplementationOnce(() => failedRequest(codedError(code)));
 }
 
 function mockLookupAll(records: Array<{ address: string; family: 4 | 6 }>) {
   lookupMock.mockResolvedValueOnce(records as never);
 }
 
-function mockHtmlResponse(body: string) {
-  requestMock.mockImplementationOnce((...args: unknown[]) => {
-    const callback = args.find(
-      (arg): arg is (response: unknown) => void => typeof arg === "function",
-    );
-    const response = Object.assign(new EventEmitter(), {
-      headers: { "content-type": "text/html" },
-      statusCode: 200,
-      destroy: vi.fn(),
+/** The next request, which must connect to the address the gate vetted. */
+function mockRequest(start: (answer: (response: unknown) => void) => void) {
+  requestMock.mockImplementationOnce(((
+    options: unknown,
+    answer: (response: unknown) => void,
+  ) => {
+    expect(options).toMatchObject({
+      hostname: "93.184.216.34",
+      headers: { host: "example.test" },
     });
-    const request = {
-      once: vi.fn(),
-      setTimeout: vi.fn(),
-      destroy: vi.fn(),
-      end: vi.fn(() => {
-        queueMicrotask(() => {
-          callback?.(response as never);
-          queueMicrotask(() => {
-            response.emit("data", Buffer.from(body));
-            response.emit("end");
-          });
-        });
-      }),
-    };
+    return { once: vi.fn(), destroy: vi.fn(), end: () => start(answer) };
+  }) as never);
+}
 
-    return request as never;
+function mockHttpResponse(statusCode: number, location?: string, delayMs = 0) {
+  const response = {
+    headers: location ? { location } : {},
+    statusCode,
+    destroy: vi.fn(),
+  };
+  mockRequest((answer) => {
+    if (delayMs > 0) setTimeout(() => answer(response), delayMs);
+    else queueMicrotask(() => answer(response));
   });
 }
 
-function mockDelayedHtmlHeaders(delayMs: number, onHeaders?: () => void) {
-  const response = Object.assign(new EventEmitter(), {
+function htmlResponse() {
+  return Object.assign(new EventEmitter(), {
     headers: { "content-type": "text/html" },
     statusCode: 200,
     destroy: vi.fn(),
   });
+}
 
-  requestMock.mockImplementationOnce((...args: unknown[]) => {
-    const callback = args.find(
-      (arg): arg is (response: unknown) => void => typeof arg === "function",
-    );
-    const request = {
-      once: vi.fn(),
-      setTimeout: vi.fn(),
-      destroy: vi.fn(),
-      end: vi.fn(() => {
-        setTimeout(() => {
-          onHeaders?.();
-          callback?.(response as never);
-        }, delayMs);
-      }),
-    };
+function mockHtmlResponse(body: string) {
+  const response = htmlResponse();
+  mockRequest((answer) =>
+    queueMicrotask(() => {
+      answer(response);
+      queueMicrotask(() => {
+        response.emit("data", Buffer.from(body));
+        response.emit("end");
+      });
+    }),
+  );
+}
 
-    return request as never;
-  });
-
+function mockDelayedHtmlHeaders(delayMs: number, onHeaders?: () => void) {
+  const response = htmlResponse();
+  mockRequest((answer) =>
+    setTimeout(() => {
+      onHeaders?.();
+      answer(response);
+    }, delayMs),
+  );
   return response;
 }

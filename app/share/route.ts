@@ -7,13 +7,7 @@ import {
 } from "@/lib/domain/share-launch";
 import { readBoundedBody } from "@/lib/server/request-body";
 
-export const runtime = "nodejs";
-
-/**
- * Longest share body read. A shared message is a few hundred bytes; the
- * link is all that is kept, and a longer body is dropped whole: counted as
- * it streams in (`readBoundedBody`), whatever `Content-Length` claims.
- */
+/** A shared message is a few hundred bytes; a longer body is dropped whole. */
 const MAX_SHARE_BODY_BYTES = 16 * 1024;
 
 /**
@@ -45,13 +39,9 @@ async function readSharedFields(request: Request) {
 }
 
 /**
- * The installed app's Web Share Target (`share_target` in
- * `public/site.webmanifest`). Takes the first http(s) link from what was
- * shared and redirects to `/?url=<link>`, which fills in the Single field
- * and waits for the person to tap Analyze, as any `?url=` link does. With
- * no link it can fill in (none at all, one that can't be checked, or a body
- * over the limit), it redirects to `/?nolink=1`, and the page says it found
- * none. It sets no cookie, and nothing is logged or stored.
+ * The manifest's `share_target`. Redirects to `/?url=<first link>`, or to
+ * `/?nolink=1` when it can fill none in. It sets no cookie, and nothing is
+ * logged or stored.
  */
 export async function POST(request: Request) {
   const link = extractSharedLink(await readSharedFields(request));

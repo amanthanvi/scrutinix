@@ -2,6 +2,8 @@ import "server-only";
 
 import * as z from "zod";
 
+import { logWarn } from "@/lib/server/logger";
+
 /**
  * Empty strings are treated as unset so a copied .env.example (which ships
  * `KEY=` placeholders) degrades providers gracefully instead of failing
@@ -17,16 +19,11 @@ const optionalString = z.preprocess(
 const optionalUrl = z.preprocess(emptyAsUndefined, z.string().url().optional());
 
 /** Shortest share-signing secret accepted (an HMAC-SHA256 key). */
-export const MIN_SHARE_SECRET_LENGTH = 32;
+const MIN_SHARE_SECRET_LENGTH = 32;
 
-/**
- * The e2e suite's share-signing key, committed in `scripts/run-e2e.mjs`.
- * Anyone can read it, so it signs only in test-fixture mode, and is the
- * only key that does: see `shareSecretProblem`.
- */
-const PUBLISHED_TEST_SHARE_SECRETS: ReadonlySet<string> = new Set([
-  "e2e-only-share-signing-key-not-a-real-secret-0001",
-]);
+/** Committed in `scripts/run-e2e.mjs`, so public: see `shareSecretProblem`. */
+const PUBLISHED_TEST_SHARE_SECRET =
+  "e2e-only-share-signing-key-not-a-real-secret-0001";
 
 /**
  * Why a configured share secret is ignored, or null when it is usable.
@@ -38,11 +35,10 @@ const PUBLISHED_TEST_SHARE_SECRETS: ReadonlySet<string> = new Set([
  * so it is always refused: a deploy that copied it gets unsigned shares,
  * not forgeable "Verified" links.
  */
-function shareSecretProblem(value: unknown): string | null {
-  const raw = emptyAsUndefined(value);
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  const published = PUBLISHED_TEST_SHARE_SECRETS.has(trimmed);
+function shareSecretProblem(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const published = trimmed === PUBLISHED_TEST_SHARE_SECRET;
   if (process.env.SCRUTINIX_TEST_FIXTURES === "1") {
     return published
       ? null
@@ -57,12 +53,7 @@ function shareSecretProblem(value: unknown): string | null {
   return null;
 }
 
-/**
- * A share-signing secret: trimmed, and unset when empty or refused by
- * `shareSecretProblem` (a weak or public key would let anyone forge
- * "Verified Scrutinix result" links, and a real key in fixture mode would
- * sign fixture verdicts, so either is ignored rather than used).
- */
+/** Trimmed, and unset when empty or refused by `shareSecretProblem`. */
 const optionalSecret = z
   .preprocess(emptyAsUndefined, z.string().optional())
   .transform((value) =>
@@ -79,9 +70,6 @@ const SHARE_SECRET_KEYS = [
 // The Redis credentials are not here: `redis-config.ts` reads them, and
 // both users fall back to memory, so a typo there must not stop every scan.
 const envSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
   NEXT_PUBLIC_APP_URL: optionalUrl,
   VIRUSTOTAL_API_KEY: optionalString,
   GOOGLE_SAFE_BROWSING_API_KEY: optionalString,
@@ -104,7 +92,6 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 let cachedEnv: AppEnv | null = null;
-let warnedWeakSecret = false;
 
 export function getEnv(): AppEnv {
   if (cachedEnv) {
@@ -112,30 +99,23 @@ export function getEnv(): AppEnv {
   }
 
   cachedEnv = envSchema.parse(process.env);
-  warnAboutWeakShareSecrets(cachedEnv);
+  warnAboutWeakShareSecrets();
   return cachedEnv;
 }
 
 /** Once per process, and never with the value itself. */
-function warnAboutWeakShareSecrets(env: AppEnv) {
-  if (warnedWeakSecret) return;
+function warnAboutWeakShareSecrets() {
   const ignored = SHARE_SECRET_KEYS.flatMap((key) => {
     const reason = shareSecretProblem(process.env[key]);
-    return reason && !env[key] ? [{ key, reason }] : [];
+    return reason ? [{ key, reason }] : [];
   });
   if (!ignored.length) return;
-  warnedWeakSecret = true;
-  console.warn(
-    JSON.stringify({
-      level: "warn",
-      event: "share_secret_ignored",
-      keys: ignored.map((entry) => entry.key),
-      reasons: ignored.map((entry) => entry.reason),
-    }),
-  );
+  logWarn("share_secret_ignored", {
+    keys: ignored.map((entry) => entry.key),
+    reasons: ignored.map((entry) => entry.reason),
+  });
 }
 
 export function resetEnvForTests() {
   cachedEnv = null;
-  warnedWeakSecret = false;
 }

@@ -10,12 +10,11 @@ model, with little effect on median latency.
 
 Each of the two writings is encoded with special tokens, then truncated on
 the right to 64 tokens. Run them separately at their actual lengths. Padding
-or batching changes the quantized activations. Keep both stages of the
-softmax in Float32 to preserve the readings used to set the bar.
+or batching changes the quantized activations.
 
 ## Labels
 
-`config.json` ships generic ids; the documented mapping is:
+The model returns two logits, documented upstream as:
 
 | id      | class    |
 | ------- | -------- |
@@ -75,12 +74,11 @@ reads at most 64 tokens, the start of the link.
 So `classifyUrlLocally` (`lib/server/ml/local-classifier.ts`):
 
 1. Reads only the host and path: the query and fragment are left out (the
-   structure checks still read the whole link, query included). A fragment
-   route (`#/signin`, `#!/login`) would read as path, but scans drop the
-   fragment before any check (`normalizeUrlInput`), so neither member sees
-   one. In the path, UUIDs are left out whole, then ID-like runs (six or
-   more letters and digits that switch between the two at least twice, or
-   camel-cased random letters), unless the run spells a listed brand
+   structure checks still read the whole link, query included; no check
+   sees a fragment, which `normalizeUrlInput` drops). In the path, UUIDs
+   are left out whole, then ID-like runs (six or more letters and digits
+   that switch between the two at least twice, or camel-cased random
+   letters), unless the run spells a listed brand
    (`lib/domain/impersonated-brands.ts`) or a lure word, five letters or
    more, in any case, with digits between its letters, standing in for
    them, or both, each digit read on its own (`PayPalSecureLogin`,
@@ -102,14 +100,11 @@ So `classifyUrlLocally` (`lib/server/ml/local-classifier.ts`):
    shows none. The ensemble's "risk N of 100" is the combined score of this
    distance and the structure checks' score.
 
-Because the score is a distance, a flag just past the bar weighs less than
-it did as a raw probability (about 0.99 for most flags). Links both members
-flag get fewer points than before, so `classifyConsensus` keeps the
-structure checks' floor for them too: a model flag never scores below what
-the structure checks would get alone. The ensemble's "malicious" level
-still needs the combined score at 0.55 when both flag, so a weak flag can
-fall from 25 or more points to under 10 (`http://45.33.20.10/x.sh`: 36
-before, 26 in round one, 8 now).
+Because the score is a distance, a flag just past the bar weighs little, so
+`classifyConsensus` keeps the structure checks' floor: a model flag never
+scores below what they would get alone. The ensemble's "malicious" level
+needs the combined score at 0.55 when both flag, so a weak flag can add
+under 10 points (`http://45.33.20.10/x.sh`: 8).
 
 ### Evaluation (2026-10-25, second round 2026-10-26)
 
@@ -177,12 +172,8 @@ The trade is real. Against before, the model alone catches about a third of
 OpenPhish links instead of 8 in 10, and the ensemble adds points to 44% of
 bare malware hosts instead of 93%, because at its old label it could not
 tell them from a third of ordinary links (likelihood ratio 2.3; now 21).
-Against round one, leaving the query out and counting sign-in and account
-links cleared every sign-in false positive and cost 2.3 points of
-Phishing.Database and 7 of bare malware hosts (the bar rose from 6.19 to
-6.44 because account links now count toward the 2%). Listed phishing and
-malware are convicted by the lists; the model alone never could convict (at
-most 11 points as risky).
+Listed phishing and malware are convicted by the lists; the model alone
+never could convict (at most 11 points as risky).
 
 The raw reading with its own bar at the same 2% target (8.60) would flag
 1.0% of popular sites, 8.7% of short links and 2.2% of account links, and
@@ -235,33 +226,15 @@ Known misses:
   58.9% for round one's reading at the same 2% target.
 - An ID-like run in a phishing path is left out of the model's reading
   unless it spells a listed brand or lure word (the structure checks still
-  read the whole link). Keeping those (2026-10-26, after a security review
-  showed `/PayPalSecureLogin` and `/paypal2verify` reached the model as
-  the bare site) changed the reading of 21 of the 20,462 corpus links,
-  none of them benign: every benign and held-out figure above is
-  unchanged, and the bar stays 6.44. Phishing.Database flags rose from
-  48.77% to 48.83% (4 links newly flagged, 1 no longer); OpenPhish and
-  malware are unchanged. Feed links rarely write lures as ids, so this
-  closes an evasion more than it catches today's phishing. Reading each
-  digit on its own (2026-10-26, after a release review showed
-  `/P4y7P4l` reached the model as the bare site: read as a whole, its 7
-  became a "t"; kept, it reads 7.41) changed no corpus link's reading,
-  so the figures and the bar stand. On the whole Phishing.Database list
-  it changed 22 of 788,714 readings (2 newly flagged, 2 no longer: a kept
-  run can read less like phishing than the gap it leaves), and in the
-  model's training links 18 phishing and 1 benign (still 5 below the
-  bar). Mixing the two needs two of the word's characters written as
-  themselves; otherwise every look-alike digit must stand for a letter
-  and only 2, 6, 8 and 9 may sit between, as before. Without the two
-  characters, a long number with one letter in it spelled `wallet` or
-  `reset` by chance (40 digits and a letter: 1 in 63). In a simulation, a
-  random id is kept by chance about once in 57,000 (YouTube's 11
-  characters; 80,000 before) to once in 2,900 (120-character tokens;
-  3,600 before), and a hex hash never. The weak spot is a long number
-  with two letters in it: 1 in 240 for 40 digits (12,500 before). A word
-  off the list, a letter look-alike (`PayPaI`), or ordinary words before
-  the lure (`/shop/category/.../PayPalSecureLogin`) still get past the
-  model.
+  read the whole link). That exception (2026-10-26) changed the reading of
+  21 of the 20,462 corpus links, none of them benign, and reading each
+  digit on its own changed none, so the figures and the bar above stand. In
+  a simulation, a random id is kept by chance about once in 57,000
+  (YouTube's 11 characters) to once in 2,900 (120-character tokens), and a
+  hex hash never. The weak spot is a long number with two letters in it: 1
+  in 240 for 40 digits. A word off the list, a letter look-alike
+  (`PayPaI`), or ordinary words before the lure
+  (`/shop/category/.../PayPalSecureLogin`) still get past the model.
 
 To re-measure, rebuild the corpora above, run each link through
 `normalizeUrlInput` and `runMlEnsembleProvider`, and set the bar on the
@@ -274,5 +247,4 @@ holds equal to `PATTERN_MODEL_BAR`) and in this file.
 ```
 50c47b541a04390c4c03a876da9c9a9dcca36f1a076c4599e948caeb78cf5586  onnx/model_quantized.onnx
 89a6203b3def4d83019141cff251f761cb8c49970ee4c5421f906bce7fd33504  tokenizer.json
-7970e44e51a7afb6ad81d79edb640d4d7e7ca6ddaa964b5c64338e9a56b0c145  config.json
 ```

@@ -57,6 +57,13 @@ describe("normalizeUrlInput", () => {
     expect(normalizeUrlInput("http://localhost").ok).toBe(false);
   });
 
+  it("judges an IPv4 address inside an IPv6 one by the IPv4 rules", () => {
+    expect(isBlockedNetworkAddress("::ffff:127.0.0.1")).toBe(true);
+    expect(isBlockedNetworkAddress("::10.0.0.1")).toBe(true);
+    expect(isBlockedNetworkAddress("64:ff9b::a00:1")).toBe(true);
+    expect(isBlockedNetworkAddress("64:ff9b::808:808")).toBe(false);
+  });
+
   it.each([
     "http://app.localhost:3000/reset?token=abc",
     "app.localhost:3000",

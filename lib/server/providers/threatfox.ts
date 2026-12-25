@@ -1,13 +1,10 @@
 import { getEnv } from "@/lib/config/env";
-import { threatIndicatorPhrase } from "@/lib/domain/feed-copy";
+import { threatIndicatorPhrase, type FeedMatch } from "@/lib/domain/feed-copy";
 import { PublicError } from "@/lib/domain/public-error";
 import { THREATFOX_HIGH_CONFIDENCE } from "@/lib/domain/reputation";
-import type { ThreatFeedsData } from "@/lib/domain/types";
 import { simplifyUrlForMatching } from "@/lib/domain/url";
-import { asRecord, fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, assertOk, fetchWithTimeout } from "@/lib/server/http";
 import { parseAbuseChTimestamp } from "@/lib/server/providers/abuse-ch";
-
-type FeedMatch = ThreatFeedsData["matches"][number];
 
 const THREATFOX_API = "https://threatfox-api.abuse.ch/api/v1/";
 const TIMEOUT_MS = 5_000;
@@ -57,12 +54,7 @@ export async function checkThreatFox(
     TIMEOUT_MS,
   );
 
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `ThreatFox lookup failed with status ${response.status}.`,
-    );
-  }
+  assertOk(response, "ThreatFox lookup");
 
   // Refusals come back as 200 too, so only "no_result" means no listing.
   const payload = asRecord(await response.json());
@@ -92,13 +84,9 @@ export async function checkThreatFox(
   let elsewhereOnHost: Record<string, unknown> | undefined;
 
   for (const item of payload.data) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-
-    const record = item as Record<string, unknown>;
-    const ioc = typeof record.ioc === "string" ? parseIoc(record.ioc) : null;
-    if (!ioc || ioc.hostname !== hostname) {
+    const record = asRecord(item);
+    const ioc = typeof record?.ioc === "string" ? parseIoc(record.ioc) : null;
+    if (!record || !ioc || ioc.hostname !== hostname) {
       continue;
     }
 

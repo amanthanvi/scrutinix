@@ -4,11 +4,10 @@ import { HIGH_RISK_KEYWORDS } from "@/lib/domain/lure-words";
 import { classifyConsensus } from "@/lib/domain/ml-consensus";
 import type { ClassificationFinding, MLSignalData } from "@/lib/domain/types";
 import { getUrlStructureRisk } from "@/lib/domain/url-structure-risk";
-import { bareHostname, normalizeUrlInput } from "@/lib/domain/url";
+import { bareHostname } from "@/lib/domain/url";
 import { redactForLogs } from "@/lib/server/client-error";
 import { logWarn } from "@/lib/server/logger";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
-import { getErrorMessage } from "@/lib/server/signal-error";
 
 const EXECUTABLE_INDICATORS = [
   "x86_64",
@@ -50,7 +49,7 @@ export async function runMlEnsembleProvider(
       // The reference a partial result shows is its scan id.
       ...(scanId ? { correlationId: scanId } : {}),
       detail: redactForLogs(
-        getErrorMessage(error, "The local URL classifier failed."),
+        error instanceof Error ? error.message : String(error),
         [url, hostname],
       ),
     });
@@ -72,16 +71,8 @@ export async function runMlEnsembleProvider(
 }
 
 function buildLexicalModel(url: string): ClassificationFinding {
-  const parsed = normalizeUrlInput(url);
   const reasons: string[] = [];
-
-  // Scans arrive normalized (`parseScanRequest`): this is a caller's bug,
-  // never a risky link.
-  if (!parsed.ok) {
-    throw new Error("The structure checks need a normalized link.");
-  }
-
-  const parsedUrl = new URL(parsed.value.normalizedUrl);
+  const parsedUrl = new URL(url);
   // Without IPv6 brackets or a trailing dot, which name the same host.
   const hostname = bareHostname(parsedUrl).toLowerCase().replace(/\.$/, "");
   const path = parsedUrl.pathname.toLowerCase();
@@ -146,7 +137,7 @@ function buildLexicalModel(url: string): ClassificationFinding {
     reasons.push(`The domain uses a high-risk top-level domain (${tld}).`);
   }
 
-  if (parsed.value.normalizedUrl.length > 120) {
+  if (url.length > 120) {
     score += 0.08;
     reasons.push("The URL is unusually long.");
   }

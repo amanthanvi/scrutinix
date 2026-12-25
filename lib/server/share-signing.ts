@@ -7,7 +7,6 @@ import {
   SHARE_SIGNATURE_PATTERN,
   SHARED_PAYLOAD_MAX_LENGTH,
   type AnalysisResult,
-  type ResultShare,
 } from "@/lib/domain/schemas";
 import {
   buildSharedSnapshot,
@@ -60,47 +59,30 @@ export function verifySharePayload(payload: unknown, sig: unknown): boolean {
 
     const env = getEnv();
     if (!env.SHARE_SIGNING_SECRET) return false;
-    const keys = [env.SHARE_SIGNING_SECRET, env.SHARE_SIGNING_SECRET_PREVIOUS];
 
-    const given = Buffer.from(sig, "utf8");
-    let verified = false;
-    for (const key of keys) {
-      if (!key) continue;
-      const expected = Buffer.from(signWith(key, payload), "utf8");
-      // Equal lengths by construction (both 43 characters); checked anyway
-      // because timingSafeEqual throws on a mismatch.
-      if (
-        expected.length === given.length &&
-        timingSafeEqual(expected, given)
-      ) {
-        verified = true;
-      }
-    }
-    return verified;
+    const given = Buffer.from(sig);
+    // Equal lengths: the pattern and the digest are both 43 characters.
+    return [env.SHARE_SIGNING_SECRET, env.SHARE_SIGNING_SECRET_PREVIOUS].some(
+      (key) =>
+        key && timingSafeEqual(Buffer.from(signWith(key, payload)), given),
+    );
   } catch {
     return false;
   }
 }
 
 /**
- * The share link parts for a completed result: the canonical snapshot
- * payload, signed when a secret is configured. Built on the server from
- * the result it is about to stream, so a signature only ever covers what
- * Scrutinix itself concluded.
+ * A copy of `result` with its share link parts: the canonical snapshot
+ * payload, signed when a secret is configured. Built on the server from the
+ * result it is about to stream, so a signature only ever covers what
+ * Scrutinix itself concluded. A share already on `result` is never passed on.
  */
-export function issueResultShare(result: AnalysisResult): ResultShare | null {
-  const payload = encodeSharedSnapshot(buildSharedSnapshot(result));
-  if (payload.length > SHARED_PAYLOAD_MAX_LENGTH) return null;
-  const sig = signSharePayload(payload);
-  return sig ? { payload, sig } : { payload };
-}
-
-/** `result` with its server-issued share attached (a copy; never mutates). */
 export function withResultShare(result: AnalysisResult): AnalysisResult {
-  const issued: AnalysisResult = { ...result };
-  // Never pass on a share this server did not just issue.
-  delete issued.share;
-  const share = issueResultShare(issued);
-  if (share) issued.share = share;
-  return issued;
+  const payload = encodeSharedSnapshot(buildSharedSnapshot(result));
+  const sig = signSharePayload(payload);
+  const share = sig ? { payload, sig } : { payload };
+  return {
+    ...result,
+    share: payload.length <= SHARED_PAYLOAD_MAX_LENGTH ? share : undefined,
+  };
 }

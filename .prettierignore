@@ -4,7 +4,7 @@ node_modules
 playwright-report
 test-results
 
-# Bundled ML model artifacts (tokenizer/config JSON must stay byte-exact)
+# Bundled ML model artifacts (tokenizer JSON must stay byte-exact)
 lib/server/ml/model
 
 # Impeccable design-tool state: written by the tool, kept byte-exact

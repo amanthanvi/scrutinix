@@ -201,7 +201,6 @@ describe("score helpers", () => {
 
 describe("getCoverageCaveat", () => {
   it("adds nothing to Unknown when every check ran in full", () => {
-    // The D7 bug: Unknown showed "Based on 8/8 resolved signals."
     expect(
       getCoverageCaveat(buildResult("unknown", { partialFailure: true })),
     ).toBeNull();

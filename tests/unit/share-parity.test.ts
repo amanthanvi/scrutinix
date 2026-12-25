@@ -1,8 +1,8 @@
 import { parse } from "tldts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetEnvForTests } from "@/lib/config/env";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
+import { encodeSharedSnapshot } from "@/lib/domain/signal-signature";
 import {
   signalNames,
   type AnalysisResult,
@@ -21,7 +21,7 @@ import {
   getSharedMetadata,
   resolveSharedView,
 } from "@/lib/server/share-metadata";
-import { withResultShare } from "@/lib/server/share-signing";
+import { signSharePayload, withResultShare } from "@/lib/server/share-signing";
 import {
   fixtureSignals,
   heuristicCriticalSignals,
@@ -41,12 +41,6 @@ const NOW = Date.parse("2026-10-06T12:00:00.000Z");
 
 beforeEach(() => {
   vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
-  resetEnvForTests();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  resetEnvForTests();
 });
 
 function resultFrom(
@@ -256,7 +250,7 @@ describe("a verified share says what the sender saw", () => {
     const band = getSharedGuidance(view!.snapshot!, view!.anatomy.impersonates);
     expect(band.imperative).toBe(sender.imperative);
     expect(band.tone).toBe(sender.tone);
-    expect(card!.imperative).toBe(sender.imperative);
+    expect(card!.guidance.imperative).toBe(sender.imperative);
     expect(card!.guidance.tone).toBe(sender.tone);
     expect(card!.guidance.confidenceNote).toBe(sender.confidenceNote);
     const description = getSharedMetadata(
@@ -320,6 +314,40 @@ describe("the signed basis", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("snapshots signed before the basis existed", () => {
+  // Exactly what the server signed before this field: verdict, link,
+  // summary, check time, and signature.
+  function legacyShare(verdict: Verdict) {
+    const payload = encodeSharedSnapshot({
+      verdict,
+      url: "https://example.com/login",
+      summary: "",
+      capturedAt: CHECKED_AT,
+      signature: Array(8).fill("clear"),
+    });
+    return [payload, signSharePayload(payload)] as const;
+  }
+
+  it("keep the hedged instruction on every surface", () => {
+    for (const [verdict, hedged] of [
+      ["safe", "Probably safe — still check who sent it."],
+      ["critical", "Don't open this link."],
+    ] as const) {
+      const [payload, sig] = legacyShare(verdict);
+      const card = describeSharedSnapshot(payload, sig, NOW);
+      expect(card?.guidance.imperative, verdict).toBe(hedged);
+      const view = resolveSharedView(payload, sig, NOW);
+      expect(
+        getSharedGuidance(view!.snapshot!, view!.anatomy.impersonates)
+          .imperative,
+      ).toBe(hedged);
+      expect(
+        getSharedMetadata(payload, sig, NOW)?.description?.startsWith(hedged),
+      ).toBe(true);
     }
   });
 });

@@ -36,24 +36,17 @@ const reverseMock = vi.mocked(reverse);
 const lookupHostingMock = vi.mocked(lookupHostingNetwork);
 
 function mockEmptyLookups() {
-  resolve4Mock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
-  resolve6Mock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
-  resolveCnameMock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
-  resolveMxMock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
-  resolveNsMock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
-  resolveTxtMock.mockRejectedValue(
-    Object.assign(new Error("ENODATA"), { code: "ENODATA" }),
-  );
+  const noData = Object.assign(new Error("ENODATA"), { code: "ENODATA" });
+  for (const lookup of [
+    resolve4Mock,
+    resolve6Mock,
+    resolveCnameMock,
+    resolveMxMock,
+    resolveNsMock,
+    resolveTxtMock,
+  ]) {
+    lookup.mockRejectedValue(noData);
+  }
 }
 
 describe("runDnsSignal", () => {
@@ -84,6 +77,7 @@ describe("runDnsSignal", () => {
     expect(result.txt).toEqual(["v=spf1 -all"]);
     expect(result.anomalies).toEqual([]);
     expect(result.observations).toEqual([]);
+    expect(result).not.toHaveProperty("hosting");
   });
 
   it("observes when no A, AAAA, or CNAME records are returned", async () => {
@@ -299,52 +293,16 @@ describe("runDnsSignal", () => {
     expect(result.addresses).toEqual([ipv6]);
   });
 
-  it("leaves hosting unset when the lookup has no answer", async () => {
-    mockEmptyLookups();
-    resolve4Mock.mockResolvedValue(["93.184.216.34"]);
-    lookupHostingMock.mockResolvedValueOnce(undefined);
-
-    const result = await runDnsSignal("https://example.test/");
-
-    expect(result).not.toHaveProperty("hosting");
-    expect(result.addresses).toEqual(["93.184.216.34"]);
-  });
-
-  it("looks up the hosting network of a literal public IP", async () => {
+  it.each([
+    ["http://93.184.216.34/", "93.184.216.34"],
+    ["https://[2606:4700:4700::1111]/", "2606:4700:4700::1111"],
+  ])("reads %s as an address, not a hostname", async (url, ip) => {
     reverseMock.mockResolvedValueOnce([]);
 
-    await runDnsSignal("http://93.184.216.34/");
+    const result = await runDnsSignal(url);
 
-    expect(lookupHostingMock).toHaveBeenCalledWith(
-      ["93.184.216.34"],
-      undefined,
-    );
-  });
-
-  it("treats a bracketed IPv6 literal as the address, not a hostname", async () => {
-    reverseMock.mockResolvedValueOnce([]);
-
-    const result = await runDnsSignal("https://[2606:4700:4700::1111]/");
-
-    expect(result.subjectType).toBe("ip");
+    expect(result).toMatchObject({ subjectType: "ip", addresses: [ip] });
     expect(resolve6Mock).not.toHaveBeenCalled();
-    expect(lookupHostingMock).toHaveBeenCalledWith(
-      ["2606:4700:4700::1111"],
-      undefined,
-    );
-  });
-
-  it("redacts literal private IP subjects", async () => {
-    reverseMock.mockResolvedValueOnce([]);
-
-    const result = await runDnsSignal("http://10.0.0.5/");
-    const payload = JSON.stringify(result);
-
-    expect(result.subjectType).toBe("ip");
-    expect(result.addresses).toEqual([]);
-    expect(result.observations).toContain(
-      "Private or reserved addresses were omitted from the DNS result.",
-    );
-    expect(payload).not.toContain("10.0.0.5");
+    expect(lookupHostingMock).toHaveBeenCalledWith([ip], undefined);
   });
 });

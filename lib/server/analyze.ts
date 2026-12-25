@@ -11,18 +11,20 @@ import {
   type AnalysisResult,
   type RedirectData,
   type SignalName,
-  type SignalPayloadMap,
   type SignalResult,
   type SignalResults,
 } from "@/lib/domain/types";
 import { analysisCache, FULL_RESULT_TTL_MS } from "@/lib/server/cache";
-import { checkFailureMessage } from "@/lib/server/client-error";
-import { logInfo, createSafeLogContext } from "@/lib/server/logger";
+import {
+  checkFailureMessage,
+  type CheckFailureOptions,
+} from "@/lib/server/client-error";
+import { hashUrlForLogs, logInfo } from "@/lib/server/logger";
 import { runGoogleSafeBrowsingProvider } from "@/lib/server/providers/google-safe-browsing";
 import { runMlEnsembleProvider } from "@/lib/server/providers/ml-ensemble";
 import { runThreatFeedsProvider } from "@/lib/server/providers/threat-feeds";
 import { runVirusTotalProvider } from "@/lib/server/providers/virustotal";
-import { isSignalSkipError } from "@/lib/server/signal-error";
+import { SignalSkipError } from "@/lib/server/signal-error";
 import {
   getFixtureSignalProviders,
   type SignalProviderTable,
@@ -43,27 +45,15 @@ type SignalListener = (payload: {
   result: SignalResults[SignalName];
 }) => void;
 
-type ScanReadyListener = (payload: {
-  cached: boolean;
-  scanId: string;
-  startedAt: string;
-  normalizedUrl: string;
-}) => void;
-
 interface AnalyzeOptions {
   onSignal?: SignalListener;
   /** Fired once after the cache decision, before any signal_result events. */
-  onScanReady?: ScanReadyListener;
+  onScanReady?: (cached: boolean) => void;
   scanId?: string;
   startedAt?: string;
   /** Aborts in-flight provider work (client disconnect or budget expiry). */
   signal?: AbortSignal;
 }
-
-type SignalOutcome<Name extends SignalName> = {
-  name: Name;
-  result: SignalResult<SignalPayloadMap[Name]>;
-};
 
 export async function runAnalysis(
   target: NormalizedUrl,
@@ -77,12 +67,7 @@ export async function runAnalysis(
   const cached = await analysisCache.get(normalizedUrl);
   const signal = options.signal;
 
-  options.onScanReady?.({
-    cached: Boolean(cached),
-    scanId,
-    startedAt,
-    normalizedUrl,
-  });
+  options.onScanReady?.(Boolean(cached));
 
   if (cached) {
     const completedAt = new Date().toISOString();
@@ -139,35 +124,15 @@ export async function runAnalysis(
     dns: () => runDnsSignal(normalizedUrl, signal),
     redirectChain: redirects,
   };
-  const task = <Name extends SignalName>(
-    name: Name,
-    handler: () => Promise<SignalPayloadMap[Name]>,
-  ) =>
-    createSignalTask(name, handler, signal, {
-      scanId,
-      hostname: target.hostname,
-      normalizedUrl,
-    });
-  const signalTasks = [
-    task("virusTotal", providers.virusTotal),
-    task("mlEnsemble", providers.mlEnsemble),
-    task("googleSafeBrowsing", providers.googleSafeBrowsing),
-    task("threatFeeds", providers.threatFeeds),
-    task("ssl", providers.ssl),
-    task("whois", providers.whois),
-    task("dns", providers.dns),
-    task("redirectChain", providers.redirectChain),
-  ] as const;
-
-  const pending = signalTasks.map(async (task) => {
-    const outcome = await task();
-    setSignalResult(signals, outcome);
-    options.onSignal?.(
-      outcome as { name: SignalName; result: SignalResults[SignalName] },
-    );
-  });
-
-  await Promise.all(pending);
+  const run = async <Name extends SignalName>(name: Name) => {
+    const result = (await settleSignal(name, providers[name], signal, {
+      correlationId: scanId,
+      redact: [normalizedUrl, target.hostname],
+    })) as SignalResults[Name];
+    signals[name] = result;
+    options.onSignal?.({ name, result });
+  };
+  await Promise.all(signalNames.map((name) => run(name)));
 
   const completedAt = new Date().toISOString();
   // Judged as of the check time it is stored with (`checkedAt`).
@@ -216,118 +181,76 @@ export async function runAnalysis(
     }
   }
 
-  logInfo(
-    "scan.completed",
-    createSafeLogContext(normalizedUrl, {
-      scanId,
-      verdict,
-      cacheHit: false,
-      partialFailure: result.metadata.partialFailure,
-      configuredProviders: {
-        virusTotal: Boolean(env.VIRUSTOTAL_API_KEY),
-        googleSafeBrowsing: Boolean(env.GOOGLE_SAFE_BROWSING_API_KEY),
-        abuseCh: Boolean(env.URLHAUS_AUTH_KEY),
-      },
-    }),
-  );
+  logInfo("scan.completed", {
+    urlHash: hashUrlForLogs(normalizedUrl),
+    scanId,
+    verdict,
+    cacheHit: false,
+    partialFailure: result.metadata.partialFailure,
+    configuredProviders: {
+      virusTotal: Boolean(env.VIRUSTOTAL_API_KEY),
+      googleSafeBrowsing: Boolean(env.GOOGLE_SAFE_BROWSING_API_KEY),
+      abuseCh: Boolean(env.URLHAUS_AUTH_KEY),
+    },
+  });
 
   return result;
 }
 
 function hasPartialFailure(signals: SignalResults): boolean {
-  if (
-    Object.values(signals).some(
-      (signalResult) => signalResult.status === "error",
-    )
-  ) {
-    return true;
-  }
-
   // Composite signals return useful fallback data when only part of their
   // coverage fails. Their warnings represent that lost coverage; ordinary
   // threat-feed notes are kept separately in `observations`.
   return (
-    (signals.mlEnsemble.status === "success" &&
-      (signals.mlEnsemble.data?.warnings.length ?? 0) > 0) ||
-    (signals.threatFeeds.status === "success" &&
-      (signals.threatFeeds.data?.warnings.length ?? 0) > 0) ||
-    (signals.dns.status === "success" &&
-      (signals.dns.data?.warnings?.length ?? 0) > 0) ||
-    (signals.redirectChain.status === "success" &&
-      Boolean(signals.redirectChain.data?.terminalError)) ||
-    (signals.ssl.status === "success" && Boolean(signals.ssl.data?.probeFailed))
+    Object.values(signals).some((result) => result.status === "error") ||
+    Boolean(signals.mlEnsemble.data?.warnings.length) ||
+    Boolean(signals.threatFeeds.data?.warnings.length) ||
+    Boolean(signals.dns.data?.warnings?.length) ||
+    Boolean(signals.redirectChain.data?.terminalError) ||
+    Boolean(signals.ssl.data?.probeFailed)
   );
 }
 
-function createSignalTask<Name extends SignalName>(
-  name: Name,
-  handler: () => Promise<SignalPayloadMap[Name]>,
+/** Runs one check; a skip or a failure becomes its result, never a throw. */
+async function settleSignal<Data>(
+  name: SignalName,
+  provider: () => Promise<Data>,
   signal: AbortSignal | undefined,
-  context: { scanId: string; hostname: string; normalizedUrl: string },
-) {
-  return async (): Promise<SignalOutcome<Name>> => {
-    const start = performance.now();
+  failureLog: Pick<CheckFailureOptions, "correlationId" | "redact">,
+): Promise<SignalResult<Data>> {
+  const start = performance.now();
+  const elapsed = () => Math.round(performance.now() - start);
 
-    try {
-      const data = await handler();
-      const result: SignalResult<SignalPayloadMap[Name]> = {
-        status: "success",
-        data,
-        error: null,
-        durationMs: Math.round(performance.now() - start),
-      };
-
+  try {
+    const data = await provider();
+    return { status: "success", data, error: null, durationMs: elapsed() };
+  } catch (error) {
+    if (error instanceof SignalSkipError) {
       return {
-        name,
-        result,
-      };
-    } catch (error) {
-      if (isSignalSkipError(error)) {
-        const result: SignalResult<SignalPayloadMap[Name]> = {
-          status: "skipped",
-          data: null,
-          error: error.message,
-          durationMs: Math.round(performance.now() - start),
-        };
-
-        return {
-          name,
-          result,
-        };
-      }
-
-      // Cancellation is expected. The abort reason itself can be an internal
-      // error object, so the client only sees the fixed budget message. An
-      // internal failure is logged under the scan id; the result shows that
-      // reference once, so the row keeps a plain sentence.
-      const message = signal?.aborted
-        ? ABORTED_SIGNAL_MESSAGE
-        : checkFailureMessage(error, {
-            correlationId: context.scanId,
-            summary: CHECK_FAILURE,
-            logEvent: "signal.failed",
-            redact: [context.normalizedUrl, context.hostname],
-            logFields: { signal: name },
-          });
-
-      const result: SignalResult<SignalPayloadMap[Name]> = {
-        status: "error",
+        status: "skipped",
         data: null,
-        error: message,
-        durationMs: Math.round(performance.now() - start),
-      };
-
-      return {
-        name,
-        result,
+        error: error.message,
+        durationMs: elapsed(),
       };
     }
-  };
-}
 
-function setSignalResult<Name extends SignalName>(
-  signals: SignalResults,
-  outcome: SignalOutcome<Name>,
-) {
-  signals[outcome.name] = outcome.result as SignalResults[Name];
+    // Cancellation is expected. The abort reason itself can be an internal
+    // error object, so the client only sees the fixed budget message. An
+    // internal failure is logged under the scan id; the result shows that
+    // reference once, so the row keeps a plain sentence.
+    const message = signal?.aborted
+      ? ABORTED_SIGNAL_MESSAGE
+      : checkFailureMessage(error, {
+          ...failureLog,
+          summary: CHECK_FAILURE,
+          logEvent: "signal.failed",
+          logFields: { signal: name },
+        });
+    return {
+      status: "error",
+      data: null,
+      error: message,
+      durationMs: elapsed(),
+    };
+  }
 }

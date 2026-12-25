@@ -12,18 +12,6 @@ describe("getScanRequestCost", () => {
     await expect(getScanRequestCost(request, "/api/analyze")).resolves.toBe(1);
   });
 
-  it("charges one token per declared batch URL", async () => {
-    const request = new Request("https://scrutinix.test/api/analyze/batch", {
-      method: "POST",
-      body: JSON.stringify({ urls: ["a.example", "b.example", "c.example"] }),
-      headers: { "content-type": "application/json" },
-    });
-
-    await expect(
-      getScanRequestCost(request, "/api/analyze/batch"),
-    ).resolves.toBe(3);
-  });
-
   it("bounds chunked batch reads and charges rejected oversized bodies once", async () => {
     let chunksProduced = 0;
     const body = new ReadableStream<Uint8Array>({

@@ -8,18 +8,12 @@ import type { WhoisData } from "@/lib/domain/types";
 import { bareHostname } from "@/lib/domain/url";
 import {
   asRecord,
+  assertOk,
   fetchWithTimeout,
   SCRUTINIX_USER_AGENT,
   withTimeout,
 } from "@/lib/server/http";
 import { SignalSkipError } from "@/lib/server/signal-error";
-
-/* RdapEvent interface removed — RDAP fields are now validated at runtime via asRecord(). */
-
-interface RdapEntity {
-  roles?: string[];
-  vcardArray?: unknown[];
-}
 
 export async function runWhoisSignal(
   url: string,
@@ -70,21 +64,15 @@ export async function runWhoisSignal(
       return createUnavailableWhoisData(
         rdapUrl,
         `The .${tld} registry doesn't publish registration data over RDAP, so we couldn't look this domain up.`,
-        { prefixed: false },
       );
     }
     return createUnavailableWhoisData(
       rdapUrl,
-      "The registry has no RDAP record for this domain.",
+      "Registration data was unavailable for this scan. The registry has no RDAP record for this domain.",
     );
   }
 
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `RDAP lookup failed with status ${response.status}.`,
-    );
-  }
+  assertOk(response, "RDAP lookup");
 
   // Read apart from parsing, so a body that stalls reports the timeout.
   const payload = parseRdapObject(await response.text());
@@ -98,10 +86,7 @@ export async function runWhoisSignal(
     const record = asRecord(entity);
     return Array.isArray(record?.roles) && record.roles.includes("registrar");
   });
-  const registrar = readVcardField(
-    readEntity(registrarEntity)?.vcardArray,
-    "fn",
-  );
+  const registrar = readVcardField(asRecord(registrarEntity)?.vcardArray, "fn");
   // Whole days, never rounded up: "less than 30 days" holds until day 30.
   const ageDays = registrationDate
     ? Math.max(
@@ -181,7 +166,6 @@ async function isMissingRdapService(response: Response): Promise<boolean> {
 function createUnavailableWhoisData(
   rdapUrl: string,
   reason: string,
-  { prefixed = true }: { prefixed?: boolean } = {},
 ): WhoisData {
   return {
     subjectType: "domain",
@@ -194,11 +178,7 @@ function createUnavailableWhoisData(
     country: null,
     handle: null,
     rdapUrl,
-    observations: [
-      prefixed
-        ? `Registration data was unavailable for this scan. ${reason}`
-        : reason,
-    ],
+    observations: [reason],
   };
 }
 
@@ -217,7 +197,7 @@ function getEventDate(events: unknown[], action: string) {
     : null;
 }
 
-function readVcardField(vcardArray: unknown[] | undefined, name: string) {
+function readVcardField(vcardArray: unknown, name: string) {
   if (!Array.isArray(vcardArray) || !Array.isArray(vcardArray[1])) {
     return null;
   }
@@ -234,20 +214,4 @@ function readVcardField(vcardArray: unknown[] | undefined, name: string) {
 function readHref(value: unknown) {
   const record = asRecord(value);
   return typeof record?.href === "string" ? record.href : null;
-}
-
-function readEntity(value: unknown): RdapEntity | null {
-  const record = asRecord(value);
-  if (!record) {
-    return null;
-  }
-
-  return {
-    roles: Array.isArray(record.roles)
-      ? record.roles.filter((role): role is string => typeof role === "string")
-      : undefined,
-    vcardArray: Array.isArray(record.vcardArray)
-      ? record.vcardArray
-      : undefined,
-  };
 }

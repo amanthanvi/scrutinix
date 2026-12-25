@@ -71,39 +71,24 @@ export async function withTimeout<T>(
   try {
     return await Promise.race([promise, timeoutPromise]);
   } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
+    clearTimeout(timeoutId);
   }
 }
 
-/** Sleep that rejects immediately when the signal aborts, so retry loops stop. */
-export function sleep(ms: number, signal?: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortReason(signal));
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-
-    function onAbort() {
-      clearTimeout(timer);
-      reject(abortReason(signal));
-    }
-
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
+/** Rejects a failed response, naming its status. */
+export function assertOk(response: Response, label: string) {
+  if (!response.ok) {
+    throw new PublicError(
+      "lookup_failed",
+      `${label} failed with status ${response.status}.`,
+    );
+  }
 }
 
-function abortReason(signal?: AbortSignal): Error {
-  const reason = signal?.reason as unknown;
-  return reason instanceof Error
-    ? reason
-    : new Error("The operation was aborted.");
+/** A Node network error's code ("ENOTFOUND"), or "" when it has none. */
+export function errorCode(error: unknown): string {
+  const code = asRecord(error)?.code;
+  return typeof code === "string" ? code : "";
 }
 
 /** Narrow an untrusted JSON value to a plain object record, or null. */

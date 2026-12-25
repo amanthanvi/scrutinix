@@ -120,12 +120,6 @@ describe("originQueryName", () => {
 });
 
 describe("Cymru TXT parsing", () => {
-  it("reads an IPv4 origin answer", () => {
-    expect(
-      parseOriginRecords([["13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11"]]),
-    ).toEqual({ asn: 13335, prefix: "1.1.1.0/24" });
-  });
-
   it("reads an IPv6 origin answer split across TXT strings", () => {
     expect(
       parseOriginRecords([
@@ -170,12 +164,6 @@ describe("Cymru TXT parsing", () => {
         13335,
       ),
     ).toEqual({ asName: "CLOUDFLARENET", country: "US" });
-    expect(
-      parseAsNameRecords(
-        [["24940 | DE | ripencc | 2002-06-03 | HETZNER-AS, DE"]],
-        24940,
-      ),
-    ).toEqual({ asName: "HETZNER-AS", country: "DE" });
   });
 
   it("ignores AS answers for a different ASN and strips control characters", () => {

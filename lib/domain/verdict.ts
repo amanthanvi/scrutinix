@@ -44,6 +44,7 @@ import type {
 } from "@/lib/domain/types";
 import { signalLabels, signalNames } from "@/lib/domain/types";
 import { scoreBand } from "@/lib/domain/score-bands";
+import { hostOf } from "@/lib/domain/url";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { NOTHING_FLAGGED_SUMMARY } from "@/lib/domain/verdict-guidance";
 
@@ -645,14 +646,8 @@ function scoreRedirects(signals: SignalResults): ScoredItem[] {
 }
 
 function registrableDomainOf(url: string | undefined): string | null {
-  if (!url) {
-    return null;
-  }
-  try {
-    return getRegistrableDomain(new URL(url).hostname);
-  } catch {
-    return null;
-  }
+  const host = url ? hostOf(url) : null;
+  return host ? getRegistrableDomain(host) : null;
 }
 
 function scoreWhois(signals: SignalResults): ScoredItem[] {

@@ -15,25 +15,13 @@ export function createCspNonce(): string {
 }
 
 export function buildContentSecurityPolicy(nonce: string): string {
-  const connectSrc = [
-    "connect-src 'self'",
-    isDevelopment
-      ? "http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const connectSrc = isDevelopment
+    ? "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
+    : "connect-src 'self'";
 
   // script-src: nonce + strict-dynamic (Next attaches the nonce to framework
   // scripts). No 'unsafe-inline' in production. 'unsafe-eval' only in dev.
-  const scriptSrc = [
-    "script-src 'self'",
-    `'nonce-${nonce}'`,
-    "'strict-dynamic'",
-    isDevelopment ? "'unsafe-eval'" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const scriptSrc = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`;
 
   return [
     "default-src 'self'",
@@ -47,8 +35,5 @@ export function buildContentSecurityPolicy(nonce: string): string {
     // Tailwind / next-themes still rely on inline styles; tighten later.
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
-  ]
-    .join("; ")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  ].join("; ");
 }

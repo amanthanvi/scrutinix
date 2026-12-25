@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  classifyUrlLocally,
-  resetLocalClassifierForTests,
-} from "@/lib/server/ml/local-classifier";
+import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 
 // Keep the real tokenizer and tensor construction. Inspect only what crosses
 // the native session boundary, and supply exact logits around the model bar.
 const run = vi.fn();
+let modelLoads = 0;
 vi.mock("onnxruntime-node", async (importOriginal) => {
   const { Tensor } = await importOriginal<typeof import("onnxruntime-node")>();
-  return { Tensor, InferenceSession: { create: async () => ({ run }) } };
+  const create = async () => {
+    modelLoads += 1;
+    return { run };
+  };
+  return { Tensor, InferenceSession: { create } };
 });
 
 function result(benign: number, phishing: number) {
@@ -19,7 +21,6 @@ function result(benign: number, phishing: number) {
 
 describe("the bundled classifier's native inputs and outputs", () => {
   beforeEach(() => {
-    resetLocalClassifierForTests();
     run.mockReset().mockResolvedValue(result(0, 6.45));
   });
 
@@ -58,14 +59,14 @@ describe("the bundled classifier's native inputs and outputs", () => {
       label: "benign",
       score: 0.5,
     });
+    // One loaded model serves every scan in this file.
+    expect(modelLoads).toBe(1);
   });
 
   it("rejects unusable output so the ensemble can mark coverage partial", async () => {
     run.mockResolvedValueOnce(result(0, NaN));
-    await expect(
-      classifyUrlLocally("https://example.org/"),
-    ).rejects.toMatchObject({
-      code: "lookup_failed",
-    });
+    await expect(classifyUrlLocally("https://example.org/")).rejects.toThrow(
+      "returned no predictions",
+    );
   });
 });

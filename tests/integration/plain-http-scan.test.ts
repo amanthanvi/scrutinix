@@ -9,13 +9,11 @@ import {
   installAnalyzeHandlers,
   scanEvents,
 } from "@/tests/integration/helpers";
+import { certificateSocket, failingSocket } from "@/tests/fixtures/tls-sockets";
 
 /**
- * A plain http:// link through the real TLS check (`runSslSignal`): only
- * the socket and the address lookup are stubbed. Before the probe followed
- * the redirect chain it opened TLS on port 80, got
- * ERR_SSL_WRONG_VERSION_NUMBER, and marked every http:// scan partial
- * (never cached, a Reference line, "We couldn't check the certificate").
+ * Plain http:// links through the real `runSslSignal`: only the socket and
+ * the address lookup are stubbed.
  */
 
 // The TLS probe's public-address gate resolves the host; keep it offline.
@@ -28,7 +26,6 @@ vi.mock("@/lib/server/providers/dnsbl", () => ({
   queryDnsbls: vi.fn(async () => ({
     matches: [],
     warnings: [],
-    observations: [],
   })),
 }));
 
@@ -57,7 +54,6 @@ vi.mock("@/lib/server/signals/redirect-chain", () => ({
 const redirectMock = vi.mocked(runRedirectSignal);
 
 beforeEach(() => {
-  vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("VIRUSTOTAL_API_KEY", "vt-key");
   vi.stubEnv("GOOGLE_SAFE_BROWSING_API_KEY", "gsb-key");
   vi.stubEnv("URLHAUS_AUTH_KEY", "abuse-ch-key");
@@ -71,22 +67,7 @@ beforeEach(() => {
     });
   redirectMock.mockReset();
   vi.restoreAllMocks();
-  installAnalyzeHandlers({
-    rdapBody: {
-      events: [
-        {
-          eventAction: "registration",
-          eventDate: "2010-01-01T00:00:00.000Z",
-        },
-      ],
-      entities: [
-        {
-          roles: ["registrar"],
-          vcardArray: ["vcard", [["fn", {}, "text", "Example Registrar"]]],
-        },
-      ],
-    },
-  });
+  installAnalyzeHandlers();
 });
 
 describe("plain http:// links", () => {
@@ -133,65 +114,12 @@ describe("plain http:// links", () => {
     expect(second.result?.metadata).toMatchObject({ cacheHit: true });
   });
 
-  it("read the certificate a site that stays on HTTP offers on 443, and cache the complete result", async () => {
-    const connectSpy = stubTls({ "both.example": "trusted" });
-    redirectMock.mockResolvedValue(
-      chain("http://both.example/", [
-        { url: "http://both.example/", status: 200 },
-      ]),
-    );
-
-    const first = await scan("http://both.example/");
-    const second = await scan("http://both.example/");
-
-    expect(probesOf(connectSpy, "both.example")).toEqual([443]);
-    expect(first.result).toMatchObject({
-      verdict: "safe",
-      signals: {
-        ssl: {
-          status: "success",
-          data: { available: true, validationState: "trusted" },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(first.result?.signals?.ssl?.data?.otherSite).toBeUndefined();
-    expect(second.cached).toBe(true);
-  });
-
-  it("read the certificate where the link moves to HTTPS, and cache the complete result", async () => {
-    const connectSpy = stubTls({ "upgrade.example": "trusted" });
-    redirectMock.mockResolvedValue(
-      chain("https://upgrade.example/", [
-        {
-          url: "http://upgrade.example/",
-          status: 301,
-          location: "https://upgrade.example/",
-        },
-        { url: "https://upgrade.example/", status: 200 },
-      ]),
-    );
-
-    const first = await scan("http://upgrade.example/");
-    const second = await scan("http://upgrade.example/");
-
-    // One probe, on 443 (the second scan is a cache hit).
-    expect(probesOf(connectSpy, "upgrade.example")).toEqual([443]);
-    expect(first.result).toMatchObject({
-      verdict: "safe",
-      signals: {
-        ssl: {
-          status: "success",
-          data: { available: true, validationState: "trusted" },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(second.cached).toBe(true);
-  });
-
   it("name another site's certificate as its own, never as the link's, and cache the complete result", async () => {
-    const connectSpy = stubTls({ "landing.example": "warning" });
+    const connectSpy = stubTls({
+      "landing.example": {
+        authorizationError: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      },
+    });
     redirectMock.mockResolvedValue(
       chain("https://landing.example/", [
         {
@@ -233,11 +161,11 @@ describe("plain http:// links", () => {
 /**
  * The scanned sites' TLS sockets are fake, so a probe never reaches the
  * network: a listed `.example` servername completes the handshake with
- * that kind of certificate, and any other `.example` name is refused at
+ * that certificate, and any other `.example` name is refused at
  * once. The providers' own connections (MSW answers them at the socket)
  * pass through.
  */
-function stubTls(answers: Record<string, "trusted" | "warning">) {
+function stubTls(answers: Record<string, { authorizationError?: string }>) {
   const realConnect = tls.connect;
   return vi.spyOn(tls, "connect").mockImplementation(((
     ...args: Parameters<typeof tls.connect>
@@ -246,8 +174,11 @@ function stubTls(answers: Record<string, "trusted" | "warning">) {
     if (!servername.endsWith(".example")) {
       return realConnect(...args);
     }
-    const kind = answers[servername];
-    return kind ? certificateSocket(kind) : refusedSocket();
+    const answer = answers[servername];
+    const open = answer
+      ? certificateSocket(answer)
+      : failingSocket("ECONNREFUSED");
+    return open();
   }) as typeof tls.connect);
 }
 
@@ -273,54 +204,6 @@ function chain(finalUrl: string, hops: RedirectData["hops"]): RedirectData {
     hops,
     observations: [],
   };
-}
-
-/** A TLS socket that completes the handshake with a certificate. */
-function certificateSocket(kind: "trusted" | "warning") {
-  const socket = {
-    authorizationError:
-      kind === "warning" ? "UNABLE_TO_GET_ISSUER_CERT_LOCALLY" : undefined,
-    setTimeout: vi.fn(),
-    once: vi.fn((event: string, handler: () => void) => {
-      if (event === "secureConnect") {
-        queueMicrotask(handler);
-      }
-      return socket;
-    }),
-    getPeerCertificate: () => ({
-      valid_from: "Jan  1 00:00:00 2026 GMT",
-      valid_to: "Jan  1 00:00:00 2099 GMT",
-      issuer: { CN: "Example CA" },
-      subject: { CN: "example" },
-      fingerprint256: "AB:CD",
-    }),
-    getProtocol: () => "TLSv1.3",
-    end: vi.fn(),
-    destroy: vi.fn(),
-  };
-  return socket as unknown as tls.TLSSocket;
-}
-
-/** A TLS socket refused at once (nothing listens). */
-function refusedSocket() {
-  const socket = {
-    setTimeout: vi.fn(),
-    once: vi.fn((event: string, handler: (error: Error) => void) => {
-      if (event === "error") {
-        queueMicrotask(() =>
-          handler(
-            Object.assign(new Error("connect ECONNREFUSED"), {
-              code: "ECONNREFUSED",
-            }),
-          ),
-        );
-      }
-      return socket;
-    }),
-    end: vi.fn(),
-    destroy: vi.fn(),
-  };
-  return socket as unknown as tls.TLSSocket;
 }
 
 async function scan(url: string) {

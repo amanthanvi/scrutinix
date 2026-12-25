@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { isBlockedNetworkAddress } from "@/lib/domain/blocked-address";
+import { errorCode } from "@/lib/server/http";
 
 export interface PublicNetworkTargetResolution {
   hostname: string;
@@ -27,15 +28,12 @@ const BLOCKED_TARGET_MESSAGE =
   "The active network probe was blocked because the target resolves to a private, local, multicast, or reserved network address.";
 const DNS_LOOKUP_TIMEOUT_MS = 10_000;
 
+/** `host` is a URL's host as `bareHostname` returns it. */
 export async function assertPublicNetworkTarget(
-  urlOrHostname: string | URL,
+  host: string,
   options: PublicNetworkTargetOptions = {},
 ): Promise<PublicNetworkTargetResult> {
-  const hostname = normalizeHostname(
-    urlOrHostname instanceof URL
-      ? urlOrHostname.hostname
-      : extractHostname(urlOrHostname),
-  );
+  const hostname = host.replace(/\.$/, "");
 
   if (!hostname) {
     return {
@@ -99,9 +97,7 @@ export async function assertPublicNetworkTarget(
     if (onAbort) {
       options.signal?.removeEventListener("abort", onAbort);
     }
-    if (timeout) {
-      clearTimeout(timeout);
-    }
+    clearTimeout(timeout);
   }
 
   const addresses = records.map((record) => record.address);
@@ -115,8 +111,6 @@ export async function assertPublicNetworkTarget(
 
   return createResult(hostname, addresses);
 }
-
-export { isBlockedNetworkAddress };
 
 function createResult(
   hostname: string,
@@ -142,23 +136,6 @@ function createResult(
   };
 }
 
-function extractHostname(value: string) {
-  try {
-    return new URL(value).hostname;
-  } catch {
-    return value;
-  }
-}
-
-function normalizeHostname(hostname: string) {
-  const trimmed = hostname.trim().toLowerCase().replace(/\.$/, "");
-  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    return trimmed.slice(1, -1);
-  }
-
-  return trimmed;
-}
-
 /**
  * Socket errors that mean this machine has no way to the address (often an
  * IPv6 address and no IPv6 network), not that the site turned us away.
@@ -175,12 +152,7 @@ export const NO_ROUTE_MESSAGE =
   "Our server had no network route to the host's address.";
 
 export function isNoRouteError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    NO_ROUTE_CODES.has(error.code)
-  );
+  return NO_ROUTE_CODES.has(errorCode(error));
 }
 
 /**

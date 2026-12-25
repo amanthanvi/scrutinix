@@ -1,14 +1,10 @@
 import type { AnalyzeEvent, BatchEvent } from "@/lib/domain/types";
 import {
   exposeClientError,
-  type ClientErrorView,
+  type ClientErrorOptions,
 } from "@/lib/server/client-error";
 
 type StreamEvent = AnalyzeEvent | BatchEvent | { type: "keepalive" };
-type TerminalErrorEvent = Extract<
-  StreamEvent,
-  { type: "scan_error" | "batch_error" }
->;
 
 const KEEPALIVE_INTERVAL_MS = 15_000;
 
@@ -17,23 +13,15 @@ const KEEPALIVE_INTERVAL_MS = 15_000;
  * that fires when the client disconnects, so in-flight signal work can stop
  * instead of burning provider quota on an audience of zero.
  *
- * `terminalError` turns an escaped exception into a line the client schema
- * accepts. `controller.error()` would drop that line: the browser only sees
- * a broken stream and never receives the reference id. It is required and
- * has no default because the right terminal event depends on the route
- * (`scan_error` for a single scan, `batch_error` for a batch); a guessed
- * default would end a batch stream with an event its client ignores.
- * `failureSummary` names the route's work the same way, and
- * `correlationId` is the route's own scan or batch id, so the backstop's
- * reference matches every other log line for the request.
+ * An exception from `run` becomes the stream's last line, an `errorType`
+ * event with public copy. `controller.error()` would drop that line: the
+ * browser only sees a broken stream and never receives the reference id.
+ * `errorType` has no default because a client ignores the other route's
+ * event.
  */
 export function createNdjsonResponse(
   run: (writer: NdjsonWriter, clientGone: AbortSignal) => Promise<void>,
-  options: {
-    terminalError: (failure: ClientErrorView) => TerminalErrorEvent;
-    failureSummary: string;
-    correlationId: string;
-  },
+  options: ClientErrorOptions & { errorType: "scan_error" | "batch_error" },
 ) {
   const encoder = new TextEncoder();
   const disconnect = new AbortController();
@@ -47,17 +35,10 @@ export function createNdjsonResponse(
         try {
           await run(writer, disconnect.signal);
         } catch (error) {
-          // Route handlers normally catch and emit a terminal event. This is
-          // the backstop so a leak never becomes the stream's error reason.
-          const failure = exposeClientError(error, {
-            correlationId: options.correlationId,
-            summary: options.failureSummary,
-            code: "stream_failed",
-            logEvent: "stream.failed",
+          writer.send({
+            type: options.errorType,
+            error: exposeClientError(error, options),
           });
-          writer.send(options.terminalError(failure));
-          writer.close();
-          return;
         }
         writer.close();
       },
@@ -77,7 +58,7 @@ export function createNdjsonResponse(
 
 export class NdjsonWriter {
   private closed = false;
-  private keepalive: NodeJS.Timeout | null = null;
+  private keepalive?: NodeJS.Timeout;
 
   constructor(
     private readonly controller: ReadableStreamDefaultController<Uint8Array>,
@@ -106,24 +87,17 @@ export class NdjsonWriter {
    * long enough for intermediaries to kill it. Clients drop unknown event
    * types.
    */
-  startKeepalive(intervalMs = KEEPALIVE_INTERVAL_MS) {
-    if (this.keepalive || this.closed) {
-      return;
-    }
-
+  startKeepalive() {
     this.keepalive = setInterval(() => {
       this.send({ type: "keepalive" });
-    }, intervalMs);
-    this.keepalive.unref?.();
+    }, KEEPALIVE_INTERVAL_MS);
+    this.keepalive.unref();
   }
 
   /** Mark the stream unusable without touching the controller. */
   markClosed() {
     this.closed = true;
-    if (this.keepalive) {
-      clearInterval(this.keepalive);
-      this.keepalive = null;
-    }
+    clearInterval(this.keepalive);
   }
 
   close() {

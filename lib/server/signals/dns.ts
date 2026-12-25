@@ -16,7 +16,7 @@ import {
 import { formatList } from "@/lib/domain/copy";
 import type { DNSData } from "@/lib/domain/types";
 import { bareHostname } from "@/lib/domain/url";
-import { withTimeout } from "@/lib/server/http";
+import { errorCode, withTimeout } from "@/lib/server/http";
 import { lookupHostingNetwork } from "@/lib/server/providers/team-cymru";
 
 /**
@@ -37,38 +37,31 @@ export async function runDnsSignal(
   const hostname = bareHostname(url);
 
   if (isIP(hostname)) {
-    const { publicAddresses, blockedCount } = partitionAddresses([hostname]);
-    const [reverseLookup, hosting] = await Promise.all([
+    const [[reverseLookup], hosting] = await Promise.all([
       Promise.allSettled([withTimeout(reverse(hostname), 5_000, "PTR lookup")]),
-      lookupHostingNetwork(publicAddresses, signal),
+      lookupHostingNetwork([hostname], signal),
     ]);
     const reverseHostnames =
-      reverseLookup[0].status === "fulfilled" ? reverseLookup[0].value : [];
-    const reverseUnanswered = gotNoAnswer(reverseLookup[0]);
-
-    const observations = [
-      "DNS zone records do not apply to literal IP targets.",
-      ...(reverseHostnames.length > 0
-        ? [`Reverse DNS returned ${reverseHostnames.join(", ")}.`]
-        : reverseUnanswered
-          ? []
-          : ["No reverse DNS hostnames were returned for the IP address."]),
-    ];
-
-    if (blockedCount > 0) {
-      observations.push(PRIVATE_ADDRESSES_OMITTED);
-    }
+      reverseLookup.status === "fulfilled" ? reverseLookup.value : [];
+    const reverseUnanswered = gotNoAnswer(reverseLookup);
 
     return {
       subjectType: "ip",
-      addresses: publicAddresses,
+      addresses: [hostname],
       cnames: [],
       mx: [],
       txt: [],
       nameservers: [],
       reverseHostnames,
       anomalies: [],
-      observations,
+      observations: [
+        "DNS zone records do not apply to literal IP targets.",
+        ...(reverseHostnames.length > 0
+          ? [`Reverse DNS returned ${reverseHostnames.join(", ")}.`]
+          : reverseUnanswered
+            ? []
+            : ["No reverse DNS hostnames were returned for the IP address."]),
+      ],
       ...(reverseUnanswered ? { unanswered: ["PTR"] } : {}),
       ...(hosting ? { hosting } : {}),
     };
@@ -205,7 +198,7 @@ const NO_RECORD_CODES = new Set(["ENODATA", "ENOTFOUND"]);
 function gotNoAnswer(lookup: PromiseSettledResult<unknown>): boolean {
   return (
     lookup.status === "rejected" &&
-    !NO_RECORD_CODES.has(errorCodeOf(lookup.reason))
+    !NO_RECORD_CODES.has(errorCode(lookup.reason))
   );
 }
 
@@ -221,7 +214,7 @@ function describeMissingAddresses(
     lookups.some(
       (lookup) =>
         lookup.status === "rejected" &&
-        errorCodeOf(lookup.reason) === "ENOTFOUND",
+        errorCode(lookup.reason) === "ENOTFOUND",
     )
   ) {
     return "The hostname doesn't exist in DNS.";
@@ -232,28 +225,14 @@ function describeMissingAddresses(
   return "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.";
 }
 
-function errorCodeOf(reason: unknown): string {
-  return reason instanceof Error &&
-    "code" in reason &&
-    typeof reason.code === "string"
-    ? reason.code
-    : "UNKNOWN";
-}
-
 function partitionAddresses(addresses: string[]) {
-  const publicAddresses: string[] = [];
-  let blockedCount = 0;
-
-  for (const address of addresses) {
-    if (isBlockedNetworkAddress(address)) {
-      blockedCount += 1;
-      continue;
-    }
-
-    publicAddresses.push(address);
-  }
-
-  return { publicAddresses, blockedCount };
+  const publicAddresses = addresses.filter(
+    (address) => !isBlockedNetworkAddress(address),
+  );
+  return {
+    publicAddresses,
+    blockedCount: addresses.length - publicAddresses.length,
+  };
 }
 
 function unique(values: string[]) {

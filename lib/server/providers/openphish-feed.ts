@@ -1,8 +1,7 @@
 import { getEnv } from "@/lib/config/env";
-import { PublicError } from "@/lib/domain/public-error";
 import type { ThreatFeedsData } from "@/lib/domain/types";
-import { simplifyUrlForMatching } from "@/lib/domain/url";
-import { fetchWithTimeout } from "@/lib/server/http";
+import { hostOf, simplifyUrlForMatching } from "@/lib/domain/url";
+import { assertOk, fetchWithTimeout } from "@/lib/server/http";
 
 interface FeedCache {
   fetchedAt: number;
@@ -35,7 +34,7 @@ export async function checkOpenPhishFeed(
 
   // Exact-URL matching alone has a near-zero hit rate once query strings
   // vary; fall back to hostname-level matching at lower confidence.
-  const hostname = extractHostname(normalized);
+  const hostname = hostOf(normalized);
   if (hostname && feed.hosts.has(hostname)) {
     return {
       feed: "openphish",
@@ -47,14 +46,6 @@ export async function checkOpenPhishFeed(
   }
 
   return null;
-}
-
-function extractHostname(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
 }
 
 async function getOpenPhishFeed() {
@@ -80,12 +71,7 @@ async function getOpenPhishFeed() {
 async function downloadOpenPhishFeed(): Promise<FeedCache> {
   const env = getEnv();
   const response = await fetchWithTimeout(env.OPENPHISH_FEED_URL, {}, 8_000);
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `OpenPhish feed download failed with status ${response.status}.`,
-    );
-  }
+  assertOk(response, "OpenPhish feed download");
 
   const text = await response.text();
   const values = new Set<string>();
@@ -98,7 +84,7 @@ async function downloadOpenPhishFeed(): Promise<FeedCache> {
     }
     const simplified = simplifyUrlForMatching(trimmed);
     values.add(simplified);
-    const hostname = extractHostname(simplified);
+    const hostname = hostOf(simplified);
     if (hostname) {
       hosts.add(hostname);
     }

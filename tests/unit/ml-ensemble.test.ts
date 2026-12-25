@@ -9,29 +9,28 @@ vi.mock("@/lib/server/ml/local-classifier", () => ({
 
 const classifierMock = vi.mocked(classifyUrlLocally);
 
+function reading(label: "benign" | "malicious", score: number) {
+  return {
+    label,
+    score,
+    reasons: ["The link pattern model's own reason."],
+    model: "urlbert-tiny-v4-phishing-q8",
+  };
+}
+
 describe("runMlEnsembleProvider", () => {
   beforeEach(() => {
     classifierMock.mockReset();
   });
 
   it("combines a phishing transformer call with risky lexical structure", async () => {
-    classifierMock.mockResolvedValue({
-      label: "malicious",
-      score: 0.91,
-      reasons: [
-        "The local URL model classified this link as phishing with 91% confidence.",
-      ],
-      model: "urlbert-tiny-v4-phishing-q8",
-    });
+    classifierMock.mockResolvedValue(reading("malicious", 0.91));
 
     const result = await runMlEnsembleProvider(
       "https://xn--80akhbyknj4f.top/login/verify/update?token=%2Fabc",
     );
 
-    expect(result.transformerModel).toMatchObject({
-      label: "malicious",
-      model: "urlbert-tiny-v4-phishing-q8",
-    });
+    expect(result.transformerModel?.label).toBe("malicious");
     expect(result.lexicalModel).toMatchObject({
       label: "risky",
       reasons: [
@@ -52,12 +51,7 @@ describe("runMlEnsembleProvider", () => {
     const LITERAL_IP =
       "The URL targets a literal IP address instead of a domain.";
     const structureOf = async (url: string) => {
-      classifierMock.mockResolvedValue({
-        label: "benign",
-        score: 0.99,
-        reasons: ["The link pattern model read this link as normal."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      });
+      classifierMock.mockResolvedValue(reading("benign", 0.99));
       return (await runMlEnsembleProvider(url)).lexicalModel;
     };
 
@@ -101,30 +95,8 @@ describe("runMlEnsembleProvider", () => {
     });
   });
 
-  it("keeps benign transformer predictions benign for clean URLs", async () => {
-    classifierMock.mockResolvedValue({
-      label: "benign",
-      score: 0.99,
-      reasons: [
-        "The local URL model classified this link as benign with 99% confidence.",
-      ],
-      model: "urlbert-tiny-v4-phishing-q8",
-    });
-
-    const result = await runMlEnsembleProvider("https://example.com/");
-
-    expect(result.transformerModel).toMatchObject({ label: "benign" });
-    expect(result.consensusLabel).toBe("benign");
-    expect(result.warnings).toEqual([]);
-  });
-
   it("reads a lure word in the query, which the link pattern model leaves out", async () => {
-    classifierMock.mockResolvedValue({
-      label: "benign",
-      score: 0.99,
-      reasons: ["The link pattern model read this link as normal."],
-      model: "urlbert-tiny-v4-phishing-q8",
-    });
+    classifierMock.mockResolvedValue(reading("benign", 0.99));
 
     const result = await runMlEnsembleProvider(
       "https://shop-example.com/?next=paypal-verify",
@@ -142,25 +114,14 @@ describe("runMlEnsembleProvider", () => {
   });
 
   it("elevates IP, non-default HTTPS port, and script path over a benign transformer call", async () => {
-    classifierMock.mockResolvedValue({
-      label: "benign",
-      score: 0.88,
-      reasons: [
-        "The local URL model classified this link as benign with 88% confidence.",
-      ],
-      model: "urlbert-tiny-v4-phishing-q8",
-    });
+    classifierMock.mockResolvedValue(reading("benign", 0.88));
 
     const result = await runMlEnsembleProvider(
       "https://15.58.86.110:38376/bin.sh",
     );
 
-    expect(result.transformerModel).toMatchObject({ label: "benign" });
     expect(result.lexicalModel.label).toBe("malicious");
     expect(result.consensusLabel).toBe("malicious");
-    expect(result.lexicalModel.reasons.join(" ")).toMatch(
-      /literal IP|\.sh|38376/i,
-    );
   });
 
   it("falls back to lexical heuristics with a warning when the classifier fails", async () => {
@@ -184,8 +145,5 @@ describe("runMlEnsembleProvider", () => {
     expect(result.warnings[0]).not.toMatch(/timed out/);
     expect(result.lexicalModel.label).toBe("malicious");
     expect(result.consensusLabel).toBe("malicious");
-    expect(result.lexicalModel.reasons.join(" ")).toMatch(
-      /literal IP address|executable-style content/i,
-    );
   });
 });

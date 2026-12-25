@@ -255,7 +255,6 @@ describe("verdict copy", () => {
 
     const info = buildThreatAssessment(signals).threatInfo;
 
-    // The D3 bug: "Malicious risk based on Reputation signals."
     expect(info?.summary).toBe(
       "7 VirusTotal engines and URLhaus flagged this link.",
     );
@@ -405,8 +404,6 @@ describe("verdict copy", () => {
       return buildThreatAssessment(signals).threatInfo?.recommendations ?? [];
     };
 
-    // testsafebrowsing's malware and unwanted-software pages were told to
-    // report them as phishing.
     for (const type of ["MALWARE", "UNWANTED_SOFTWARE"]) {
       const malware = listedFor(type);
       expect(malware).toContain(
@@ -482,7 +479,7 @@ describe("verdict copy", () => {
     );
     expect(copy.join(" ")).toMatch(/DNS Profile.*didn't finish/);
     expect(copy.join(" ")).toMatch(/1 other major reputation source found/);
-    // The D2 bug: "1 high-confidence sources".
+    // One of anything takes a singular noun.
     for (const line of copy) {
       expect(line).not.toMatch(
         /\b1 (?:[a-z-]+ ){0,3}(?:engines|sources|signals|checks|days|hops|matches|iframes|links|listings)\b/i,
