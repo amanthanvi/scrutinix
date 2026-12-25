@@ -86,6 +86,17 @@ describe("lintKeys", () => {
     ]);
   });
 
+  it("lints every file again when something a global is typed from changes", () => {
+    write(
+      "types/save.d.ts",
+      'import type { save } from "@/lib/save";\ndeclare global {\n  var saveNow: typeof save;\n}',
+    );
+    write("lib/caller.ts", "saveNow();");
+    expect(
+      relinted(() => write("lib/save.ts", "export async function save() {}")),
+    ).toContain("lib/caller.ts");
+  });
+
   it.each([
     ["the lint rules", "eslint.config.mjs", "export default [{}];"],
     ["the dependencies", "package-lock.json", "{}"],

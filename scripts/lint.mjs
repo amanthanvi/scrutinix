@@ -83,23 +83,23 @@ export function lintKeys(root, files) {
   for (const file of config.fileNames.map(relative)) visit(file);
   for (const file of files) visit(file);
 
+  // The files given and everything they import, directly or not.
+  const contents = (from) => {
+    const reached = new Set(from);
+    for (const next of reached)
+      for (const target of nodes.get(next).imports) reached.add(target);
+    return [...reached].sort().map((file) => [file, nodes.get(file).text]);
+  };
+  const ambient = [...nodes].filter(([, node]) => node.ambient);
   const everywhere = hash([
     process.version,
     SETUP.map(read),
     files.filter((file) => file.startsWith("app/")).sort(),
-    [...nodes]
-      .filter(([, node]) => node.ambient)
-      .map(([file, node]) => [file, node.text])
-      .sort(),
+    // A global's type can come from what its declaration imports.
+    contents(ambient.map(([file]) => file)),
   ]);
   return new Map(
-    files.map((file) => {
-      const reached = new Set([file]);
-      for (const next of reached)
-        for (const target of nodes.get(next).imports) reached.add(target);
-      const contents = [...reached].sort().map((f) => [f, nodes.get(f).text]);
-      return [file, hash([everywhere, contents])];
-    }),
+    files.map((file) => [file, hash([everywhere, contents([file])])]),
   );
 }
 
