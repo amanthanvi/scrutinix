@@ -11,6 +11,7 @@ import {
   OWNERSHIP_LINE,
   TRACKING,
   baselineOf,
+  drawableDomain,
   fitRegisteredDomain,
   layOutOwnership,
   lineHeightFor,
@@ -22,7 +23,9 @@ import {
  * strip. Colours are the hex equivalents of the `app/globals.css` light
  * tokens (Satori does not read OKLCH or CSS variables). Display text is
  * Newsreader, interface text Geist, both read from disk
- * (`lib/og/fonts.ts`), so no font is fetched at render time.
+ * (`lib/og/fonts.ts`). The renderer would download a font for any
+ * character they lack, so no text may hold one (`drawableDomain`,
+ * `tests/unit/og-card-fetch.test.ts`).
  */
 export const CARD_SIZE = { width: 1200, height: 630 } as const;
 
@@ -239,9 +242,10 @@ function OwnershipLine({
   domain: string;
   impersonates: string;
 }) {
+  const rows = layOutOwnership(domain, drawableDomain(impersonates));
   return (
     <div style={{ display: "flex", flexDirection: "column", color: C.ink }}>
-      {layOutOwnership(domain, impersonates).map((row, rowIndex) => (
+      {rows.map((row, rowIndex) => (
         <div key={rowIndex} style={{ display: "flex" }}>
           {row.map((run, index) => (
             <span
