@@ -106,7 +106,7 @@ tests/                  # unit, integration, dom, e2e
   terminal errors say "… Reference: <scanId>." (`exposeClientError`),
   failed checks keep a plain sentence (`checkFailureMessage`, logged under
   the scan id), and `VerdictDetails` states the reference once for a failed
-  or partial result. The stream backstop names its route ("scan"/"batch").
+  or partial result.
 - **One encoding per fact**: threat score renders once; severity renders once
   per signal. Verdict text uses AA-safe `--sx-<verdict>-fg` tokens. A source
   that found nothing is `clear` (gray `--sx-cell-clear`), never green; Unknown has
@@ -155,8 +155,8 @@ tests/                  # unit, integration, dom, e2e
   `lib/og/cards.tsx` mirrors the shapes. The feeds cell is flagged only for a
   listing `feedMatchWeight` rates high; a listing of other links on the site is
   a warning sign. The strip, the citations and the Full rows share one
-  numbering (`cellNumber`). Arrow keys follow the columns on screen
-  (`stripColumns`). `DESIGN.md` has the drawing rules.
+  numbering (`cellNumber`). Arrow keys follow the columns on screen.
+  `DESIGN.md` has the drawing rules.
 - **Link anatomy**: `lib/domain/link-anatomy.ts` takes tldts as an argument.
   Components reach it through the lazy parser chunk
   (`lib/client/link-parser.ts`, by `getLoadedLinkParser()` or
@@ -213,7 +213,7 @@ tests/                  # unit, integration, dom, e2e
   `tests/unit/methodology.test.ts` runs each through
   `buildThreatAssessment` (both sides of each threshold), checks every
   number a row prints, and checks which rows are weak signs
-  (`scoredFindings`), so change a weight and its row together. Confidence
+  (`collectContributions`), so change a weight and its row together. Confidence
   prints the engine's own `CONFIDENCE_POLICY`; provider thresholds the
   page names are exported (`THREATFOX_HIGH_CONFIDENCE`,
   `MANY_ADDRESS_RECORDS`).

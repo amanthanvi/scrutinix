@@ -59,6 +59,29 @@ describe("runWhoisSignal", () => {
     expect(result.observations).toEqual([]);
   });
 
+  it.each([[["Example", "Registrar"]], [7], [" "]])(
+    "says no registrar was named when the name is %j",
+    async (name) => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          entities: [
+            {
+              roles: ["registrar"],
+              vcardArray: ["vcard", [["fn", {}, "text", name]]],
+            },
+          ],
+        }),
+      );
+
+      const result = await runWhoisSignal("https://example.com");
+
+      expect(result.registrar).toBeNull();
+      expect(result.observations).toContain(
+        "The RDAP response did not identify a registrar name.",
+      );
+    },
+  );
+
   it("identifies itself to rdap.org, which rejects anonymous clients", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

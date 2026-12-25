@@ -66,6 +66,8 @@ describe("fetchWithTimeout", () => {
     const { port } = server.address() as AddressInfo;
 
     try {
+      // A process's first request can take most of the 150 ms by itself.
+      await fetch(`http://127.0.0.1:${port}/`);
       for (const signal of [undefined, new AbortController().signal]) {
         const response = await fetchWithTimeout(
           `http://127.0.0.1:${port}/`,

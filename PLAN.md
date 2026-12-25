@@ -19,7 +19,6 @@ history and `CHANGELOG.md`. See `SPEC.md` section 10 for the decision log,
 - [ ] Scoring: `lib/domain/url-structure-risk.ts` scores a brand in the subdomain only for its listed `IMPERSONATED_BRANDS`. A generic domain spelled there (`<anything>.com.<owner>`) is surfaced by the link anatomy but adds no score, so such links can still read Safe. Consider a scored brand-agnostic signal.
 - [ ] The DNSBL resolver can wait 2 s per nameserver. Its answers feed the score, so bounding it is a separate decision.
 - [ ] Decide what an unset `NEXT_PUBLIC_APP_URL` should mean in production. Today a copy names https://www.scrutinix.net in its sitemap and previews.
-- [ ] A page that refreshes to its own address with a `#fragment` added reads as moving on (`hasUnfollowedRedirect`).
 - [ ] No test shows a crafted URL containing a script tag. `SPEC.md` section 5 has the rule: sanitize all URL rendering, never inject raw HTML.
 
 ### December 2026 audit

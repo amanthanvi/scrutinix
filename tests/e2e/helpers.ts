@@ -207,7 +207,7 @@ export function statusRegion(page: Page): Locator {
 }
 
 let clientCounter = 0;
-// One `verify:launch` server can serve many runs within the limit's window.
+// One dev server can serve many runs within the limit's window.
 const runId = randomBytes(2).toString("hex");
 
 /**

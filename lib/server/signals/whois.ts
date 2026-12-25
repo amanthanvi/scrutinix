@@ -203,12 +203,11 @@ function readVcardField(vcardArray: unknown, name: string) {
   }
 
   const entries = vcardArray[1];
-  const record = entries.find(
-    (entry): entry is [string, unknown, unknown, string] =>
-      Array.isArray(entry) && entry[0] === name,
-  );
+  const value: unknown = entries.find(
+    (entry) => Array.isArray(entry) && entry[0] === name,
+  )?.[3];
 
-  return record?.[3] ?? null;
+  return typeof value === "string" && value.trim() ? value : null;
 }
 
 function readHref(value: unknown) {
