@@ -80,19 +80,12 @@ function mergeSavedGroup(incoming: EntriesByUrl, previous: EntriesByUrl) {
   if (!first) return previous;
   const time = savedTime(first);
   const ids = new Set(Array.from(incoming.values(), (entry) => entry.id));
-  const next = new Map<string, HistoryEntry>();
-  let inserted = false;
-  function insertGroup() {
-    for (const [key, entry] of incoming) next.set(key, entry);
-    inserted = true;
-  }
-  for (const [key, entry] of previous) {
-    if (incoming.has(key) || ids.has(entry.id)) continue;
-    if (!inserted && savedTime(entry) <= time) insertGroup();
-    next.set(key, entry);
-  }
-  if (!inserted) insertGroup();
-  return next;
+  const next = [...previous].filter(
+    ([key, entry]) => !incoming.has(key) && !ids.has(entry.id),
+  );
+  const at = next.findIndex(([, entry]) => savedTime(entry) <= time);
+  next.splice(at < 0 ? next.length : at, 0, ...incoming);
+  return new Map(next);
 }
 
 function searchText(entry: HistoryEntry, status: LinkParserStatus) {

@@ -9,7 +9,6 @@ import type { AnalysisResult, ApiError } from "@/lib/domain/types";
 export interface BatchItem {
   index: number;
   url: string;
-  status: "pending" | "complete";
   result: AnalysisResult | null;
 }
 
@@ -17,14 +16,6 @@ interface BatchState {
   items: BatchItem[];
   isStreaming: boolean;
   error: ApiError | null;
-  /** Total scans the server acknowledged for this batch. */
-  total: number | null;
-  /** Index of the most recently started URL, for progress display. */
-  activeIndex: number | null;
-}
-
-function completedResults(items: BatchItem[]): AnalysisResult[] {
-  return items.flatMap((item) => (item.result ? [item.result] : []));
 }
 
 export function useBatchStream(
@@ -36,9 +27,12 @@ export function useBatchStream(
     items: initialItems,
     isStreaming: false,
     error: initialError,
-    total: null,
-    activeIndex: null,
   });
+  const patch = useCallback(
+    (next: Partial<BatchState>) =>
+      setState((previous) => ({ ...previous, ...next })),
+    [],
+  );
   const request = useNdjsonRequest({
     // We already keep every url_complete by index. Older servers can
     // still send the full array at the end.
@@ -52,13 +46,10 @@ export function useBatchStream(
         items: urls.map((url, index) => ({
           index,
           url,
-          status: "pending",
           result: null,
         })),
         isStreaming: true,
         error: null,
-        total: urls.length,
-        activeIndex: null,
       });
 
       // A position completes once, and never with another submitted link's
@@ -76,9 +67,7 @@ export function useBatchStream(
         setState((previous) => ({
           ...previous,
           items: previous.items.map((item) =>
-            item.index === index
-              ? { ...item, url: result.url, status: "complete", result }
-              : item,
+            item.index === index ? { ...item, url: result.url, result } : item,
           ),
         }));
         onUrlComplete?.(result);
@@ -91,20 +80,6 @@ export function useBatchStream(
             const event = sanitizeBatchEvent(rawEvent);
             if (!event) {
               return "continue";
-            }
-
-            if (event.type === "batch_started") {
-              setState((previous) => ({
-                ...previous,
-                total: event.total,
-              }));
-            }
-
-            if (event.type === "url_started") {
-              setState((previous) => ({
-                ...previous,
-                activeIndex: event.index,
-              }));
             }
 
             if (event.type === "url_complete") {
@@ -122,7 +97,6 @@ export function useBatchStream(
               setState((previous) => ({
                 ...previous,
                 isStreaming: false,
-                activeIndex: null,
                 error: previous.items.some((item) => !item.result)
                   ? {
                       code: "stream_truncated",
@@ -135,11 +109,7 @@ export function useBatchStream(
             }
 
             if (event.type === "batch_error") {
-              setState((previous) => ({
-                ...previous,
-                isStreaming: false,
-                error: event.error,
-              }));
+              patch({ error: event.error, isStreaming: false });
             }
 
             return event.type === "batch_complete" ||
@@ -147,44 +117,27 @@ export function useBatchStream(
               ? "terminal"
               : "continue";
           },
-          onError: (error) => {
-            setState((previous) => ({
-              ...previous,
-              error,
-              isStreaming: false,
-            }));
-          },
-          onAborted: () => {
-            setState((previous) => ({
-              ...previous,
-              isStreaming: false,
-            }));
-          },
+          onError: (error) => patch({ error, isStreaming: false }),
         },
       );
     },
-    [request, onUrlComplete],
+    [request, onUrlComplete, patch],
   );
 
   const cancelBatch = useCallback(() => {
     request.cancel();
-    setState((previous) => ({
-      ...previous,
-      isStreaming: false,
-    }));
-  }, [request]);
+    patch({ isStreaming: false });
+  }, [request, patch]);
 
-  const value = useMemo(() => {
-    const results = completedResults(state.items);
-    return {
+  return useMemo(
+    () => ({
       state: {
         ...state,
-        results,
+        results: state.items.flatMap((item) => item.result ?? []),
       },
       startBatch,
       cancelBatch,
-    };
-  }, [state, startBatch, cancelBatch]);
-
-  return value;
+    }),
+    [state, startBatch, cancelBatch],
+  );
 }

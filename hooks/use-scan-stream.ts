@@ -13,41 +13,34 @@ import {
 interface ScanState {
   url: string;
   startedAt: string | null;
-  scanId: string | null;
   signals: SignalResults;
   result: AnalysisResult | null;
   error: ApiError | null;
   isStreaming: boolean;
-  /** Whether the server answered from its result cache (null until known). */
-  cached: boolean | null;
 }
 
 const initialState = (): ScanState => ({
   url: "",
   startedAt: null,
-  scanId: null,
   signals: createPendingSignalResults(),
   result: null,
   error: null,
   isStreaming: false,
-  cached: null,
 });
 
 export function useScanStream(
   onComplete?: (result: AnalysisResult) => void,
   previous?: AnalysisResult | null,
 ) {
-  const [state, setState] = useState<ScanState>(() => {
-    const initial = initialState();
-    return previous
-      ? {
-          ...initial,
-          url: previous.url,
-          result: previous,
-          signals: previous.signals,
-        }
-      : initial;
-  });
+  const [state, setState] = useState<ScanState>(() => ({
+    ...initialState(),
+    result: previous ?? null,
+  }));
+  const patch = useCallback(
+    (next: Partial<ScanState>) =>
+      setState((previous) => ({ ...previous, ...next })),
+    [],
+  );
   const request = useNdjsonRequest({
     endpoint: "/api/analyze",
     requestLabel: "Scan request",
@@ -67,13 +60,7 @@ export function useScanStream(
             }
 
             if (event.type === "scan_started") {
-              setState((previous) => ({
-                ...previous,
-                url: event.url,
-                scanId: event.scanId,
-                startedAt: event.startedAt,
-                cached: event.cached,
-              }));
+              patch({ url: event.url, startedAt: event.startedAt });
             }
 
             if (event.type === "signal_result") {
@@ -87,54 +74,29 @@ export function useScanStream(
             }
 
             if (event.type === "scan_complete") {
-              setState((previous) => ({
-                ...previous,
-                result: event.result,
-                signals: event.result.signals,
-                isStreaming: false,
-                error: null,
-              }));
+              patch({ result: event.result, isStreaming: false, error: null });
               onComplete?.(event.result);
             }
 
             if (event.type === "scan_error") {
-              setState((previous) => ({
-                ...previous,
-                error: event.error,
-                isStreaming: false,
-              }));
+              patch({ error: event.error, isStreaming: false });
             }
 
             return event.type === "scan_complete" || event.type === "scan_error"
               ? "terminal"
               : "continue";
           },
-          onError: (error) => {
-            setState((previous) => ({
-              ...previous,
-              error,
-              isStreaming: false,
-            }));
-          },
-          onAborted: () => {
-            setState((previous) => ({
-              ...previous,
-              isStreaming: false,
-            }));
-          },
+          onError: (error) => patch({ error, isStreaming: false }),
         },
       );
     },
-    [request, onComplete],
+    [request, onComplete, patch],
   );
 
   const cancelScan = useCallback(() => {
     request.cancel();
-    setState((previous) => ({
-      ...previous,
-      isStreaming: false,
-    }));
-  }, [request]);
+    patch({ isStreaming: false });
+  }, [request, patch]);
 
   return useMemo(
     () => ({ state, startScan, cancelScan }),

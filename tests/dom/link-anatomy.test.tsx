@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { parse } from "tldts";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { BatchTable } from "@/components/scrutinix/batch-table";
 import { HistoryPanel } from "@/components/scrutinix/history-panel";
@@ -13,10 +13,6 @@ import { buildThreatAssessment } from "@/lib/domain/verdict";
 import type { AnalysisResult, HistoryEntry } from "@/lib/domain/types";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
 import { spokenText } from "@/tests/dom/helpers/speech";
-
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
 
 const LOOKALIKE = "https://paypal.com.secure-login.xyz/verify";
 
@@ -53,7 +49,6 @@ async function expectOwnerIsolated() {
   const subdomain = document.querySelector('[data-part="subdomain"]');
   expect(subdomain?.textContent).toBe("paypal.com.");
   expect(subdomain?.contains(owner ?? null)).toBe(false);
-  expect(subdomain?.textContent).not.toContain("secure-login.xyz");
   // The row says its link once, as one string: the drawn parts are hidden
   // on themselves, not only by the `display: contents` wrapper that WebKit
   // ignores (Safari read "…not paypal.com paypal.com.secure-login.xyz
@@ -64,26 +59,30 @@ async function expectOwnerIsolated() {
   expect(spokenText(row).match(/secure-login\.xyz/g)).toHaveLength(2);
 }
 
+function renderHistoryRow(entry: HistoryEntry) {
+  return render(
+    <HistoryPanel
+      exportingJson={false}
+      onExportingJsonChange={() => {}}
+      entries={[entry]}
+      totalCount={1}
+      historyQuery=""
+      onHistoryQueryChange={() => {}}
+      onSelect={() => {}}
+      onClear={() => {}}
+      canUndoClear={false}
+      onUndoClear={() => {}}
+    />,
+  );
+}
+
 describe("compact link anatomy in result rows", () => {
   it("keeps a look-alike's owner whole in a history row", async () => {
     const entry: HistoryEntry = {
       ...(await resultFor(LOOKALIKE, "example.com")),
       savedAt: "2026-10-06T09:00:02.000Z",
     };
-    render(
-      <HistoryPanel
-        exportingJson={false}
-        onExportingJsonChange={() => {}}
-        entries={[entry]}
-        totalCount={1}
-        historyQuery=""
-        onHistoryQueryChange={() => {}}
-        onSelect={() => {}}
-        onClear={() => {}}
-        canUndoClear={false}
-        onUndoClear={() => {}}
-      />,
-    );
+    renderHistoryRow(entry);
     await expectOwnerIsolated();
     // One accessible string, not flex parts read as separate words.
     expect(
@@ -99,20 +98,7 @@ describe("compact link anatomy in result rows", () => {
       ...(await resultFor(long, "example.com")),
       savedAt: new Date().toISOString(),
     };
-    const { container } = render(
-      <HistoryPanel
-        exportingJson={false}
-        onExportingJsonChange={() => {}}
-        entries={[entry]}
-        totalCount={1}
-        historyQuery=""
-        onHistoryQueryChange={() => {}}
-        onSelect={() => {}}
-        onClear={() => {}}
-        canUndoClear={false}
-        onUndoClear={() => {}}
-      />,
-    );
+    const { container } = renderHistoryRow(entry);
     await expectOwnerIsolated();
     // The host and the path's first 40 characters, a run of slashes in
     // them said once, then how much is left, instead of eleven seconds of
@@ -124,7 +110,6 @@ describe("compact link anatomy in result rows", () => {
         `^Look-alike\\s*${shown.replaceAll(".", "\\.")}, and ${left} more characters, belongs to secure-login\\.xyz, not paypal\\.com\\s*, scanned \\d{2}:\\d{2}$`,
       ),
     });
-    expect(row).toBeTruthy();
     // Safari's name for it is the same string, the drawn link left out.
     expect(spokenText(row)).toMatch(
       new RegExp(
@@ -172,7 +157,7 @@ describe("compact link anatomy in result rows", () => {
     render(
       <BatchTable
         draftEdited={false}
-        items={[{ index: 0, url: LOOKALIKE, status: "complete", result }]}
+        items={[{ index: 0, url: LOOKALIKE, result }]}
         isStreaming={false}
         results={[result]}
         onSelectResult={() => {}}
@@ -215,7 +200,3 @@ describe("LinkAnatomyView captions", () => {
     ).toBe(false);
   });
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));

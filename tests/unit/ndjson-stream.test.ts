@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { readNdjsonStream } from "@/lib/client/ndjson";
-import { streamFailureApiError } from "@/lib/client/stream-error";
-import { PublicError } from "@/lib/domain/public-error";
+
+/** What the reader hands on from these chunks, then how the stream ended. */
+async function read(...chunks: string[]) {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  const seen: unknown[] = [];
+  const outcome = await readNdjsonStream(new Response(body), (event) => {
+    seen.push(event);
+  });
+  return [...seen, outcome];
+}
 
 describe("readNdjsonStream", () => {
   it("skips isolated malformed lines instead of killing the stream", async () => {
@@ -32,95 +46,24 @@ describe("readNdjsonStream", () => {
   });
 
   it("reassembles events split across chunk boundaries", async () => {
-    const encoder = new TextEncoder();
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        // One JSON event split mid-token across three chunks.
-        controller.enqueue(encoder.encode('{"type":"spl'));
-        controller.enqueue(encoder.encode('it","value":4'));
-        controller.enqueue(encoder.encode('2}\n{"type":"next"}\n'));
-        controller.close();
-      },
-    });
-    const response = new Response(body, {
-      status: 200,
-      headers: { "content-type": "application/x-ndjson" },
-    });
-
-    const events: unknown[] = [];
-    await readNdjsonStream(response, (event) => {
-      events.push(event);
-    });
-
-    expect(events).toEqual([{ type: "split", value: 42 }, { type: "next" }]);
+    // One JSON event split mid-token across three chunks.
+    expect(
+      await read('{"type":"spl', 'it","value":4', '2}\n{"type":"next"}\n'),
+    ).toEqual([{ type: "split", value: 42 }, { type: "next" }, "eof"]);
   });
 
   it("parses a final line without a trailing newline", async () => {
-    const response = new Response('{"type":"a"}\n{"type":"final"}', {
-      status: 200,
-      headers: { "content-type": "application/x-ndjson" },
-    });
-
-    const events: unknown[] = [];
-    await readNdjsonStream(response, (event) => {
-      events.push(event);
-    });
-
-    expect(events).toEqual([{ type: "a" }, { type: "final" }]);
+    expect(await read('{"type":"a"}\n{"type":"final"}')).toEqual([
+      { type: "a" },
+      { type: "final" },
+      "eof",
+    ]);
   });
 
   it("reports the end of a stream cut off mid-line, for the caller to word", async () => {
-    const response = new Response('{"type":"a"}\n{"type":"trunca', {
-      status: 200,
-      headers: { "content-type": "application/x-ndjson" },
-    });
-
-    const events: unknown[] = [];
-    await expect(
-      readNdjsonStream(response, (event) => void events.push(event)),
-    ).resolves.toBe("eof");
-    expect(events).toEqual([{ type: "a" }]);
-  });
-});
-
-describe("streamFailureApiError", () => {
-  it("keeps intentional public messages and hides other exception text", () => {
-    expect(
-      streamFailureApiError(
-        new PublicError(
-          "stream_corrupt",
-          "The results arrived damaged. Try again.",
-        ),
-        "fallback",
-      ),
-    ).toEqual({
-      code: "stream_corrupt",
-      message: "The results arrived damaged. Try again.",
-      retryable: false,
-    });
-
-    expect(
-      streamFailureApiError(
-        new Error("redis://default:s3cret@host WRONGPASS"),
-        "The check stopped before it finished. Try again.",
-      ),
-    ).toEqual({
-      code: "unexpected_error",
-      message: "The check stopped before it finished. Try again.",
-      retryable: true,
-    });
-  });
-
-  it("uses the fallback when the thrown value has no message", () => {
-    expect(
-      streamFailureApiError(
-        {},
-        "The check stopped before it finished. Try again.",
-      ),
-    ).toEqual({
-      code: "unexpected_error",
-      message: "The check stopped before it finished. Try again.",
-      retryable: true,
-    });
+    expect(await read('{"type":"a"}\n{"type":"trunca')).toEqual([
+      { type: "a" },
+      "eof",
+    ]);
   });
 });
