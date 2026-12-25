@@ -12,6 +12,7 @@ import {
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -79,8 +80,11 @@ async function run(script: string, env: Record<string, string> = {}) {
   });
   let stderr = "";
   child.stderr.on("data", (chunk) => (stderr += chunk));
-  // Not "close": a process left behind would hold stderr open.
+  const ended = once(child.stderr, "end");
   const [code] = await once(child, "exit");
+  // The last lines can arrive after the exit. Not "close", and not for long:
+  // a process left behind would hold stderr open.
+  await Promise.race([ended, sleep(2_000)]);
   return { code, stderr };
 }
 
