@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { isBlockedNetworkAddress } from "@/lib/domain/blocked-address";
 import {
-  createCacheKey,
   mayBeOneTimeLink,
   displayUrlOf,
   normalizeUrlInput,
@@ -119,6 +118,33 @@ describe("normalizeUrlInput", () => {
     expect(normalizeUrlInput("http://[3fff::1]").ok).toBe(false);
     expect(normalizeUrlInput("http://[5f00::1]").ok).toBe(false);
     expect(normalizeUrlInput("http://[100:0:0:1::1]").ok).toBe(false);
+  });
+
+  it("blocks each reserved range up to its edge and nothing past it", () => {
+    const blocked = (address: string) => isBlockedNetworkAddress(address);
+    // The first or last address inside a range, beside the one just outside.
+    for (const [inside, outside] of [
+      ["0.0.0.0", "1.0.0.0"],
+      ["100.127.255.255", "100.128.0.0"],
+      ["169.254.169.254", "169.253.255.255"],
+      ["172.16.0.0", "172.15.255.255"],
+      ["172.31.255.255", "172.32.0.0"],
+      ["198.19.255.255", "198.20.0.0"],
+      ["224.0.0.0", "223.255.255.255"],
+      ["2001:1ff:ffff::1", "2001:200::1"],
+      ["3fff:fff::1", "3fff:1000::1"],
+      ["fe80::1", "fe7f::1"],
+      ["fdff::1", "fbff::1"],
+      ["64:ff9b:1::1", "64:ff9b:2::1"],
+      ["::ffff:10.0.0.1", "::ffff:8.8.8.8"],
+    ] as const) {
+      expect([blocked(inside), blocked(outside)], inside).toEqual([
+        true,
+        false,
+      ]);
+    }
+    expect(blocked("::")).toBe(true);
+    expect(blocked("::1")).toBe(true);
   });
 
   it("treats IPv6 zone IDs as blocked link-local addresses", () => {

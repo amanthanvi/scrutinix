@@ -4,7 +4,7 @@ import { getEnv } from "@/lib/config/env";
 import { CHECK_FAILURE } from "@/lib/domain/copy";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
-import { createCacheKey, type NormalizedUrl } from "@/lib/domain/url";
+import type { NormalizedUrl } from "@/lib/domain/url";
 import {
   createPendingSignalResults,
   signalNames,
@@ -73,8 +73,8 @@ export async function runAnalysis(
   const startedAt = options.startedAt ?? new Date().toISOString();
   const scanId = options.scanId ?? crypto.randomUUID();
   const normalizedUrl = target.normalizedUrl;
-  const cacheKey = createCacheKey(normalizedUrl);
-  const cached = await analysisCache.get(cacheKey);
+  // Never lowercase the key: /AdminPanel and /adminpanel are different pages.
+  const cached = await analysisCache.get(normalizedUrl);
   const signal = options.signal;
 
   options.onScanReady?.({
@@ -206,7 +206,7 @@ export async function runAnalysis(
     // set() updates the local cache synchronously. Start the bounded Redis
     // write now and let Next keep it alive without holding up the verdict
     // or the next URL in a batch.
-    const write = analysisCache.set(cacheKey, result, FULL_RESULT_TTL_MS);
+    const write = analysisCache.set(normalizedUrl, result, FULL_RESULT_TTL_MS);
     try {
       after(write);
     } catch {

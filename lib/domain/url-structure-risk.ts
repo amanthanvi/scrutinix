@@ -2,10 +2,7 @@ import { isIP } from "node:net";
 import { domainToUnicode } from "node:url";
 
 import { IMPERSONATED_BRANDS } from "@/lib/domain/impersonated-brands";
-import {
-  getRegistrableLabel,
-  getRegistrableDomain,
-} from "@/lib/domain/registrable-domain";
+import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 import { bareHostname, normalizeUrlInput } from "@/lib/domain/url";
 
 export interface UrlStructureRisk {
@@ -134,10 +131,7 @@ const ORDINARY_WORDS = new Set([
   "team",
 ]);
 
-/**
- * Structural URL signals (non-default ports, script-like paths) used by lexical
- * heuristics so they stay aligned with a single definition.
- */
+/** Scores odd ports, script paths, homographs and brand look-alikes. */
 export function getUrlStructureRisk(url: string): UrlStructureRisk {
   const parsed = normalizeUrlInput(url);
   if (!parsed.ok) {
@@ -163,21 +157,14 @@ export function getUrlStructureRisk(url: string): UrlStructureRisk {
   }
 
   const literalIp = isIP(hostname);
-  const explicitPort = u.port !== "";
-
-  if (u.protocol === "https:" && explicitPort && u.port !== "443") {
-    let bump = 0.18;
-    if (literalIp) bump += 0.08;
+  // `port` is empty for a scheme's own default.
+  if (u.port) {
+    const https = u.protocol === "https:";
+    let bump = https ? 0.18 : 0.12;
+    if (literalIp) bump += https ? 0.08 : 0.06;
     scoreDelta += bump;
     reasons.push(
-      `The URL uses a non-standard HTTPS port (${u.port}), which is uncommon for typical web services.`,
-    );
-  } else if (u.protocol === "http:" && explicitPort && u.port !== "80") {
-    let bump = 0.12;
-    if (literalIp) bump += 0.06;
-    scoreDelta += bump;
-    reasons.push(
-      `The URL uses a non-standard HTTP port (${u.port}), which is uncommon for typical web services.`,
+      `The URL uses a non-standard ${https ? "HTTPS" : "HTTP"} port (${u.port}), which is uncommon for typical web services.`,
     );
   }
 
@@ -222,14 +209,7 @@ function detectHomoglyphRisk(hostname: string): string | null {
     return null;
   }
 
-  let unicodeHost: string;
-  try {
-    unicodeHost = domainToUnicode(hostname);
-  } catch {
-    return null;
-  }
-
-  for (const label of unicodeHost.split(".")) {
+  for (const label of domainToUnicode(hostname).split(".")) {
     const hasLatin = /[a-z]/i.test(label);
     const hasCyrillic = /[Ѐ-ӿ]/.test(label);
     const hasGreek = /[Ͱ-Ͽ]/.test(label);
@@ -248,8 +228,8 @@ function detectHomoglyphRisk(hostname: string): string | null {
 }
 
 function detectTyposquatRisk(hostname: string): string | null {
-  const registrableLabel = getRegistrableLabel(hostname);
   const registrable = getRegistrableDomain(hostname);
+  const registrableLabel = registrable.split(".")[0] ?? registrable;
   // Only what the site's owner chose to put in front of it: "github" in
   // foo.github.io belongs to the host, "paypal" in paypal.com.evil.example
   // doesn't.
@@ -275,20 +255,15 @@ function detectTyposquatRisk(hostname: string): string | null {
     }
 
     // paypal-secure-login.example - brand with an affix in the registrable label.
-    if (
-      registrableLabel !== brand &&
-      new RegExp(`(^|[-_])${brand}([-_]|$)`).test(registrableLabel)
-    ) {
+    if (new RegExp(`(^|[-_])${brand}([-_]|$)`).test(registrableLabel)) {
       return `The domain name attaches extra words to "${brand}" (${registrable}), a common impersonation pattern.`;
     }
 
     // paypa1.com / payapl.com - one edit away from the brand.
     if (
       brand.length >= MIN_EDIT_DISTANCE_BRAND_LENGTH &&
-      registrableLabel !== brand &&
       !ORDINARY_WORDS.has(registrableLabel) &&
-      Math.abs(registrableLabel.length - brand.length) <= 1 &&
-      damerauLevenshteinAtMostOne(registrableLabel, brand)
+      isOneEditAway(registrableLabel, brand)
     ) {
       return `The domain name (${registrable}) is one typo away from "${brand}".`;
     }
@@ -297,53 +272,16 @@ function detectTyposquatRisk(hostname: string): string | null {
   return null;
 }
 
-/** True when the strings are within Damerau-Levenshtein distance 1. */
-function damerauLevenshteinAtMostOne(a: string, b: string): boolean {
-  if (a === b) {
-    return true;
-  }
-
-  if (a.length === b.length) {
-    // One substitution, or one adjacent transposition.
-    let firstDiff = -1;
-    for (let i = 0; i < a.length; i += 1) {
-      if (a[i] !== b[i]) {
-        if (firstDiff === -1) {
-          firstDiff = i;
-        } else if (
-          firstDiff === i - 1 &&
-          a[firstDiff] === b[i] &&
-          a[i] === b[firstDiff]
-        ) {
-          // Transposition: the rest must match exactly.
-          return a.slice(i + 1) === b.slice(i + 1);
-        } else {
-          return false;
-        }
-      }
-    }
-    return firstDiff !== -1;
-  }
-
-  // One insertion/deletion.
-  const [shorter, longer] = a.length < b.length ? [a, b] : ([b, a] as const);
-  if (longer.length - shorter.length !== 1) {
-    return false;
-  }
-
+/** One letter changed, added, dropped, or swapped with its neighbour. */
+function isOneEditAway(a: string, b: string): boolean {
   let i = 0;
-  let j = 0;
-  let skipped = false;
-  while (i < shorter.length && j < longer.length) {
-    if (shorter[i] === longer[j]) {
-      i += 1;
-      j += 1;
-    } else if (!skipped) {
-      skipped = true;
-      j += 1;
-    } else {
-      return false;
-    }
-  }
-  return true;
+  while (i < a.length && a[i] === b[i]) i += 1;
+  const x = a.slice(i);
+  const y = b.slice(i);
+  return (
+    x.slice(1) === y.slice(1) ||
+    x === y.slice(1) ||
+    x.slice(1) === y ||
+    (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
+  );
 }

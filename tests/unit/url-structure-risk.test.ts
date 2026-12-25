@@ -5,10 +5,15 @@ import { getUrlStructureRisk } from "@/lib/domain/url-structure-risk";
 describe("getUrlStructureRisk", () => {
   it("detects script extensions and non-standard https port on literal IP", () => {
     const risk = getUrlStructureRisk("https://15.58.86.110:38376/bin.sh");
-    expect(risk.scoreDelta).toBeGreaterThan(0);
     expect(risk.reasons.join(" ")).toMatch(
-      /script or shell|non-standard HTTPS port/i,
+      /script or shell.*non-standard HTTPS port \(38376\)/i,
     );
+    expect(getUrlStructureRisk("http://example.com:8080/")).toEqual({
+      scoreDelta: 0.12,
+      reasons: [
+        "The URL uses a non-standard HTTP port (8080), which is uncommon for typical web services.",
+      ],
+    });
   });
 
   it("scores an IPv6 literal on an odd port as it does an IPv4 one", () => {
@@ -82,6 +87,10 @@ describe("getUrlStructureRisk", () => {
       "https://paypa1.com/login",
       "https://payapl.com/",
       "https://microsofl.com/",
+      "https://paypa1.co.uk/login",
+      // One letter dropped, and one added.
+      "https://gogle.com/",
+      "https://paypall.com/",
       // Four letters, and still typos.
       "https://gmal.com/",
       "https://yaho.com/",

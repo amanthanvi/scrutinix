@@ -4,7 +4,6 @@ export interface NormalizedUrl {
   input: string;
   normalizedUrl: string;
   hostname: string;
-  protocol: "http:" | "https:";
 }
 
 export type UrlValidationResult =
@@ -22,11 +21,9 @@ const TOO_LONG = "That link is too long to check (over 2,048 characters).";
 
 /**
  * The link as Scrutinix checks it, or why it can't be checked. The length
- * limit holds for the normalized link it returns, which every later
- * boundary (`/share`'s redirect, `?url=`, the analyze routes) receives:
- * measured as typed, `https://example.com/` and 400 × "é" passed here at
- * 420 characters and then failed there at 2,420 percent-encoded. Input
- * over the limit as typed is refused before it is parsed.
+ * limit holds for the normalized link, which every later boundary receives:
+ * percent-encoding can make it several times longer than typed. Input over
+ * the limit as typed is refused before it is parsed.
  */
 export function normalizeUrlInput(input: string): UrlValidationResult {
   const trimmed = input.trim();
@@ -76,18 +73,11 @@ export function normalizeUrlInput(input: string): UrlValidationResult {
     return { ok: false, error: "That link is missing a site name." };
   }
 
-  if (isPrivateHostname(hostname)) {
+  if (isBlockedHostname(hostname)) {
     return {
       ok: false,
       error: "Links to your own computer or private network can't be checked.",
     };
-  }
-
-  if (
-    (url.protocol === "http:" && url.port === "80") ||
-    (url.protocol === "https:" && url.port === "443")
-  ) {
-    url.port = "";
   }
 
   url.hash = "";
@@ -103,7 +93,6 @@ export function normalizeUrlInput(input: string): UrlValidationResult {
       input: trimmed,
       normalizedUrl,
       hostname,
-      protocol: url.protocol as "http:" | "https:",
     },
   };
 }
@@ -126,12 +115,7 @@ function withDefaultScheme(input: string): string {
  * the server, a scan, or a cache key, which use `normalizedUrl`.
  */
 export function displayUrlOf(value: NormalizedUrl): string {
-  try {
-    const { hash } = new URL(withDefaultScheme(value.input));
-    return hash ? `${value.normalizedUrl}${hash}` : value.normalizedUrl;
-  } catch {
-    return value.normalizedUrl;
-  }
+  return value.normalizedUrl + new URL(withDefaultScheme(value.input)).hash;
 }
 
 /** A local reminder only. A link without these clues can still be private. */
@@ -149,13 +133,6 @@ export function mayBeOneTimeLink(input: string): boolean {
       ),
     )
   );
-}
-
-export function createCacheKey(normalizedUrl: string) {
-  // The WHATWG URL parser already lowercased the hostname during
-  // normalization. Lowercasing the whole URL here would collide distinct
-  // case-sensitive paths (/AdminPanel vs /adminpanel) onto one entry.
-  return normalizedUrl;
 }
 
 export function formatDisplayUrl(url: string) {
@@ -186,10 +163,6 @@ export function simplifyUrlForMatching(url: string) {
  */
 export function bareHostname(url: string | URL): string {
   return new URL(url).hostname.replace(/^\[(.*)\]$/, "$1");
-}
-
-export function isPrivateHostname(hostname: string) {
-  return isBlockedHostname(hostname);
 }
 
 /**

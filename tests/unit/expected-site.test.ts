@@ -79,17 +79,6 @@ describe("compareExpectedSite", () => {
     expect(compareExpectedSite(parse, lookAlike, "PayPal")).toMatchObject({
       outcome: "unknown",
     });
-    // Punctuation, another ending, or a hosting customer's name: still
-    // nothing confirmed.
-    for (const [url, name] of [
-      ["https://pay-pal.com/", "PayPal"],
-      ["https://paypal.xyz/", "PayPal"],
-      ["https://bankofamerica-secure.example/", "Bank of America"],
-      ["https://login-verify.github.io/", "GitHub"],
-      ["https://secure-login.xyz/", "my bank"],
-    ] as const) {
-      expect(answer(url, name)).toMatchObject({ outcome: "unknown" });
-    }
     expect(compareExpectedSite(parse, real, "!!")).toBeNull();
   });
 
@@ -119,7 +108,7 @@ describe("compareExpectedSite", () => {
   });
 
   it("answers a name in any script, still without confirming or denying it", () => {
-    for (const name of ["Сбербанк", "支付宝", "पेटीएम"]) {
+    for (const name of ["Bank of America", "Сбербанк", "支付宝", "पेटीएम"]) {
       expect(compareExpectedSite(parse, real, name)).toEqual({
         outcome: "unknown",
         sentence: `We can't tell from a name whether paypal.com is ${name}'s site. Type its address to compare.`,
@@ -167,10 +156,11 @@ describe("compareExpectedSite", () => {
       outcome: "mismatch",
       sentence: "This link belongs to paypal.com, not 1.1.1.1.",
     });
-    // A bare number is a name, not an address.
-    expect(compareExpectedSite(parse, real, "7")).toMatchObject({
-      outcome: "unknown",
-    });
+    expect(expectedAddress(parse, "[::ffff:1.2.3.4]")).toBe("[::ffff:102:304]");
+    // A bare number is a name, not an address; a login and a port are not.
+    expect(expectedAddress(parse, "7")).toBeNull();
+    expect(expectedAddress(parse, "1.1")).toBeNull();
+    expect(expectedAddress(parse, "user:pw@paypal.com:443")).toBe("paypal.com");
   });
 
   it("treats a site under a hosting suffix as its own site", () => {

@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { createCacheKey, normalizeUrlInput } from "@/lib/domain/url";
+import { normalizeUrlInput } from "@/lib/domain/url";
 import type { AnalysisResult } from "@/lib/domain/types";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import { getCoverageCaveat } from "@/lib/domain/verdict-guidance";
@@ -63,7 +63,8 @@ describe("cached results", () => {
   });
 
   it("re-derive the verdict so older cache entries get current copy", async () => {
-    const target = normalizeUrlInput("https://cached-feed.example/");
+    // A lowercased lookup would miss this entry.
+    const target = normalizeUrlInput("https://cached-feed.example/AdminPanel");
     if (!target.ok) throw new Error("bad target");
 
     const signals = await fixtureSignals("feed-hit.scrutinix.test");
@@ -99,7 +100,7 @@ describe("cached results", () => {
       },
     };
     await analysisCache.set(
-      createCacheKey(target.value.normalizedUrl),
+      target.value.normalizedUrl,
       stale,
       FULL_RESULT_TTL_MS,
     );
@@ -139,7 +140,7 @@ describe("cached results", () => {
     ).toMatch(/VirusTotal analysis from/);
 
     await analysisCache.set(
-      createCacheKey(target.value.normalizedUrl),
+      target.value.normalizedUrl,
       {
         id: "original",
         url: target.value.normalizedUrl,

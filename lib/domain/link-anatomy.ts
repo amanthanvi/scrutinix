@@ -3,19 +3,11 @@ import type { parse as tldtsParse } from "tldts";
 import { IMPERSONATED_BRAND_SET } from "@/lib/domain/impersonated-brands";
 
 /**
- * Isomorphic link anatomy: which site a link really belongs to (its
- * registered domain, not the organisation behind it), and whether its
- * subdomain spells out somebody else's domain.
- *
- * The Public Suffix List parser is passed in rather than imported, so this
- * module carries no runtime dependency: the server
- * (`lib/domain/registrable-domain.ts`) hands it tldts' static `parse`, and
- * the browser loads tldts lazily (`hooks/use-link-anatomy.ts`) only once a
- * scan starts or a result shows. The `import type` above is erased at build.
- * In the browser this module rides in that same lazy chunk
- * (`lib/client/link-parser.ts`): nothing on the page imports it directly,
- * so helpers the page needs before the parser arrives (`hostOf`) live in
- * `url.ts`.
+ * Which site a link really belongs to (its registered domain, not the
+ * organisation behind it), and whether its subdomain or login name spells
+ * out somebody else's domain. The Public Suffix List parser is an argument,
+ * so nothing here imports tldts. Client code imports only types from here:
+ * the code reaches the browser in lazy chunks (`lib/client/link-parser.ts`).
  */
 export type ParseHostname = typeof tldtsParse;
 
@@ -60,10 +52,6 @@ export function registrableDomainOf(
   hostname: string,
 ): string {
   const normalized = hostname.trim().toLowerCase().replace(/\.$/, "");
-  if (!normalized) {
-    return normalized;
-  }
-
   return parse(normalized, { allowPrivateDomains: true }).domain ?? normalized;
 }
 
@@ -85,8 +73,7 @@ export function splitLinkAnatomy(
   }
 
   const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-  const isIp =
-    host.startsWith("[") || Boolean(parse(host.replace(/^\[|\]$/g, "")).isIp);
+  const isIp = host.startsWith("[") || Boolean(parse(host).isIp);
   const registeredDomain = isIp ? host : registrableDomainOf(parse, host);
   const subdomain =
     !isIp && host.endsWith(`.${registeredDomain}`)
@@ -113,7 +100,6 @@ export function splitLinkAnatomy(
 }
 
 function decodeUserinfo(username: string): string {
-  if (!username) return "";
   try {
     return decodeURIComponent(username);
   } catch {
@@ -123,9 +109,7 @@ function decodeUserinfo(username: string): string {
 
 /**
  * The domain a link's login name spells out, as "paypal.com" in
- * https://www.paypal.com@secure-login.xyz/. Unlike the subdomain search, a
- * single whole run ("paypal.com") counts, because the login name is not
- * part of the host at all.
+ * https://www.paypal.com@secure-login.xyz/.
  *
  * Characters a hostname can't hold separate one name from the next, so
  * "https://www.paypal.com/signin" and "paypal.com:443" (written with %2F
@@ -143,8 +127,7 @@ function findImpersonatedLogin(
     .toLowerCase()
     .split(/[^\p{L}\p{M}\p{N}.。_@-]+/u);
   for (const name of names) {
-    const labels = name.split(/[.。]/).filter(Boolean);
-    const found = findDomainInLabels(parse, labels, registeredDomain);
+    const found = findImpersonatedDomain(parse, name, registeredDomain);
     if (found) return found;
   }
   return null;
@@ -178,27 +161,16 @@ const RECOGNISED_SUFFIXES = new Set([
 const BRAND_GATED_SUFFIXES = new Set(["int", "mil"]);
 
 /**
- * Find a domain spelled inside the subdomain. Both "www.paypal.com.signin"
+ * Find a domain spelled inside a subdomain or a login name. Both "www.paypal.com.signin"
  * and "paypal.com.malicious" surface paypal.com. Paths are never searched.
  * A path naming a domain (/wiki/Example.com, /report.pdf) is ordinary.
  */
 export function findImpersonatedDomain(
   parse: ParseHostname,
-  subdomain: string,
+  spelled: string,
   registeredDomain: string,
 ): string | null {
-  return findDomainInLabels(
-    parse,
-    subdomain.split(".").filter(Boolean),
-    registeredDomain,
-  );
-}
-
-function findDomainInLabels(
-  parse: ParseHostname,
-  labels: string[],
-  registeredDomain: string,
-): string | null {
+  const labels = spelled.split(/[.。]/).filter(Boolean);
   for (let start = 0; start < labels.length - 1; start += 1) {
     let candidate = labels[start]!;
     // "www.com" in www.com.example.com is a host prefix, not a site.

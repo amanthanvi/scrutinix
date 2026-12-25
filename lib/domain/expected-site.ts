@@ -1,5 +1,4 @@
 import {
-  registrableDomainOf,
   splitLinkAnatomy,
   type LinkAnatomy,
   type ParseHostname,
@@ -26,82 +25,44 @@ export interface ExpectedSiteComparison {
   sentence: string;
 }
 
-/**
- * Letters and digits only, in any script: "Bank of America" →
- * "bankofamerica", "Сбербанк" stays "сбербанк".
- */
-function compact(value: string): string {
-  return value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-}
-
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /**
- * An IP address typed bare ("1.1.1.1", "2606:4700::1111"), bracketed, or
- * in a link, written exactly as a link's anatomy writes its owner
- * ("[2606:4700::1111]"); null if it isn't one.
+ * The site something typed as an address names, worked out as the link's own
+ * anatomy is ("https://www.paypal.com/login" is paypal.com, "you.github.io"
+ * its own site, "2606:4700::1111" is "[2606:4700::1111]"); null for a name,
+ * and only that much ever survives submission. A name can hold a dot too
+ * (E.ON, Dr.Martens), so without "https://" it needs an ending sites really
+ * use, or to be the link's own domain (`owner`).
  */
-function expectedIp(parse: ParseHostname, expected: string): string | null {
-  if (/\s/.test(expected)) return null;
-  let link = expected;
-  if (!HAS_SCHEME.test(expected)) {
-    const host = expected.split(/[/?#]/, 1)[0] ?? "";
-    if (host.startsWith("[")) {
-      link = `https://${expected}`;
-    } else if (parse(host).isIp) {
-      // A bare IPv6 address (two or more colons) needs brackets to be a
-      // link; an IPv4 address with a port is a link as typed.
-      const bracketed = host.split(":").length > 2 ? `[${host}]` : host;
-      link = `https://${bracketed}${expected.slice(host.length)}`;
-    } else {
-      return null;
-    }
-  }
-  const typed = splitLinkAnatomy(parse, link);
-  return typed?.isIp ? typed.registeredDomain : null;
-}
-
-/**
- * The registered domain of something typed as a domain or link
- * ("paypal.com", "www.paypal.com", "https://paypal.com/login"), worked out
- * exactly as the link's own anatomy is (private suffixes included, so
- * "you.github.io" is its own site), or null if it isn't one. A name can
- * hold a dot too (E.ON, Dr.Martens), so without "https://" it needs an
- * ending sites really use, or to be the link's own domain (`owner`).
- */
-function expectedDomain(
-  parse: ParseHostname,
-  expected: string,
-  owner?: string,
-): string | null {
-  if (/\s/.test(expected) || !expected.includes(".")) return null;
-  const withScheme = HAS_SCHEME.test(expected)
-    ? expected
-    : `https://${expected}`;
-  let hostname: string;
-  try {
-    hostname = new URL(withScheme).hostname;
-  } catch {
-    return null;
-  }
-  const { domain, isIcann, isPrivate } = parse(hostname, {
-    allowPrivateDomains: true,
-  });
-  if (!domain) return null;
-  const isAddress =
-    HAS_SCHEME.test(expected) || isIcann || isPrivate || domain === owner;
-  return isAddress ? registrableDomainOf(parse, hostname) : null;
-}
-
-/** Only a registered domain or a literal IP can survive submission.
- * Discard paths, queries and names that cannot identify a site. */
 export function expectedAddress(
   parse: ParseHostname,
   value: string,
   owner?: string,
-) {
+): string | null {
   const expected = value.trim();
-  return expectedIp(parse, expected) ?? expectedDomain(parse, expected, owner);
+  if (/\s/.test(expected)) return null;
+  const isLink = HAS_SCHEME.test(expected);
+  const host = isLink ? "" : (expected.split(/[/?#]/, 1)[0] ?? "");
+  const bareIp = !host.startsWith("[") && Boolean(parse(host).isIp);
+  // A bare IPv6 address (two or more colons) needs brackets to be a link;
+  // an IPv4 address with a port is a link as typed.
+  const site = bareIp && host.split(":").length > 2 ? `[${host}]` : host;
+  const typed = splitLinkAnatomy(
+    parse,
+    isLink ? expected : `https://${site}${expected.slice(host.length)}`,
+  );
+  if (!typed) return null;
+  if (typed.isIp) {
+    // "7" and "1.1" parse as addresses too, but were typed as names.
+    return isLink || bareIp || host.startsWith("[")
+      ? typed.registeredDomain
+      : null;
+  }
+  const { domain, isIcann, isPrivate } = parse(typed.registeredDomain, {
+    allowPrivateDomains: true,
+  });
+  return isLink || isIcann || isPrivate || domain === owner ? domain : null;
 }
 
 export function compareExpectedSite(
@@ -133,7 +94,7 @@ export function compareExpectedSite(
   }
 
   // A name: never a match or a mismatch, only whose site it is.
-  if (!compact(expected)) return null;
+  if (!/[\p{L}\p{N}]/u.test(expected)) return null;
   return {
     outcome: "unknown",
     sentence: `We can't tell from a name whether ${owner} is ${expected}'s site. Type its address to compare.`,

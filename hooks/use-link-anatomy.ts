@@ -23,7 +23,7 @@ export type LinkParserStatus = "pending" | "ready" | "failed";
 const RETRY_DELAY_MS = 1_000;
 
 // tldts carries the Public Suffix List (~40 KB gzipped). Load it only once
-// a scan starts or a result shows, never with the initial page.
+// a link is typed, a scan starts or a result shows, never with the page.
 let parsePromise: Promise<LinkParser> | null = null;
 let loadedParser: LinkParser | null = null;
 let loadFailed = false;

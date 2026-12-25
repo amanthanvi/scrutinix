@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   findImpersonatedDomain,
-  registrableDomainOf,
   splitLinkAnatomy,
 } from "@/lib/domain/link-anatomy";
-import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 
 const split = (url: string) => splitLinkAnatomy(parse, url);
 
@@ -139,6 +137,7 @@ describe("impersonation", () => {
     ["https://www.hp.com.support-login.top/", "support-login.top", "hp.com"],
     ["https://ee.co.uk.bill-update.top/", "bill-update.top", "ee.co.uk"],
     ["https://x.com@evil.xyz/", "evil.xyz", "x.com"],
+    ["https://paypal.com@secure-login.xyz/", "secure-login.xyz", "paypal.com"],
   ])("%s belongs to %s, not %s", (url, owner, brand) => {
     const anatomy = split(url);
     expect(anatomy?.registeredDomain).toBe(owner);
@@ -164,6 +163,9 @@ describe("impersonation", () => {
     "https://example.com.example.com/",
     "https://a.b.c.example.net/",
     "https://en.wikipedia.org/wiki/Example.com",
+    "https://example.com/paypal.com",
+    // A listed brand on an ending that is also an ordinary host label.
+    "https://paypal.app.secure-login.xyz/",
     // Regional and tenant hostnames put a country code in the subdomain.
     "https://acme.us.auth0.com/login",
     "https://api.us.example.com/",
@@ -206,21 +208,5 @@ describe("impersonation", () => {
       splitLinkAnatomy(measure, `https://${login}@example.test/`)?.impersonates,
     ).toBe("school.pvt.k12.ma.us");
     expect(longest).toBeLessThanOrEqual(255);
-  });
-});
-
-describe("registrableDomainOf", () => {
-  it("shares one implementation with the server helper", () => {
-    for (const host of [
-      "www.example.co.uk",
-      "tenant.vercel.app",
-      "192.168.0.1",
-      "localhost",
-      "EXAMPLE.com.",
-      "",
-    ]) {
-      expect(registrableDomainOf(parse, host)).toBe(getRegistrableDomain(host));
-    }
-    expect(registrableDomainOf(parse, "EXAMPLE.com.")).toBe("example.com");
   });
 });

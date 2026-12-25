@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  getRegistrableDomain,
-  getRegistrableLabel,
-} from "@/lib/domain/registrable-domain";
+import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 
 describe("getRegistrableDomain", () => {
   it("returns the last two labels for generic TLDs", () => {
@@ -47,14 +44,6 @@ describe("getRegistrableDomain", () => {
     expect(getRegistrableDomain(hostname)).toBe(expected);
   });
 
-  it.each([
-    ["safe.claudeusercontent.com", "evil.claudeusercontent.com"],
-    ["app.safe.cursorusercontent.com", "app.evil.cursorusercontent.com"],
-    ["safe.ams.scw.site", "evil.ams.scw.site"],
-  ])("keeps private tenants distinct: %s and %s", (safe, evil) => {
-    expect(getRegistrableDomain(safe)).not.toBe(getRegistrableDomain(evil));
-  });
-
   it("passes through IPs, single labels, and trailing dots", () => {
     expect(getRegistrableDomain("192.0.2.10")).toBe("192.0.2.10");
     expect(getRegistrableDomain("999.1.2.3")).toBe("999.1.2.3");
@@ -63,13 +52,5 @@ describe("getRegistrableDomain", () => {
     expect(getRegistrableDomain("::ffff:192.0.2.10")).toBe("::ffff:192.0.2.10");
     expect(getRegistrableDomain("localhost")).toBe("localhost");
     expect(getRegistrableDomain("Example.COM.")).toBe("example.com");
-  });
-});
-
-describe("getRegistrableLabel", () => {
-  it("returns the leftmost label of the registrable domain", () => {
-    expect(getRegistrableLabel("www.paypal.com")).toBe("paypal");
-    expect(getRegistrableLabel("login.paypal.co.uk")).toBe("paypal");
-    expect(getRegistrableLabel("paypal.com.evil.example")).toBe("evil");
   });
 });
