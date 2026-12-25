@@ -48,7 +48,7 @@
   --sx-text-muted: oklch(0.424 0.064 252);
   --sx-text-soft: oklch(0.495 0.046 251);
 
-  /* Links, focus, selection and the true site in a link. */
+  /* Links, focus and selection. */
   --sx-accent: oklch(0.456 0.181 260);
   --sx-focus-ring: oklch(0.503 0.205 261);
   --sx-selection: oklch(0.897 0.053 247);
@@ -279,7 +279,7 @@ body {
   background: var(--sx-bg);
   color: var(--sx-text);
   line-height: 1.5;
-  min-height: 100vh;
+  min-height: 100svh;
   text-rendering: optimizeLegibility;
   font-kerning: normal;
   caret-color: var(--sx-accent);

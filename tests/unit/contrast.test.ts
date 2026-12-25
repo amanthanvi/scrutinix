@@ -59,7 +59,11 @@ describe("strip cell shapes", () => {
   };
 
   it("never tells flagged, caution, found-nothing, or partial apart by hue alone", () => {
-    const shapes = ["malicious", "suspicious", "clear", "neutral"].map(ruleFor);
+    // Where a settled mark grew from draws nothing, so it can't tell two apart.
+    const shapes = ["malicious", "suspicious", "clear", "neutral"].map(
+      (severity) =>
+        ruleFor(severity)?.replace(/\s*transform-origin: [^;]+;/, ""),
+    );
     expect(shapes.every(Boolean)).toBe(true);
     // With the colour stripped, every rule still differs from the others.
     expect(new Set(shapes).size).toBe(shapes.length);
@@ -96,9 +100,31 @@ describe("strip cell shapes", () => {
     expect(partial).not.toMatch(/scaleX\(0\.\d+\)/);
   });
 
-  it("redraws the strip in system colours under forced colours", () => {
-    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
-    expect(forced).toContain("forced-color-adjust: none");
-    expect(forced).toContain("CanvasText");
+  it("redraws every mark of the strip in system colours under forced colours", () => {
+    // The strip's own block: /about's disclosure markers have another.
+    const forced = css.match(
+      /@media \(forced-colors: active\) \{\n {2}\.sx-cell \{[\s\S]*?\n\}/,
+    )?.[0];
+    const bodyOf = (selector: string) => {
+      const rules = (forced ?? "").matchAll(/([^{}]+)\{([^{}]*)\}/g);
+      return Array.from(rules)
+        .filter(([, list]) =>
+          list?.split(",").some((one) => one.trim() === selector),
+        )
+        .map(([, , body]) => body)
+        .join();
+    };
+    expect(bodyOf(".sx-cell")).toContain("forced-color-adjust: none");
+    // Each selector is the themed rule's own: a shorter one would lose to it.
+    for (const mark of [
+      '[data-severity="malicious"]::before',
+      '[data-severity="suspicious"]::before',
+      '[data-severity="clear"]::after',
+      '[data-severity="neutral"]::after',
+      '[data-severity="error"]',
+    ]) {
+      expect(bodyOf(`.sx-cell${mark}`), mark).toContain("CanvasText");
+    }
+    expect(bodyOf('.sx-cell[data-severity="skipped"]')).toContain("GrayText");
   });
 });
