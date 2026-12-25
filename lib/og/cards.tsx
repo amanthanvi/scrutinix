@@ -25,7 +25,8 @@ import {
  * Newsreader, interface text Geist, both read from disk
  * (`lib/og/fonts.ts`). The renderer would download a font for any
  * character they lack, so no text may hold one (`drawableDomain`,
- * `tests/unit/og-card-fetch.test.ts`).
+ * `tests/unit/og-card-fetch.test.ts`). Look at the rendered PNGs after any
+ * change to a card: text tests can't see a bad line break or an overflow.
  */
 export const CARD_SIZE = { width: 1200, height: 630 } as const;
 

@@ -34,6 +34,8 @@ function setLoadState(failed: boolean) {
   for (const listener of listeners) listener();
 }
 
+// A test that fails or holds this chunk mocks the module below, never tldts
+// beneath it: a retried import would not run that mock again.
 function importParser(): Promise<LinkParser> {
   return import("@/lib/client/link-parser");
 }

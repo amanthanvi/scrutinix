@@ -27,6 +27,10 @@ const BLOCKED_TARGET_MESSAGE =
   "The active network probe was blocked because the target resolves to a private, local, multicast, or reserved network address.";
 const DNS_LOOKUP_TIMEOUT_MS = 10_000;
 
+/**
+ * Every address must be public. Connect to an address this returns, never
+ * to the hostname again: a second DNS answer could name a private one.
+ */
 export async function assertPublicNetworkTarget(
   urlOrHostname: string | URL,
   options: PublicNetworkTargetOptions = {},
