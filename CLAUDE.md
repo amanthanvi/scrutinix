@@ -349,7 +349,10 @@ tests/
   needs before that chunk, lives in `url.ts`.
   Every contiguous run of 2+ subdomain labels is tested; a two-letter
   country-code run counts only for a listed brand (`amazon.de`), so
-  regional/tenant hosts (`acme.us.auth0.com`) never read as look-alikes.
+  regional/tenant hosts (`acme.us.auth0.com`) never read as look-alikes,
+  and a one- or two-letter name counts only before `com` or `co` (`x.com`,
+  never `qa.net`). A login name is searched the same way on any host, an
+  IP address included.
   Look-alikes change presentation only; the stored verdict and score never
   change. A Safe look-alike is shown as "Look-alike" (`verdictWord`) on the
   band, history/batch rows, the live region, and the share card; its band

@@ -120,7 +120,7 @@ const defaultLexicalFinding: ClassificationFinding = {
 
 export const mlSignalDataSchema = z.pipe(
   // Legacy alias: results stored before the local-model migration used
-  // `hostedModel`; keep old history entries and cached results loading.
+  // `hostedModel`; keep old history entries loading.
   z.transform((value: unknown) => {
     if (isRecord(value) && value.transformerModel === undefined) {
       const { hostedModel, ...rest } = value;

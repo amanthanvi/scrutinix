@@ -18,6 +18,15 @@ describe("linkFromMessage", () => {
     ).toBe("https://example.org/paper");
   });
 
+  it("ends a link at Chinese and Japanese punctuation", () => {
+    expect(linkFromMessage("これを見て「https://a.example/x」")).toBe(
+      "https://a.example/x",
+    );
+    expect(linkFromMessage("https://a.example，请看")).toBe(
+      "https://a.example",
+    );
+  });
+
   it("doesn't silently choose between sites or change a literal address", () => {
     for (const text of [
       "https://one.example/path!",
@@ -71,6 +80,26 @@ describe("extractSharedLink", () => {
     expect(extractSharedLink({ text: '"https://a.example/q?x=1"!' })).toBe(
       "https://a.example/q?x=1",
     );
+  });
+
+  it.each([
+    ["これを見て「https://a.example/x」", "https://a.example/x"],
+    ["見て「https://a.example」", "https://a.example/"],
+    ["詳細は https://a.example/x。次の案内", "https://a.example/x"],
+    ["（https://a.example/x）を参照", "https://a.example/x"],
+    ["请看https://a.example/x，谢谢", "https://a.example/x"],
+    ["https://a.example，请看", "https://a.example/"],
+    ["【重要】https://a.example/x？", "https://a.example/x"],
+    // Browsers read "。" between the names of a site as a dot.
+    ["点击 https://bit。ly/abc 领取", "https://bit.ly/abc"],
+    ["https://www。evil.com。cn/x", "https://www.evil.com.cn/x"],
+    // One link and nothing else is taken as written, marks and all.
+    [
+      "https://a.example/けいおん！",
+      "https://a.example/%E3%81%91%E3%81%84%E3%81%8A%E3%82%93%EF%BC%81",
+    ],
+  ])("finds the link in %s", (text, link) => {
+    expect(extractSharedLink({ text })).toBe(link);
   });
 
   it("trims a long run of closers in one pass, not one rescan per closer", () => {
