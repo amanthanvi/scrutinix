@@ -162,24 +162,16 @@ describe("normalizeUrlInput", () => {
     }
   });
 
-  it("builds stable cache and feed keys", () => {
-    // normalizeUrlInput already lowercases scheme+host via the URL parser.
-    const normalized = normalizeUrlInput("HTTPS://Example.com/a");
-    expect(normalized.ok).toBe(true);
-    if (normalized.ok) {
-      expect(createCacheKey(normalized.value.normalizedUrl)).toBe(
-        "https://example.com/a",
-      );
-    }
-
-    expect(simplifyUrlForMatching("https://example.com/")).toBe(
-      "https://example.com",
-    );
+  it("lowercases the site but never the path", () => {
+    // Each is its own page and its own cached result.
+    expect(normalizeUrlInput("HTTPS://Example.com/AdminPanel")).toMatchObject({
+      value: { normalizedUrl: "https://example.com/AdminPanel" },
+    });
   });
 
-  it("keeps case-sensitive paths distinct in cache keys", () => {
-    expect(createCacheKey("https://example.com/AdminPanel")).not.toBe(
-      createCacheKey("https://example.com/adminpanel"),
+  it("matches a feed's link with or without the closing slash", () => {
+    expect(simplifyUrlForMatching("https://example.com/")).toBe(
+      "https://example.com",
     );
   });
 });

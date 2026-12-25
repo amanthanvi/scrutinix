@@ -1,5 +1,3 @@
-const PRIVATE_HOSTS = new Set(["localhost", "0.0.0.0", "::1"]);
-
 /**
  * Endings no public site can have: this computer (RFC 6761), the local
  * network (RFC 6762, RFC 8375) and ICANN's ending for private use.
@@ -33,8 +31,6 @@ const IPV4_BLOCKED_SUBNETS = [
 ] as const;
 
 const IPV6_BLOCKED_SUBNETS = [
-  ["::", 128],
-  ["::1", 128],
   ["64:ff9b:1::", 48],
   ["100::", 64],
   ["100:0:0:1::", 64],
@@ -50,6 +46,13 @@ const IPV6_BLOCKED_SUBNETS = [
 ] as const;
 
 /**
+ * The /96 ranges that carry an IPv4 address in their last four bytes:
+ * mapped, compatible (which holds "::" and "::1" too) and NAT64. That
+ * address decides.
+ */
+const IPV4_IN_IPV6 = ["::ffff:0:0", "::", "64:ff9b::"];
+
+/**
  * True for localhost, names under a private ending (app.localhost,
  * printer.local), and reserved / private / multicast IP literals.
  */
@@ -57,7 +60,7 @@ export function isBlockedHostname(hostname: string) {
   const normalized = normalizeHostname(hostname);
 
   if (
-    PRIVATE_HOSTS.has(normalized) ||
+    normalized === "localhost" ||
     PRIVATE_ENDINGS.some((ending) => normalized.endsWith(ending))
   ) {
     return true;
@@ -68,106 +71,40 @@ export function isBlockedHostname(hostname: string) {
 
 export function isBlockedNetworkAddress(address: string) {
   const normalized = normalizeHostname(address);
-  const ipVersion = getIpVersion(normalized);
+  const ipv6 = normalized.includes(":") ? parseIpv6Bytes(normalized) : null;
+  const ipv4 =
+    ipv6 &&
+    IPV4_IN_IPV6.some((range) => inSubnet(ipv6, parseIpv6Bytes(range), 96))
+      ? ipv6.slice(12)
+      : parseIpv4Bytes(normalized);
 
-  if (ipVersion === 4) {
-    return isBlockedIpv4(normalized);
+  if (ipv4) {
+    return IPV4_BLOCKED_SUBNETS.some(([range, prefix]) =>
+      inSubnet(ipv4, parseIpv4Bytes(range), prefix),
+    );
   }
 
-  if (ipVersion === 6) {
-    const embeddedIpv4 = getEmbeddedIpv4FromIpv6(normalized);
-    if (embeddedIpv4) {
-      return isBlockedIpv4(embeddedIpv4);
-    }
-
-    return isBlockedIpv6(normalized);
-  }
-
-  return false;
+  return (
+    ipv6 !== null &&
+    IPV6_BLOCKED_SUBNETS.some(([range, prefix]) =>
+      inSubnet(ipv6, parseIpv6Bytes(range), prefix),
+    )
+  );
 }
 
-function isBlockedIpv4(address: string) {
-  const value = ipv4ToInt(address);
-  if (value === null) {
-    return false;
-  }
-
-  return IPV4_BLOCKED_SUBNETS.some(([range, prefix]) => {
-    const base = ipv4ToInt(range);
-    if (base === null) {
-      return false;
-    }
-
-    const mask = (~0 << (32 - prefix)) >>> 0;
-    return (value & mask) === (base & mask);
+function inSubnet(bytes: number[], range: number[] | null, prefix: number) {
+  return bytes.every((byte, index) => {
+    const unused = 8 - Math.min(8, Math.max(0, prefix - index * 8));
+    return byte >> unused === (range?.[index] ?? 0) >> unused;
   });
 }
 
-function isBlockedIpv6(address: string) {
-  const bytes = parseIpv6Bytes(address);
-  if (!bytes) {
-    return false;
-  }
-
-  return IPV6_BLOCKED_SUBNETS.some(([range, prefix]) => {
-    const rangeBytes = parseIpv6Bytes(range);
-    if (!rangeBytes) {
-      return false;
-    }
-
-    return ipv6PrefixEqual(bytes, rangeBytes, prefix);
-  });
-}
-
-function ipv6PrefixEqual(left: number[], right: number[], prefix: number) {
-  let remaining = prefix;
-
-  for (let index = 0; index < 16; index += 1) {
-    const leftByte = left[index] ?? 0;
-    const rightByte = right[index] ?? 0;
-
-    if (remaining >= 8) {
-      if (leftByte !== rightByte) {
-        return false;
-      }
-      remaining -= 8;
-      continue;
-    }
-
-    if (remaining === 0) {
-      return true;
-    }
-
-    const mask = (0xff << (8 - remaining)) & 0xff;
-    return (leftByte & mask) === (rightByte & mask);
-  }
-
-  return true;
-}
-
-function ipv4ToInt(address: string) {
-  const octets = address.split(".").map((part) => Number(part));
-  if (
-    octets.length !== 4 ||
-    octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
-  ) {
-    return null;
-  }
-
-  const [a, b, c, d] = octets as [number, number, number, number];
-  return ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
-}
-
-function getIpVersion(hostname: string) {
-  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(hostname)) {
-    return 4;
-  }
-
-  if (hostname.includes(":")) {
-    return 6;
-  }
-
-  return 0;
+function parseIpv4Bytes(address: string) {
+  const bytes = address.split(".").map((part) => Number(part));
+  return bytes.length === 4 &&
+    bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
+    ? bytes
+    : null;
 }
 
 function normalizeHostname(hostname: string) {
@@ -183,41 +120,6 @@ function normalizeHostname(hostname: string) {
   }
 
   return trimmed;
-}
-
-function getEmbeddedIpv4FromIpv6(address: string) {
-  const bytes = parseIpv6Bytes(address);
-  if (!bytes) {
-    return null;
-  }
-
-  const isMapped =
-    bytes.slice(0, 10).every((byte) => byte === 0) &&
-    bytes[10] === 0xff &&
-    bytes[11] === 0xff;
-
-  if (isMapped) {
-    return bytes.slice(12).join(".");
-  }
-
-  const isCompatible =
-    bytes.slice(0, 12).every((byte) => byte === 0) &&
-    bytes.slice(12).some((byte) => byte !== 0);
-  if (isCompatible) {
-    return bytes.slice(12).join(".");
-  }
-
-  const isWellKnownNat64 =
-    bytes[0] === 0x00 &&
-    bytes[1] === 0x64 &&
-    bytes[2] === 0xff &&
-    bytes[3] === 0x9b &&
-    bytes.slice(4, 12).every((byte) => byte === 0);
-  if (isWellKnownNat64) {
-    return bytes.slice(12).join(".");
-  }
-
-  return null;
 }
 
 /** The 16 bytes of an IPv6 address, or null when it does not parse. */
@@ -265,11 +167,12 @@ function parseIpv6Side(side: string) {
 
   for (const part of parts) {
     if (part.includes(".")) {
-      const ipv4Hextets = parseEmbeddedIpv4(part);
-      if (!ipv4Hextets) {
+      const ipv4 = parseIpv4Bytes(part);
+      if (!ipv4) {
         return null;
       }
-      hextets.push(...ipv4Hextets);
+      const [a, b, c, d] = ipv4 as [number, number, number, number];
+      hextets.push((a << 8) + b, (c << 8) + d);
       continue;
     }
 
@@ -281,17 +184,4 @@ function parseIpv6Side(side: string) {
   }
 
   return hextets;
-}
-
-function parseEmbeddedIpv4(value: string) {
-  const octets = value.split(".").map((part) => Number(part));
-  if (
-    octets.length !== 4 ||
-    octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
-  ) {
-    return null;
-  }
-
-  const [a, b, c, d] = octets as [number, number, number, number];
-  return [(a << 8) + b, (c << 8) + d];
 }
