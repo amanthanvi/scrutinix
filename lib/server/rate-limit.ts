@@ -215,25 +215,6 @@ function toLimitResult(
   };
 }
 
-/**
- * Count one request against one window. The library adds the cost before it
- * checks the limit, so a batch looks first: one that doesn't fit is refused
- * without using up what is left for smaller scans.
- */
-async function countWindow(
-  limiter: Ratelimit,
-  identifier: string,
-  cost: number,
-): Promise<WindowOutcome> {
-  if (cost > 1) {
-    const { remaining, reset } = await limiter.getRemaining(identifier);
-    if (remaining < cost) {
-      return { success: false, remaining, reset };
-    }
-  }
-  return limiter.limit(identifier, { rate: cost });
-}
-
 function thrownDetail(cause: unknown) {
   const message =
     cause instanceof Error
@@ -290,44 +271,66 @@ export async function applyRateLimit(
     );
 
     let failure: unknown;
-    const count = (limiter: Ratelimit) =>
-      withTimeout(
-        countWindow(limiter, identifier, cost),
-        UPSTASH_TIMEOUT_MS,
-        "The shared rate limiter",
-      ).catch((error: unknown) => {
-        failure ??= error;
-        return undefined;
-      });
+    const ask = (answer: Promise<WindowOutcome>) =>
+      withTimeout(answer, UPSTASH_TIMEOUT_MS, "The shared rate limiter").catch(
+        (error: unknown) => {
+          failure ??= error;
+          return undefined;
+        },
+      );
+
+    const decide = (minute?: WindowOutcome, day?: WindowOutcome) => {
+      if (failure) {
+        // Drop the client so the next call can rebuild.
+        globalThis.__scrutinixRateLimiters = undefined;
+      }
+      // Shared Redis already denied — never admit via process-local fallback.
+      if (minute?.success === false || day?.success === false) {
+        if (failure) {
+          const detail = thrownDetail(failure);
+          logWarn("rate_limit.partial_upstash_failure", {
+            reason: "upstash_error",
+            ...(detail ? { detail } : {}),
+            message:
+              "Preserving Upstash deny despite sibling window failure; not degrading to in-memory.",
+          });
+        }
+        return toLimitResult({ minute, day }, tier);
+      }
+      return minute && day
+        ? toLimitResult({ minute, day }, tier)
+        : degradeToInMemory(identifier, cost, tier, "upstash_error", failure);
+    };
+
+    // The library adds the cost before it checks the limit, so a batch looks
+    // at both windows first: one that doesn't fit uses up neither. Two that
+    // overlap can still both look, then overrun; the second is refused.
+    if (cost > 1) {
+      const look = async (limiter: Ratelimit) => {
+        const { remaining, reset } = await limiter.getRemaining(identifier);
+        return { success: remaining >= cost, remaining, reset };
+      };
+      const room = decide(
+        ...(await Promise.all([
+          ask(look(minuteLimiter)),
+          ask(look(dayLimiter)),
+        ])),
+      );
+      if (failure || !room.success) {
+        return room;
+      }
+    }
 
     // The minute window goes first: a request it refuses scans nothing, so
     // it must not spend the day's budget.
-    const minute = await count(minuteLimiter);
-    if (minute && !minute.success) {
-      return toLimitResult({ minute }, tier);
+    const minute = await ask(minuteLimiter.limit(identifier, { rate: cost }));
+    if (minute?.success === false) {
+      return decide(minute);
     }
-
-    const day = await count(dayLimiter);
-    if (minute && day) {
-      return toLimitResult({ minute, day }, tier);
-    }
-
-    // One window failed: drop the client so the next call can rebuild.
-    globalThis.__scrutinixRateLimiters = undefined;
-
-    // Shared Redis already denied — never admit via process-local fallback.
-    if (day && !day.success) {
-      const detail = thrownDetail(failure);
-      logWarn("rate_limit.partial_upstash_failure", {
-        reason: "upstash_error",
-        ...(detail ? { detail } : {}),
-        message:
-          "Preserving Upstash deny despite sibling window failure; not degrading to in-memory.",
-      });
-      return toLimitResult({ day }, tier);
-    }
-
-    return degradeToInMemory(identifier, cost, tier, "upstash_error", failure);
+    return decide(
+      minute,
+      await ask(dayLimiter.limit(identifier, { rate: cost })),
+    );
   } catch (error) {
     // Drop the singleton so the next request can rebuild against Redis if it
     // recovers; otherwise every subsequent call would keep a dead client.
@@ -360,55 +363,44 @@ function applyInMemoryLimit(
     }
   }
 
-  const minute = incrementWindow(
-    store,
-    `minute:${key}`,
-    limits.minute,
-    60_000,
-    now,
-    cost,
-  );
-  // As with Upstash: a request the minute refuses never spends the day.
-  if (!minute.success) {
-    return toLimitResult({ minute }, tier);
+  const windows = {
+    minute: readWindow(store, `minute:${key}`, 60_000, now),
+    day: readWindow(store, `day:${key}`, 86_400_000, now),
+  };
+
+  // Count only a request that fits both, so a refused one costs nothing.
+  const fits = {
+    minute: windows.minute.count + cost <= limits.minute,
+    day: windows.day.count + cost <= limits.day,
+  };
+  if (fits.minute && fits.day) {
+    windows.minute.count += cost;
+    windows.day.count += cost;
   }
 
-  const day = incrementWindow(
-    store,
-    `day:${key}`,
-    limits.day,
-    86_400_000,
-    now,
-    cost,
+  const outcome = (name: "minute" | "day"): WindowOutcome => ({
+    success: fits[name],
+    remaining: limits[name] - windows[name].count,
+    reset: windows[name].resetAt,
+  });
+  return toLimitResult(
+    { minute: outcome("minute"), day: outcome("day") },
+    tier,
   );
-
-  return toLimitResult({ minute, day }, tier);
 }
 
-function incrementWindow(
+/** The live window for a key, started now if there is none. */
+function readWindow(
   store: Map<string, WindowRecord>,
   key: string,
-  limit: number,
   windowMs: number,
   now: number,
-  cost: number,
-): WindowOutcome {
+): WindowRecord {
   const stored = store.get(key);
-  const current =
-    stored && stored.resetAt > now
-      ? stored
-      : { count: 0, resetAt: now + windowMs };
-
-  // A refused request costs nothing, so what is left stays usable.
-  const success = current.count + cost <= limit;
-  if (success) {
-    current.count += cost;
-    store.set(key, current);
+  if (stored && stored.resetAt > now) {
+    return stored;
   }
-
-  return {
-    success,
-    remaining: limit - current.count,
-    reset: current.resetAt,
-  };
+  const started = { count: 0, resetAt: now + windowMs };
+  store.set(key, started);
+  return started;
 }

@@ -81,6 +81,17 @@ describe.each([
     expect((await applyRateLimit(CLIENT, 3)).success).toBe(true);
     expect((await applyRateLimit(CLIENT)).success).toBe(false);
   });
+
+  it("leaves the minute alone when it is the day that refuses", async () => {
+    for (const cost of [10, 10, 10, 10, 5]) {
+      expect((await applyRateLimit(CLIENT, cost)).success).toBe(true);
+      vi.advanceTimersByTime(60_000);
+    }
+
+    const refused = await refusedBatch();
+    expect(refused.error.message).toContain("today");
+    expect((await applyRateLimit(CLIENT, 5)).success).toBe(true);
+  });
 });
 
 it("meters in memory, and says so, when Redis stops answering", async () => {
