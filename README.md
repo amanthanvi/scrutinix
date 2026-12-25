@@ -215,7 +215,9 @@ reputation coverage is missing.
 
 ## Quality Bar
 
-Primary local checks:
+`npm run check` runs the local checks below side by side, except Lighthouse,
+and prints output only for those that fail. Add `-- --fast` to skip the build
+and browser tests.
 
 ```bash
 npm run lint
