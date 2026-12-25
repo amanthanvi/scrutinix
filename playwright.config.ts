@@ -56,6 +56,10 @@ export default defineConfig({
     },
     {
       name: "firefox",
+      // Going Back, Firefox can restore the old scroll position after the
+      // report has brought its verdict into view. A runner with three
+      // Firefoxes is slow enough to lose that race, so CI runs one.
+      ...(process.env.CI ? { workers: 1 } : {}),
       use: {
         ...devices["Desktop Firefox"],
         launchOptions: firefoxLaunchOptions,
