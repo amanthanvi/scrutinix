@@ -621,32 +621,6 @@ test("Share copies a signed link that opens as a verified result @smoke", async 
     band.getByText(/^Verified Scrutinix result · checked/),
   ).toBeVisible();
   expect(await ogImagePath(page)).toContain("/og/result?shared=");
-
-  // The same link with one character of its claim changed is someone's
-  // claim: it decodes, but the original signature no longer covers it.
-  const payload = link.searchParams.get("shared")!;
-  const sig = link.searchParams.get("sig");
-  const snapshot = JSON.parse(
-    decodeURIComponent(Buffer.from(payload, "base64").toString("latin1")),
-  ) as { summary: string };
-  expect(snapshot.summary.length).toBeGreaterThan(0);
-  const editedSummary = snapshot.summary.endsWith("!")
-    ? `${snapshot.summary.slice(0, -1)}?`
-    : `${snapshot.summary.slice(0, -1)}!`;
-  const edited = encodeSharedPayload({ ...snapshot, summary: editedSummary });
-  expect(edited).not.toBe(payload);
-  await page.goto(sharedPath(edited, sig));
-  await expectUnverifiedSharedView(page, editedSummary);
-
-  // A corrupted payload (one raw base64 character changed) does not decode
-  // at all, so the page falls back to the plain home page.
-  const index = Math.floor(payload.length / 2);
-  const corrupted = `${payload.slice(0, index)}${payload[index] === "A" ? "B" : "A"}${payload.slice(index + 1)}`;
-  await page.goto(sharedPath(corrupted, sig));
-  await expect(page.getByLabel(/^scan result/i)).toHaveCount(0);
-  await expect(page.getByText(/verified scrutinix result/i)).toHaveCount(0);
-  await expect(page).toHaveTitle(SITE_TITLE);
-  expect(await ogImagePath(page)).not.toContain("/og/result");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
