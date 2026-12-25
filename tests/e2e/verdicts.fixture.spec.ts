@@ -152,6 +152,11 @@ test("a look-alike subdomain is named plainly and shown as Look-alike", async ({
     0,
   );
   await page.getByText("How we reached this verdict").click();
+  // The rule under 8 checks is that toggle's own, not every heading's.
+  await expect(page.getByRole("heading", { name: "What to do" })).toHaveCSS(
+    "border-bottom-width",
+    "0px",
+  );
   await expect(
     page.getByText(
       /^No check flagged it: on their own, the checks scored it Safe, \d+ out of 100\.$/,

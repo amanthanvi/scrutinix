@@ -51,7 +51,6 @@ export function useScanStream(
   const request = useNdjsonRequest({
     endpoint: "/api/analyze",
     requestLabel: "Scan request",
-    streamFailureMessage: "The scan stream failed unexpectedly.",
   });
 
   const startScan = useCallback(

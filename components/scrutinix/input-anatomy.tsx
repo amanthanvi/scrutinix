@@ -7,7 +7,7 @@ import { LinkAnatomyView } from "@/components/scrutinix/link-anatomy";
 import { announce, retract } from "@/components/ui/announcer";
 import { Button } from "@/components/ui/button";
 import { Close } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
+import { Input, isComposing } from "@/components/ui/input";
 import { getLoadedLinkParser, useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import { cn } from "@/lib/utils";
@@ -210,6 +210,7 @@ function ExpectedSite({ anatomy }: { anatomy: LinkAnatomy }) {
             setComparison({ open, value: event.target.value })
           }
           onKeyDown={(event) => {
+            if (isComposing(event)) return;
             if (event.key === "Enter") sayOnce(said, answer);
             if (event.key === "Escape") close();
           }}

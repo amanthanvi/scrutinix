@@ -77,7 +77,8 @@ function formatTimestamp(iso: string, today: string): string {
     return d.toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
-      hour12: false,
+      // Not `hour12: false`: Chrome 111 to 113 print midnight as 24:15.
+      hourCycle: "h23",
     });
   }
 

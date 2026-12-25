@@ -66,6 +66,42 @@ test.describe("the index on a phone", () => {
     await expect(summary).toHaveText("On this page The rules");
   });
 
+  test("Back returns to where the reader left, not to the linked section", async ({
+    page,
+  }) => {
+    await page.goto("/about#scoring");
+    await expectLanded(page, "scoring");
+    const leave = async (top: number) => {
+      await page.evaluate((y) => window.scrollTo(0, y), top);
+      await expectUnmoved(page, top);
+      // Without the scroll a real click would add on its way to the link.
+      await page
+        .getByRole("contentinfo")
+        .getByRole("link", { name: "Privacy" })
+        .evaluate((link: HTMLElement) => link.click());
+      await expect(page).toHaveURL("/privacy");
+      await expect(page.locator("#logging")).toBeAttached();
+    };
+    await leave(3000);
+    await page.goBack();
+    await expect(page).toHaveURL("/about#scoring");
+    await expectUnmoved(page, 3000);
+
+    // One visit can hold several entries. Each keeps its own place.
+    await index(page).locator("summary").click();
+    await index(page).getByRole("link", { name: "Confidence" }).click();
+    await expectLanded(page, "confidence");
+    await leave(2000);
+    await page.goBack();
+    await expect(page).toHaveURL("/about#confidence");
+    await expectUnmoved(page, 2000);
+    await page.goForward();
+    await expect(page).toHaveURL("/privacy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page).toHaveURL("/about#scoring");
+    await expectUnmoved(page, 3000);
+  });
+
   test("takes focus in place, and closes on Escape, Tab past its end or a tap outside", async ({
     page,
   }) => {

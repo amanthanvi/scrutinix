@@ -658,7 +658,10 @@ test("errors follow their own tab and a history report takes you back to its sav
     console.getByRole("textbox", { name: "URL to analyze" }),
   ).toHaveValue("localhost");
   await expect(page.locator("#sx-verdict-heading")).toBeFocused();
-  await expect(page.getByText(/^Checked .* UTC$/)).toBeVisible();
+  // In the reader's own time, like the history row and the details.
+  await expect(
+    page.getByText(/^Checked \w{3} \d{1,2}, \d{4}, \d{2}:\d{2} [AP]M$/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Back to history" }).press("Enter");
   await expect(saved).toBeFocused();
   await expect(saved).toBeInViewport({ ratio: 1 });
@@ -862,10 +865,19 @@ test("Back after a report disclosure or a reading index jump renders the right p
   const section = index.getByRole("link", { name: "Score bands" });
   await section.click();
   await expect(section).toHaveAttribute("aria-current", "location");
-  await primary.getByRole("link", { name: "Privacy" }).click();
+  // Leave from the section once the jump has landed. A real click would
+  // scroll up to the header first, and Back returns to where a reader left.
+  const heading = page.getByRole("heading", { name: "Score bands" });
+  await expect
+    .poll(async () => (await heading.boundingBox())?.y)
+    .toBeLessThan(100);
+  await primary
+    .getByRole("link", { name: "Privacy" })
+    .evaluate((link: HTMLElement) => link.click());
   await expect(page).toHaveURL("/privacy");
   await page.goBack();
   await expect(section).toHaveAttribute("aria-current", "location");
+  await expect(heading).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: "Back to top" }).click();
   await expect(page.getByRole("main")).toBeFocused();
   await expect(

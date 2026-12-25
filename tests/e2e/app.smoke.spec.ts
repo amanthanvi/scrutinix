@@ -831,6 +831,76 @@ test("Share copies a signed link that opens as a verified result @smoke", async 
   expect(await ogImagePath(page)).not.toContain("/og/result");
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`an expired share's notice wears the site's ${colorScheme} colors and leaves with the scanner`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async () => {} },
+      });
+    });
+    let scans = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/analyze") scans++;
+    });
+    /** Each part's paint beside the same paint from the site's tokens. */
+    const paints = (part: string, ground: string, ink: string) =>
+      page
+        .locator(`[data-sonner-toast] ${part}, [data-sonner-toast]${part}`)
+        .first()
+        .evaluate(
+          (node, [background, color]) => {
+            const probe = document.createElement("p");
+            Object.assign(probe.style, { background, color });
+            document.body.append(probe);
+            const read = (element: Element) => {
+              const style = getComputedStyle(element);
+              return [style.backgroundColor, style.color];
+            };
+            const both = [read(node), read(probe)];
+            probe.remove();
+            return both;
+          },
+          [`var(${ground})`, `var(${ink})`] as const,
+        );
+    const expectPaint = async (part: string, ground: string, ink: string) => {
+      const [drawn, site] = await paints(part, ground, ink);
+      expect(drawn).toEqual(site);
+    };
+
+    await gotoApp(page);
+    await submitSingleScan(page, "https://malicious.scrutinix.test/login");
+    await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
+    await page.getByRole("button", { name: "Download result (JSON)" }).click();
+    await expect(
+      page.locator("[data-sonner-toast][data-type='success']"),
+    ).toBeVisible();
+    // Green belongs to a Safe verdict, never to a finished download.
+    await expectPaint("[data-type='success']", "--sx-surface", "--sx-text");
+
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 4 * 24 * 60 * 60 * 1_000;
+    });
+    await page.getByRole("button", { name: "Share" }).click();
+    const again = page.getByRole("button", { name: "Scan again" });
+    await expect(again).toBeVisible();
+    await expectPaint("[data-button]", "--sx-button", "--sx-button-fg");
+
+    // Pressed on About, it used to send a scan that no page showed.
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: "About" })
+      .click();
+    await expect(page).toHaveURL("/about");
+    await expect(again).toHaveCount(0);
+    expect(scans).toBe(1);
+  });
+}
+
 test("a tampered shared link opens the neutral view @smoke", async ({
   page,
   request,

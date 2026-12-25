@@ -267,6 +267,48 @@ describe("ResultsSection", () => {
     );
   });
 
+  it("returns to the field when the same empty link is submitted again", () => {
+    renderApp();
+    const analyze = screen.getByRole("button", { name: "Analyze URL" });
+    for (let press = 0; press < 2; press++) {
+      act(() => analyze.focus());
+      fireEvent.click(analyze);
+      expect(document.activeElement?.id).toBe("sx-url-input");
+      expect(screen.getByRole("alert").textContent).toMatch(/link/i);
+    }
+  });
+
+  it.each(["Single", "Batch"])(
+    "keeps an input method's own keys from starting or stopping a %s scan",
+    async (mode) => {
+      const stream = stubScanStream();
+      renderApp();
+      fireEvent.click(screen.getByRole("tab", { name: mode }));
+      const field = await screen.findByRole("textbox", {
+        name: /^URLs? to analyze/,
+      });
+      fireEvent.change(field, { target: { value: "example.com" } });
+      const press = (key: string, own: object = {}) =>
+        act(async () => {
+          fireEvent.keyDown(field, { key, metaKey: key === "Enter", ...own });
+        });
+      const running = () =>
+        screen.queryByRole("button", { name: /^Cancel (scan|batch)$/ });
+
+      await press("Enter", { isComposing: true });
+      await press("Enter", { keyCode: 229 });
+      expect(running()).toBeNull();
+      await press("Enter");
+      expect(running()).toBeTruthy();
+      await press("Escape", { isComposing: true });
+      await press("Escape", { keyCode: 229 });
+      expect(running()).toBeTruthy();
+      await press("Escape");
+      expect(running()).toBeNull();
+      stream.close();
+    },
+  );
+
   it("announces the verdict and answers five questions in Summary", async () => {
     const result = buildResult("scan-1", 7);
     const stream = stubScanStream();
@@ -586,6 +628,62 @@ describe("ResultsSection", () => {
       unmount();
       vi.restoreAllMocks();
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("leaves the page where it is when the verdict and instruction already show", async () => {
+    // The hidden room under the instruction runs past the fold; the line
+    // itself doesn't.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const room = this.matches(".sx-slot");
+        return new DOMRect(0, 100, 300, room ? window.innerHeight : 60);
+      },
+    );
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { unmount } = renderApp();
+    try {
+      const stream = stubScanStream();
+      const result = buildResult("seen", 9, "https://seen.example/");
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "URL to analyze" }),
+        { target: { value: result.url } },
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
+      });
+      const band = document.querySelector(".sx-band");
+      expect(band?.querySelector(".sx-band-imperative.sx-slot")).toBeTruthy();
+      await act(async () => {
+        stream.send(...scanEvents(result));
+        stream.close();
+      });
+      expect(
+        await screen.findByLabelText(/^scan result: malicious$/i),
+      ).toBeTruthy();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      vi.restoreAllMocks();
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("dates a reopened report in the reader's own time, as its details do", async () => {
+    vi.stubEnv("TZ", "America/New_York");
+    try {
+      const result = buildResult("night", 9);
+      result.metadata.completedAt = "2026-12-24T02:00:00.000Z";
+      renderApp(<OpenStored result={result} />);
+      fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+      expect(
+        await screen.findByText("Checked Dec 23, 2026, 09:00 PM"),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+      expect(screen.getByText(/finished Dec 23, 09:00 PM$/)).toBeTruthy();
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

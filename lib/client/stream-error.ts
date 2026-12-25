@@ -20,6 +20,6 @@ export function streamFailureApiError(
   return {
     code: "unexpected_error",
     message: fallbackMessage,
-    retryable: false,
+    retryable: true,
   };
 }

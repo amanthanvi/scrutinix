@@ -72,10 +72,11 @@ describe("while the link parser is still loading", () => {
     expect(held.getAttribute("aria-label")).toBe("Checking the link's address");
     expect(held.getAttribute("style")).toContain("var(--sx-pending-fg)");
     expect(within(held).getByRole("heading").textContent).toBe("Checking");
-    // The score would sit under 8 checks.
+    expect(held.textContent).not.toMatch(VERDICT_SAFE);
+    // The score and its confidence sit with the checks, not in the band.
     fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
     expect(screen.queryByRole("meter")).toBeNull();
-    expect(held.textContent).not.toMatch(VERDICT_SAFE);
+    expect(screen.queryByText(/confidence$/)).toBeNull();
     // The announcement waits too.
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(liveRegion()).toBe("");

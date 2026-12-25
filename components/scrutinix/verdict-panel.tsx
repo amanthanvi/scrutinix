@@ -89,11 +89,13 @@ export function formatSnapshotTime(value: string): string {
   });
 }
 
-/** Viewer-local time, for client-only metadata (a scan's finish time). */
-function formatTimestamp(value: string): string {
+/** Viewer-local time, for client-only metadata: a scan's finish time, or
+ * (with its year) when a saved report was checked. */
+export function formatTimestamp(value: string, year?: "numeric"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("en-US", {
+    year,
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -749,7 +751,7 @@ export function VerdictDetails({
           <div>
             <h3 className={DETAIL_HEADING}>What we found</h3>
             <ul role="list" className="mt-1.5 space-y-1 text-[var(--sx-text)]">
-              {reasons.slice(0, 6).map((reason, index) => (
+              {reasons.map((reason, index) => (
                 <li key={`${index}-${reason}`}>{reason}</li>
               ))}
             </ul>
@@ -774,7 +776,7 @@ export function VerdictDetails({
               role="list"
               className="mt-1.5 space-y-1 text-[var(--sx-text-muted)]"
             >
-              {limitations.slice(0, 4).map((item, index) => (
+              {limitations.map((item, index) => (
                 <li key={`${index}-${item}`}>{item}</li>
               ))}
             </ul>

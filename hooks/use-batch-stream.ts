@@ -44,7 +44,6 @@ export function useBatchStream(
     // still send the full array at the end.
     endpoint: "/api/analyze/batch?results=stream",
     requestLabel: "Batch request",
-    streamFailureMessage: "The batch request stream failed unexpectedly.",
   });
 
   const startBatch = useCallback(
