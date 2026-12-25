@@ -52,8 +52,8 @@ Project-local operating notes for agents working in this repository. Keep this f
 
 Browser tests cost more than every other check combined: a full three-engine run takes over ten CPU-minutes, against about one for lint, types, formatting and all the Vitest suites. From December 6 to 24, 2026, 37 full three-engine runs made up 73% of the browser tests agents ran here, and CI repeats all three engines on every pull request.
 
-- **While working**, run the spec files your change touches: `npm run test:e2e:engines -- tests/e2e/<file>.spec.ts`.
-- **Before pushing**, run the full Chromium suite once on the commit you push. CI covers Firefox and WebKit. Run all three locally when you're reproducing an engine failure or changing layout that every page shares.
+- **While working**, run each spec file you add or change, and any that cover the behavior you touched, in all three engines: `npm run test:e2e:engines -- tests/e2e/<file>.spec.ts`. Do this before pushing too: it is the check "Engine-portable e2e tests" asks for below.
+- **Before pushing**, also run the full Chromium suite once on the commit you push. CI runs the full Firefox and WebKit suites. Run those two in full locally when you're reproducing an engine failure or changing layout that every page shares.
 - **Reuse the build** with `SKIP_BUILD=1` until a file outside `tests/` changes.
 - **One full browser suite at a time per machine**, other worktrees included. When `uptime` shows more load than the machine has cores, add `--workers=2`. The timeouts recorded here came at loads of 27 and up; rerun a timed-out test alone before treating it as a regression.
 - **New worktree**: copy `node_modules` from a worktree whose `package-lock.json` is identical (`cp -cR` on macOS takes seconds and shares disk blocks). Otherwise `npm ci`.
