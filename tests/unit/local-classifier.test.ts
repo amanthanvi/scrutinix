@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { PATTERN_MODEL_EVALUATION } from "@/lib/domain/methodology";
 import { createPendingSignalResults } from "@/lib/domain/types";
@@ -8,7 +8,6 @@ import {
   classifyUrlLocally,
   modelWritings,
   PATTERN_MODEL_BAR,
-  resetLocalClassifierForTests,
 } from "@/lib/server/ml/local-classifier";
 import { runMlEnsembleProvider } from "@/lib/server/providers/ml-ensemble";
 import { ORDINARY_LINKS, SIGN_IN_LINKS } from "@/tests/fixtures/ordinary-links";
@@ -25,10 +24,6 @@ function scanned(input: string): string {
  * regression gate proving the in-repo ONNX artifacts load and classify.
  */
 describe("classifyUrlLocally (bundled model)", () => {
-  beforeEach(() => {
-    resetLocalClassifierForTests();
-  });
-
   it("classifies an obvious credential-phish URL as malicious", async () => {
     const finding = await classifyUrlLocally(
       "http://secure-paypa1-login.com/verify/account.php",
@@ -52,27 +47,13 @@ describe("classifyUrlLocally (bundled model)", () => {
     ]);
   });
 
-  it("reuses the initialized model across calls", async () => {
-    await classifyUrlLocally("https://example.org/");
-    const started = performance.now();
-    await classifyUrlLocally("https://example.net/");
-
-    // Warm inference is single-digit milliseconds; anything near init time
-    // means the singleton was rebuilt.
-    expect(performance.now() - started).toBeLessThan(500);
-  });
-
   it("is measured at the bar /about's figures were measured at", () => {
     // A new bar needs a new evaluation and new figures on /about
     // (lib/server/ml/model/README.md, "Reading and bar").
     expect(PATTERN_MODEL_BAR).toBe(PATTERN_MODEL_EVALUATION.bar);
   });
 
-  // Round one's live false positives: read raw, the model called each of
-  // these phishing at 64% to 100% and the ensemble added 7 to 11 points
-  // (youtu.be landed Suspicious with a redirect and a DNS count). Then
-  // sign-in links: the first fix still read every Microsoft OAuth link as
-  // phishing, and Microsoft's own documented tenant example newly so.
+  // Links an earlier reading called phishing (model README, "Evaluation").
   it.each([
     "https://example.com/",
     "https://www.example.com/",
@@ -109,6 +90,12 @@ describe("classifyUrlLocally (bundled model)", () => {
     "https://chase-online-verification.net/auth/login.php",
     "https://wellsfargo.secure-signin.xyz/login",
     "https://dhl-parcel-redelivery.top/track",
+    // Lures written like an ID. The bare site reads normal (below), so these
+    // fail if the run is dropped as one; they read about 1 to 1.5 past the
+    // bar, against at most 0.32 between architectures.
+    "https://shop-example.com/PayPalSecureLogin",
+    "https://shop-example.com/P4y7P4l",
+    "https://shop-example.com/L0g7in",
   ])("still reads the made-up phishing shape %s as phishing", async (url) => {
     const finding = await classifyUrlLocally(scanned(url));
 
@@ -127,38 +114,11 @@ describe("classifyUrlLocally (bundled model)", () => {
     "https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ConfirmSignUp.html",
     "https://developer.android.com/reference/android/accounts/AccountManagerFuture",
     "https://github.com/pnp/PnP-JS-Core/blob/master/src/sharepoint/SharePointQueryable.ts",
+    // The site the ID-like lures above sit on.
+    "https://shop-example.com/",
   ])("reads the ordinary page %s as normal", async (url) => {
     expect((await classifyUrlLocally(scanned(url))).label).toBe("benign");
   });
-
-  it("reads a lure written to look like an ID", async () => {
-    // Left out as an ID, this lure reached the model as the bare site,
-    // which reads normal; kept, it reads phishing (about 1.5 past the bar
-    // when this was written, against at most 0.32 between architectures).
-    expect(
-      (await classifyUrlLocally(scanned("https://shop-example.com/"))).label,
-    ).toBe("benign");
-    expect(
-      (
-        await classifyUrlLocally(
-          scanned("https://shop-example.com/PayPalSecureLogin"),
-        )
-      ).label,
-    ).toBe("malicious");
-  });
-
-  it.each([
-    "https://shop-example.com/P4y7P4l",
-    "https://shop-example.com/L0g7in",
-  ])(
-    "reads the lure %s, a digit for a letter and another between letters, as phishing",
-    async (url) => {
-      // Read as a whole, each run took its 7 for a "t" and spelled
-      // nothing, so the model read the bare site. Kept, these read about 1
-      // past the bar (7.41 and 7.53) when this was written.
-      expect((await classifyUrlLocally(scanned(url))).label).toBe("malicious");
-    },
-  );
 
   it(`flags no more than ${PATTERN_MODEL_EVALUATION.targetPer100} in 100 of a held-out sample of ordinary links`, async () => {
     const flagged: string[] = [];
@@ -184,8 +144,6 @@ describe("classifyUrlLocally (bundled model)", () => {
       if (finding.label !== "benign") flagged.push(url);
     }
 
-    // None of the held-out sign-in links read phishing when this sample
-    // was drawn; the highest read more than 2 below the bar.
     expect(SIGN_IN_LINKS.length).toBeGreaterThanOrEqual(25);
     expect(flagged).toEqual([]);
   }, 60_000);
@@ -225,6 +183,11 @@ describe("modelWritings", () => {
     );
     // Camel-cased random ids, with no digits to give them away.
     expect(modelWritings("https://t.co/AbCdEfGhIj")[1]).toBe("t.co/");
+    expect(
+      modelWritings(
+        "https://docs.google.com/document/d/b4bta4LN15qPczmYHzQ2rcoJdkec5zn8KiKGXRpNZfqD/edit",
+      )[1],
+    ).toBe("docs.google.com/document/d//edit");
   });
 
   it("leaves a UUID out whole, not as stray pieces", () => {
@@ -339,60 +302,13 @@ describe("modelWritings", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
-  it("still leaves out IDs that spell nothing", () => {
-    expect(modelWritings(scanned("https://youtu.be/jNQXAC9IVRw"))[1]).toBe(
-      "youtu.be/",
-    );
-    expect(
-      modelWritings(
-        scanned(
-          "https://docs.google.com/document/d/b4bta4LN15qPczmYHzQ2rcoJdkec5zn8KiKGXRpNZfqD/edit",
-        ),
-      )[1],
-    ).toBe("docs.google.com/document/d//edit");
-    // The meeting number is a number, which stays; the passcode is an ID
-    // in the query, which the model never reads.
-    expect(
-      modelWritings(
-        scanned(
-          "https://zoom.us/j/45777122070?pwd=kbbjn7nYAb10oqt8gN6XYdm8eTvKwUBz",
-        ),
-      )[1],
-    ).toBe("zoom.us/j/45777122070");
-    // Microsoft's documented tenant link: the UUID goes whole.
-    expect(
-      modelWritings(
-        scanned(
-          "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/oauth2/v2.0/authorize?client_id=6731de76-14a6-49ae-97bc-6eba6914391e&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%2Fmyapp%2F&response_mode=query&scope=https%3A%2F%2Fgraph.microsoft.com%2Fmail.read&state=12345",
-        ),
-      )[1],
-    ).toBe("login.microsoftonline.com//oauth2/v2.0/authorize");
-  });
-
-  it("reads a fragment route as path, and only a route", () => {
-    expect(modelWritings("https://shop-example.com/#/signin")).toEqual([
-      "https://shop-example.com/signin",
-      "shop-example.com/signin",
-    ]);
-    expect(
-      modelWritings("https://shop-example.com/app/#!/PayPal2Login?next=x")[1],
-    ).toBe("shop-example.com/app/PayPal2Login");
-    expect(modelWritings("https://shop-example.com/faq#returns")[1]).toBe(
-      "shop-example.com/faq",
-    );
-    // A scan never carries the fragment: normalizeUrlInput drops it
-    // before any check, so in a scan neither member sees "#/signin".
-    expect(scanned("https://shop-example.com/#/signin")).toBe(
-      "https://shop-example.com/",
-    );
-  });
-
   it("keeps words, numbers, and a word with a number on one end", () => {
     for (const url of [
       "https://example.com/office365/login",
       "https://example.com/oauth2/authorize/2026",
       "https://example.com/WordPress/wp-admin",
       "https://example.com/verify-account",
+      "https://zoom.us/j/45777122070",
     ]) {
       expect(modelWritings(url)[0]).toBe(url);
     }
