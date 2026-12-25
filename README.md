@@ -11,6 +11,7 @@ and ML scoring in one place.
 - Spec: [`SPEC.md`](./SPEC.md)
 - Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - Security: [`SECURITY.md`](./SECURITY.md)
+- License: [MIT](./LICENSE)
 
 ## Why Scrutinix
 
@@ -41,50 +42,24 @@ and ML scoring in one place.
 
 ## Product Surface
 
-- Choose **Try an example** or paste a public link. Scrutinix highlights the
-  registered domain in the browser. The arrow beside the address reveals
-  its parts. The example belongs to `example.org`,
-  even though the address starts with `paypal.com`.
-- Paste a message with one web link into **Single** to pick out the address
-  in your browser. Review the address before scanning. **Expecting a particular
-  site?** compares it with a domain you type. Only this tab shows that
-  comparison. Downloads and shares contain the scan findings alone.
-- Choose **Analyze** to start a check. A scan can visit the link and send it
-  to outside services. Keep password resets, sign-in links and private
-  documents out of scans. **Public links only** shows examples in both modes.
-- Paste one link per line to review a batch. If the Batch editor is empty,
-  pasting several links into Single fills it automatically. Nothing runs
-  until you choose **Start batch**. An invalid line is selected for correction.
+- Paste one link, a message that contains one, or up to 10 links for a batch. A
+  single link is taken apart in your browser first, with the registered domain
+  highlighted.
+- Nothing runs until you press **Analyze** or **Start batch**. A scan can visit
+  the link and send it to outside services, so keep password resets, sign-in
+  links and private documents out.
 - Single-URL scans stream `scan_started`, `signal_result`, `scan_complete`, and
   `scan_error` events.
 - Batch scans stream per-URL progress and keep one broken URL from aborting the
-  rest of the run. Select a row to open its report without visiting the link.
-  **Back to batch results** returns to the same row. You can edit the list
-  or download completed results as CSV or JSON.
-  By default the API repeats the results in input order at the end. The app
-  uses `POST /api/analyze/batch?results=stream` to receive each result once,
-  in its indexed `url_complete` event. In that mode `batch_complete` ends
-  the stream with an empty `results` array.
-- The report shows what to do, why, and which site the link belongs to.
-  **8 checks** opens the findings and the threat score when available.
-  **Summary** answers five questions. Open one for its numbered sources.
-  **Full** lists each check with its details. If the link changes hosts,
-  the report names the destination when confirmed. If a page forwards
-  you somewhere Scrutinix didn’t check, the report warns you up front.
-- Use **Check another link** to edit the address or switch to Batch.
-  Editing a different address tucks away the earlier answer. Choose
-  **Show report** to read it alongside the new draft. Open **History**
-  below the report to revisit saved scans.
-- Opening a saved result or re-scanning leaves a draft in place. After
-  reading **Scoring**, use your browser’s Back button to return
-  to the report and draft. Reloading starts fresh.
-- Share links carry the snapshot in the link itself. A signed result displays
-  for three days after the check. If the signature is missing, invalid or
-  expired, the recipient can review the address and decide whether to scan it.
-  Opening a share never starts a scan. The scan button warns when a visit
-  could use up a one-time link.
-- Use **On this page** in `/about` to jump to the scoring rules or in
-  `/privacy` to see which services receive each part of a link.
+  rest of the run. By default the API repeats the results in input order at the
+  end. The app uses `POST /api/analyze/batch?results=stream` to receive each
+  result once, in its indexed `url_complete` event. In that mode
+  `batch_complete` ends the stream with an empty `results` array.
+- **8 checks** opens the evidence behind the verdict. **Summary** answers five
+  questions and **Full** lists every check.
+- A signed share link shows its result for three days after the check. After
+  that, or without a valid signature, the recipient gets the address to check.
+  Opening a share never starts a scan.
 
 ## Check links from your phone
 
@@ -163,113 +138,40 @@ cp .env.example .env.local
 npm run dev
 ```
 
-For browser automation and local audits, bind the host explicitly:
-
-```bash
-npm run dev -- --hostname 127.0.0.1 --port 3000
-```
-
 ## Environment
 
-Core provider and deployment variables:
+Every variable is optional. [`.env.example`](./.env.example) lists them all and
+explains the signing keys. The ML classifier is bundled and needs no key.
+Without third-party keys the local checks still run, provider failures are
+shown, and confidence in a safe result is capped when primary reputation
+coverage is missing.
 
-```env
-VIRUSTOTAL_API_KEY=
-GOOGLE_SAFE_BROWSING_API_KEY=
-URLHAUS_AUTH_KEY=
-SPAMHAUS_DQS_KEY=
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
-KV_REST_API_URL=
-KV_REST_API_TOKEN=
-OPENPHISH_FEED_URL=https://openphish.com/feed.txt
-NEXT_PUBLIC_APP_URL=
-SHARE_SIGNING_SECRET=
-SHARE_SIGNING_SECRET_PREVIOUS=
-```
-
-Set `NEXT_PUBLIC_APP_URL` to your own public address before you deploy a copy:
-the sitemap, `robots.txt`, and link previews name it, and an empty value makes a
-production build name https://www.scrutinix.net.
-
-`SHARE_SIGNING_SECRET` is the HMAC key that signs Share links, so a link is
-shown as a Scrutinix result only when its signature verifies; unsigned,
-tampered, and expired links (older than 72 hours) open a neutral "Check this
-shared link yourself" view. It must be at least 32 characters (shorter values
-are ignored with a warning). Generate one with `openssl rand -base64 48`, and
-set it in the Vercel **Production** environment only, then redeploy: any
-deployment holding the key can mint links production accepts as verified.
-Leave it unset locally and in Preview; shared links then open neutral.
-`SHARE_SIGNING_SECRET_PREVIOUS` verifies, but never signs, during key
-rotation; keep the retired key there for at least 72 hours. See
-`.env.example` for the annotated block.
-
-The `URLHAUS_AUTH_KEY` also authenticates ThreatFox (both are abuse.ch
-services). `SPAMHAUS_DQS_KEY` is a free Spamhaus Data Query Service key;
-without it, Spamhaus DBL is reported unavailable on most cloud hosts, whose
-resolvers the public mirror refuses. Empty values are treated as unset. The ML classifier is bundled
-with the app and needs no key. Scrutinix still runs in a degraded mode without
-third-party keys: local enrichment signals remain available, provider failures
-are surfaced explicitly, and safe-result confidence is capped when primary
-reputation coverage is missing.
+- `SPAMHAUS_DQS_KEY` is a free Spamhaus Data Query Service key. Without it,
+  Spamhaus DBL is unavailable on most cloud hosts, whose resolvers the public
+  mirror refuses.
+- Set `NEXT_PUBLIC_APP_URL` to your own public address before you deploy a copy.
+- Set `SHARE_SIGNING_SECRET` in the Vercel **Production** environment only. Any
+  deployment holding it can mint links production accepts as verified.
 
 ## Quality Bar
 
-Primary local checks:
-
-```bash
-npm run lint
-npm run format:check
-npm run typecheck
-npm run test:unit -- --run
-npm run test:integration -- --run
-npm run test:dom -- --run
-npm run test:e2e
-npm run build
-npm run lighthouse
-```
-
-Pull requests and pushes to `main` run the full CI chain, including fixture-backed
-Playwright checks and Lighthouse with blocking Performance `>= 0.90` and
-Accessibility `>= 0.95` thresholds. CI installs Chromium explicitly and shares
-its executable path with both browser tools. `npm run test:e2e` runs the
-Playwright suite in Chromium; `npm run test:e2e:engines` runs it in Chromium,
-Firefox, and WebKit, and CI runs the Firefox and WebKit legs as their own jobs.
-
-Additional repo maintenance checks:
-
-```bash
-npm audit
-npm run lighthouse
-```
+See [`CONTRIBUTING.md`](./CONTRIBUTING.md#quality-bar) for the checks to run
+before a pull request. CI runs the full chain on pull requests and pushes to
+`main`, with blocking Lighthouse thresholds (Performance `>= 0.90`,
+Accessibility `>= 0.95`). `npm run test:e2e` covers Chromium, and
+`npm run test:e2e:engines` adds Firefox and WebKit.
 
 ## Architecture
 
 - `app/api/analyze/route.ts`: single-scan NDJSON endpoint
 - `app/api/analyze/batch/route.ts`: batch NDJSON endpoint
-- `proxy.ts`: request gating and rate limiting for `/api/analyze`
+- `proxy.ts`: rate limits for scans and share images, and per-request CSP nonces
 - `lib/server/`: orchestration, provider adapters, caching, logging, and stream
   helpers
-- Complete, non-partial results may be cached for 15 minutes; partial, error,
-  and aborted scans are never reused. The local copy is available immediately.
-  Other instances can reuse it once the optional shared cache finishes writing.
 - `components/scrutinix/`: the analyzer UI: verdict band, link anatomy, the
   eight-cell signal strip, evidence rows, history, and client runtime islands
 - `app/og/result/`: per-result share images for `?shared=` links
 - `app/share/route.ts`: the installed app's Web Share Target (`POST /share`)
 - `hooks/`: NDJSON stream readers and IndexedDB-backed history
-- `tests/`: unit, integration, accessibility, keyboard, and E2E smoke coverage
-
-## Repository Guide
-
-- [`SPEC.md`](./SPEC.md): product and architecture source of truth
-- [`PLAN.md`](./PLAN.md): live execution plan and delivery status
-- [`CONTRIBUTING.md`](./CONTRIBUTING.md): local setup and contribution rules
-- [`SECURITY.md`](./SECURITY.md): private vulnerability reporting guidance
-- [`LICENSE`](./LICENSE): MIT
-
-## Deployment
-
-Scrutinix is deployed on Vercel at `https://www.scrutinix.net`. Preview
-deployments are protection-gated in this project; use `vercel inspect` when
-anonymous preview requests return `401`.
+- `tests/`: unit, integration, DOM and Playwright (accessibility, keyboard)
+  coverage
