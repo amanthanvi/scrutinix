@@ -3,7 +3,7 @@ import type { PageContentFindings } from "@/lib/domain/types";
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_FORM_HOSTS = 5;
-const MAX_HINTS = 6;
+const WEB_PROTOCOL = /^https?:$/;
 /** What one kind of tag may read past a ">" in a page (see `readTags`). */
 const MAX_ATTRIBUTES_PAST_BRACKET = 5_000;
 
@@ -20,15 +20,21 @@ export function analyzePageContent(
   // The capture can stop inside a tag. Only the coarse counts and text
   // hints include that tail. Scan complete tags once per pattern.
   const complete = html.slice(0, html.lastIndexOf(">") + 1);
+  const pageUrl = new URL(finalUrl);
+  const baseUrl = extractDocumentBaseUrl(complete, pageUrl);
 
   return {
     title: extractTitle(complete),
-    ...extractFormFindings(complete, finalUrl),
+    ...extractFormFindings(
+      complete,
+      baseUrl,
+      getRegistrableDomain(pageUrl.hostname),
+    ),
     passwordInputCount: countPasswordInputs(html),
     iframeCount: html.match(/<iframe\b/gi)?.length ?? 0,
     hiddenIframeCount: countHiddenIframes(complete),
     obfuscationHints: extractObfuscationHints(html),
-    metaRefreshTarget: extractMetaRefreshTarget(complete, finalUrl),
+    metaRefreshTarget: extractMetaRefreshTarget(complete, baseUrl),
   };
 }
 
@@ -46,24 +52,12 @@ function extractTitle(html: string): string | null {
 
 function extractFormFindings(
   html: string,
-  finalUrl: string,
+  baseUrl: URL,
+  pageDomain: string,
 ): Pick<
   PageContentFindings,
   "crossOriginFormHosts" | "crossOriginPasswordFormHosts"
 > {
-  let pageUrl: URL;
-  let pageDomain: string;
-  try {
-    pageUrl = new URL(finalUrl);
-    pageDomain = getRegistrableDomain(pageUrl.hostname);
-  } catch {
-    return {
-      crossOriginFormHosts: [],
-      crossOriginPasswordFormHosts: [],
-    };
-  }
-
-  const documentBaseUrl = extractDocumentBaseUrl(html, pageUrl);
   // Reuse the destination, never another form’s password evidence.
   const resolved = new Map<string, string | null>();
   const hosts = new Set<string>();
@@ -99,7 +93,7 @@ function extractFormFindings(
     for (const destination of destinations) {
       let host = resolved.get(destination);
       if (host === undefined) {
-        host = otherSite(destination, documentBaseUrl, pageDomain);
+        host = otherSite(destination, baseUrl, pageDomain);
         resolved.set(destination, host);
       }
       if (!host) continue;
@@ -117,13 +111,8 @@ function extractFormFindings(
 }
 
 function otherSite(destination: string, base: URL, pageDomain: string) {
-  let target: URL;
-  try {
-    target = new URL(destination, base);
-  } catch {
-    return null;
-  }
-  if (target.protocol !== "http:" && target.protocol !== "https:") return null;
+  const target = URL.parse(destination, base);
+  if (!target || !WEB_PROTOCOL.test(target.protocol)) return null;
   return getRegistrableDomain(target.hostname) !== pageDomain
     ? target.hostname
     : null;
@@ -158,26 +147,14 @@ function extractPasswordInputs(html: string): FormControl[] {
 }
 
 function extractSubmitControls(html: string): SubmitControl[] {
-  const controls: SubmitControl[] = [];
-
-  for (const tag of readTags(html, "button|input")) {
-    if (!isSubmitControl(tag) || tag.attributes.has("disabled")) {
-      continue;
-    }
-
-    const formAction = tag.attributes.get("formaction")?.trim();
-    if (!formAction) {
-      continue;
-    }
-
-    controls.push({
-      index: tag.index,
-      ownerId: tag.attributes.get("form") ?? null,
-      formAction,
-    });
-  }
-
-  return controls;
+  return readTags(html, "button|input")
+    .filter((tag) => isSubmitControl(tag) && !tag.attributes.has("disabled"))
+    .map(({ index, attributes }) => ({
+      index,
+      ownerId: attributes.get("form") ?? null,
+      formAction: attributes.get("formaction")?.trim() ?? "",
+    }))
+    .filter((control) => control.formAction);
 }
 
 function isSubmitControl({ name, attributes }: Tag): boolean {
@@ -198,18 +175,11 @@ function isSubmitControl({ name, attributes }: Tag): boolean {
 function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
   for (const { attributes } of readTags(html, "base")) {
     const href = attributes.get("href");
-    if (href === undefined) {
-      continue;
-    }
-
-    try {
-      const baseUrl = new URL(href, fallbackUrl);
-      return baseUrl.protocol === "data:" || baseUrl.protocol === "javascript:"
-        ? fallbackUrl
-        : baseUrl;
-    } catch {
-      return fallbackUrl;
-    }
+    if (href === undefined) continue;
+    const baseUrl = URL.parse(href, fallbackUrl);
+    return baseUrl && !/^(?:data|javascript):$/.test(baseUrl.protocol)
+      ? baseUrl
+      : fallbackUrl;
   }
 
   return fallbackUrl;
@@ -261,16 +231,9 @@ const OBFUSCATION_PATTERNS: Array<{ pattern: RegExp; hint: string }> = [
 ];
 
 function extractObfuscationHints(html: string): string[] {
-  const hints: string[] = [];
-  for (const { pattern, hint } of OBFUSCATION_PATTERNS) {
-    if (pattern.test(html)) {
-      hints.push(hint);
-      if (hints.length >= MAX_HINTS) {
-        break;
-      }
-    }
-  }
-  return hints;
+  return OBFUSCATION_PATTERNS.filter(({ pattern }) => pattern.test(html)).map(
+    ({ hint }) => hint,
+  );
 }
 
 /**
@@ -280,10 +243,7 @@ function extractObfuscationHints(html: string): string[] {
  */
 const REFRESH = /^\s*[\d.]+(?:(?:\s*[;,]|\s)\s*(?:url\s*=\s*)?(.*))?$/is;
 
-function extractMetaRefreshTarget(
-  html: string,
-  finalUrl: string,
-): string | null {
+function extractMetaRefreshTarget(html: string, baseUrl: URL): string | null {
   for (const { attributes } of readTags(html, "meta")) {
     if (attributes.get("http-equiv")?.toLowerCase() !== "refresh") continue;
     const refresh = REFRESH.exec(attributes.get("content") ?? "");
@@ -296,17 +256,8 @@ function extractMetaRefreshTarget(
     // Only a time: the page reloads itself.
     if (!target) return null;
 
-    try {
-      const url = new URL(
-        target,
-        extractDocumentBaseUrl(html, new URL(finalUrl)),
-      );
-      return url.protocol === "http:" || url.protocol === "https:"
-        ? url.toString()
-        : null;
-    } catch {
-      continue;
-    }
+    const url = URL.parse(target, baseUrl);
+    if (url) return WEB_PROTOCOL.test(url.protocol) ? url.href : null;
   }
   return null;
 }

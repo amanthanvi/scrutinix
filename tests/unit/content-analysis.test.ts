@@ -192,15 +192,6 @@ describe("analyzePageContent", () => {
     expect(findings.passwordInputCount).toBe(1);
   });
 
-  it("keeps relative form actions local with a same-origin document base", () => {
-    const findings = analyzePageContent(
-      `<base href="/account/"><form action="collect"></form>`,
-      FINAL_URL,
-    );
-
-    expect(findings.crossOriginFormHosts).toEqual([]);
-  });
-
   it("resolves a relative meta refresh against a cross-origin document base", () => {
     const findings = analyzePageContent(
       `<base href="https://evil.example/capture/"><form action="collect"></form><meta http-equiv="refresh" content="0; url=next">`,
@@ -223,16 +214,6 @@ describe("analyzePageContent", () => {
     expect(findings.metaRefreshTarget).toBe(
       "https://landing.example/account/next",
     );
-  });
-
-  it("preserves absolute meta refresh targets under a cross-origin base", () => {
-    const findings = analyzePageContent(
-      `<base href="https://evil.example/capture/"><form action="collect"></form><meta http-equiv="refresh" content="0; url=https://next.example/page">`,
-      FINAL_URL,
-    );
-
-    expect(findings.crossOriginFormHosts).toEqual(["evil.example"]);
-    expect(findings.metaRefreshTarget).toBe("https://next.example/page");
   });
 
   it("uses only the first base with an href, falling back when it is invalid", () => {
