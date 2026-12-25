@@ -41,10 +41,12 @@ const CJK_MARKS =
   "\\u3001-\\u3003\\u3008-\\u3011\\u3014-\\u301f\\uff01\\uff02\\uff07-\\uff09\\uff0c\\uff0e\\uff1a\\uff1b\\uff1f\\uff3b\\uff3d\\uff5b\\uff5d\\uff5f-\\uff64";
 /**
  * The site in a link. Browsers read an ideographic full stop there as a dot
- * (https://bit。ly/x opens bit.ly), so one before a Latin letter or digit
- * stays in: cutting the link at it would name another site.
+ * (https://bit。ly/x opens bit.ly), so one before a Latin letter or digit,
+ * or before a name that a plain dot continues (例子。公司.cn), stays in:
+ * cutting the link at it would name another site. Before other text it ends
+ * a sentence.
  */
-const LINK_SITE = `https?://(?:[^\\s<>"\`/?#${CJK_MARKS}]|[。．｡](?=[a-z\\d]))+`;
+const LINK_SITE = `https?://(?:[^\\s<>"\`/?#${CJK_MARKS}]|[。．｡](?=[a-z\\d]|[^\\x00-\\x7f\\s${CJK_MARKS}]+\\.[a-z\\d]))+`;
 /** A link written into prose. `'` is a valid URL character, so it stays in. */
 const LINK_PATTERN = new RegExp(
   `${LINK_SITE}(?:[/?#][^\\s<>"\`${CJK_MARKS}]*)?`,

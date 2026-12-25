@@ -58,7 +58,8 @@ export function isBlockedHostname(hostname: string) {
 
   if (
     PRIVATE_HOSTS.has(normalized) ||
-    PRIVATE_ENDINGS.some((ending) => normalized.endsWith(ending))
+    // With a dot in front, so the ending's own name (home.arpa) counts too.
+    PRIVATE_ENDINGS.some((ending) => `.${normalized}`.endsWith(ending))
   ) {
     return true;
   }

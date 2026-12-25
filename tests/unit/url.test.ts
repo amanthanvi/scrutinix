@@ -63,6 +63,7 @@ describe("normalizeUrlInput", () => {
     "app.localhost:3000",
     "localhost:3000/admin",
     "https://printer.local/",
+    "https://home.arpa/reset?token=abc",
     "https://router.home.arpa/",
     "https://wiki.internal/page?key=abc",
   ])("keeps %s on this computer or network", (input) => {
