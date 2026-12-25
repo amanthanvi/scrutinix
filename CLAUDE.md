@@ -284,7 +284,8 @@ tests/
   not raised. Ages of what was seen, in Summary and Full rows alike, count
   from the result's check time (`evidenceTimeOf`: `checkedAt`, else
   `completedAt`; the stream's start while scanning), never from when it is
-  reopened; certificate expiry counts from now. The same clock judges a
+  reopened. So does an expiry already past at the check; one still ahead
+  counts from now. The same clock judges a
   VirusTotal analysis current: `buildThreatAssessment(signals, asOf)` (a
   cache hit passes the original check time), the coverage caveat, the
   verdict basis's "known threat", and Summary's reported/DNS whys. A plain

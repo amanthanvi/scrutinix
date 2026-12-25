@@ -105,7 +105,7 @@ export function getSignalSummary(
         return "No feed matches, but one or more feed checks had caveats.";
       }
 
-      if (d.observations?.length) {
+      if (d.sharedPlatformListingsIgnored) {
         return "No matches for this exact URL — see details for listing context.";
       }
 
@@ -123,16 +123,21 @@ export function getSignalSummary(
         return "We couldn't check the site's certificate.";
       }
 
+      // Read where an http:// link moves to: named as that site's, as in
+      // Summary.
+      const whose = d.otherSite
+        ? `the certificate at ${d.otherSite}`
+        : "the site's certificate";
       if (d.validationState === "trusted") {
-        return "The site's certificate is valid.";
+        return `${capitalize(whose)} is valid.`;
       }
 
       if (d.validationState === "warning") {
-        return "We couldn't fully verify the site's certificate.";
+        return `We couldn't fully verify ${whose}.`;
       }
 
       // The probe's plain words (`problem`); older results have none.
-      return d.problem ?? "The site's certificate isn't trusted.";
+      return d.problem ?? `${capitalize(whose)} isn't trusted.`;
     }
     case "whois": {
       const d = data as WhoisData;
@@ -245,9 +250,10 @@ export function rankVirusTotalResults<T extends { category: string }>(
 
 /**
  * The expanded evidence for one check: one plain fact per row. `now`
- * anchors what is still running (certificate expiry); `evidenceTime`
- * anchors ages of what was seen ("listed 6 hours ago", certificate age),
- * so a reopened result's ages count from its check time, as Summary's do.
+ * anchors what is still running (a certificate valid at the check);
+ * `evidenceTime` anchors ages of what was seen ("listed 6 hours ago",
+ * certificate age, an expiry already past), so a reopened result's ages
+ * count from its check time, as Summary's do.
  * Tests pass fixed times.
  */
 export function getSignalDetailEntries(
@@ -370,7 +376,7 @@ export function getSignalDetailEntries(
             : "Unknown",
         },
       ];
-      const expiry = describeCertificateExpiry(d, now);
+      const expiry = describeCertificateExpiry(d, now, evidenceTime);
       if (expiry) {
         entries.push(expiry);
       }
@@ -409,7 +415,6 @@ export function getSignalDetailEntries(
       const entries: DetailEntry[] = [
         { label: "Lookup", value: d.available ? "Available" : "Unavailable" },
         { label: "Registrar", value: d.registrar ?? "Unknown" },
-        { label: "Country", value: d.country ?? "Unknown" },
         {
           label: "Registered",
           value: d.registeredAt
@@ -431,7 +436,8 @@ export function getSignalDetailEntries(
     case "dns": {
       const d = data as DNSData;
       const entries: DetailEntry[] = [
-        { label: "A records", value: d.addresses?.join(", ") || "None" },
+        // IPv4 and IPv6 alike, or the link's own IP address.
+        { label: "Addresses", value: d.addresses?.join(", ") || "None" },
       ];
       if (d.hosting) {
         entries.push({
@@ -575,6 +581,8 @@ function describeEngineBreakdown(d: VirusTotalData): string | null {
 /**
  * Days until expiry, from `validTo` against `now` so a saved result does
  * not repeat the scan day's count; the stored `daysRemaining` otherwise.
+ * An expiry already past at the check is something the check saw, so it
+ * counts from `evidenceTime`, as Summary and the verdict's reason do.
  * Expired is decided before rounding: a certificate that lapsed six hours
  * ago is expired, not "less than a day" from expiring. `validTo` itself is
  * the last valid instant (RFC 5280).
@@ -582,10 +590,11 @@ function describeEngineBreakdown(d: VirusTotalData): string | null {
 function describeCertificateExpiry(
   d: SSLData,
   now: number,
+  evidenceTime: number,
 ): DetailEntry | null {
   const validTo = d.validTo ? Date.parse(d.validTo) : Number.NaN;
   const remainingMs = Number.isFinite(validTo)
-    ? validTo - now
+    ? validTo - (validTo < evidenceTime ? evidenceTime : now)
     : d.daysRemaining === null
       ? null
       : d.daysRemaining * DAY_MS;

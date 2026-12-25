@@ -280,7 +280,7 @@ describe("evidence rows", () => {
     const labels = getSignalDetailEntries("dns", buildDns({}), NOW).map(
       (entry) => entry.label,
     );
-    expect(labels).toEqual(["A records", "MX records"]);
+    expect(labels).toEqual(["Addresses", "MX records"]);
 
     const hosting = {
       ip: "93.184.216.34",
@@ -320,6 +320,31 @@ describe("evidence rows", () => {
       "Certificate age": "0 days",
       "Expires in": "10 days",
     });
+  });
+
+  it("counts an expiry already past at the check from the check, as Summary does", () => {
+    const checkedAt = NOW - 10 * 24 * HOUR;
+    const expiredAt = (validTo: number) =>
+      rowsOf(
+        getSignalDetailEntries(
+          "ssl",
+          buildSsl({ validTo: new Date(validTo).toISOString() }),
+          NOW,
+          checkedAt,
+        ),
+      )["Expired"];
+    expect(expiredAt(checkedAt - 3 * 24 * HOUR)).toBe("3 days ago");
+    // Lapsed since the check: Summary says it was valid then, so this row
+    // is the only one that knows, and it counts from now.
+    expect(expiredAt(NOW - 2 * 24 * HOUR)).toBe("2 days ago");
+  });
+
+  it("lists no country for a domain, which registries never give", async () => {
+    const { whois } = await fixtureSignals("example.com");
+    const labels = getSignalDetailEntries("whois", whois.data!, NOW).map(
+      (entry) => entry.label,
+    );
+    expect(labels).toEqual(["Lookup", "Registrar", "Registered", "Expires"]);
   });
 
   it("adds certificate facts, self-signed only when true", () => {
@@ -593,6 +618,26 @@ describe("getSignalSummary", () => {
   });
 });
 
+describe("a clean threat-feed answer", () => {
+  it("hints at a listing only when one was set aside", () => {
+    const feeds: ThreatFeedsData = {
+      checkedAt: "",
+      matches: [],
+      observations: ["URLhaus has no listing for this exact URL."],
+      warnings: [],
+    };
+    expect(getSignalSummary("threatFeeds", feeds)).toBe(
+      "No matches in the checked feeds.",
+    );
+    expect(
+      getSignalSummary("threatFeeds", {
+        ...feeds,
+        sharedPlatformListingsIgnored: true,
+      }),
+    ).toBe("No matches for this exact URL — see details for listing context.");
+  });
+});
+
 describe("getSignalFinding", () => {
   it("describes the finding rather than the transport status", () => {
     expect(
@@ -706,6 +751,40 @@ describe("signal severity", () => {
     expect(severityOf(feeds())).toBe("clear");
   });
 
+  it("warns at the engine's own thresholds before the verdict lands", () => {
+    // The live strip has no scored list yet: a reading that flips when the
+    // verdict lands looks like new evidence.
+    const redirects = (totalHops: number) =>
+      getSignalSeverity(
+        "success",
+        buildRedirectData({ totalHops }),
+        "redirectChain",
+      );
+    expect(redirects(2)).toBe("clear");
+    expect(redirects(3)).toBe("suspicious");
+
+    const registered = (ageDays: number) =>
+      getSignalSeverity(
+        "success",
+        {
+          subjectType: "domain",
+          available: true,
+          registrar: null,
+          registeredAt: null,
+          updatedAt: null,
+          expiresAt: null,
+          ageDays,
+          country: null,
+          handle: null,
+          rdapUrl: "",
+          observations: [],
+        },
+        "whois",
+      );
+    expect(registered(179)).toBe("suspicious");
+    expect(registered(180)).toBe("clear");
+  });
+
   it("says the certificate check didn't apply to a link that never reaches HTTPS", () => {
     const ssl = buildSsl({
       available: false,
@@ -773,6 +852,24 @@ describe("plain findings for checks that couldn't run", () => {
           validationState,
           authorizationError: "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
           observations: ["TLS authorization failed: CERT_HAS_EXPIRED"],
+        }),
+      ).toBe(sentence);
+    }
+    // Read where an http:// link moves to: named as that site's.
+    for (const [validationState, sentence] of [
+      ["trusted", "The certificate at landing.example is valid."],
+      [
+        "warning",
+        "We couldn't fully verify the certificate at landing.example.",
+      ],
+      ["untrusted", "The certificate at landing.example isn't trusted."],
+    ] as const) {
+      expect(
+        getSignalSummary("ssl", {
+          ...ssl,
+          available: true,
+          validationState,
+          otherSite: "landing.example",
         }),
       ).toBe(sentence);
     }
