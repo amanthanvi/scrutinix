@@ -54,6 +54,7 @@ export default function AppToaster() {
         classNames: {
           toast: FOCUS,
           error: "[&_[data-icon]]:text-[var(--sx-danger-fg)]",
+          title: "text-meta",
           description: "text-[var(--sx-text-muted)]!",
           actionButton: `h-auto! min-h-11 rounded-md! px-3! text-meta! font-semibold! bg-[var(--sx-button)]! text-[var(--sx-button-fg)]! hover:bg-[var(--sx-button-hover)]! ${FOCUS}`,
           closeButton: FOCUS,
