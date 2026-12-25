@@ -306,9 +306,13 @@ export const dnsDataSchema = z.object({
   observations: stringArray,
   /**
    * Record types ("MX", "PTR") whose lookup got no answer, so an empty list
-   * is not "none"; `warnings` says it in words. Unset when all answered.
+   * is not "none". Unset when all answered.
    */
   unanswered: z.catch(z.optional(stringArray), undefined),
+  /**
+   * Lost coverage: set only when an A or AAAA lookup got no answer and no
+   * address was found, so the name's address is unknown.
+   */
   warnings: z.catch(z.optional(stringArray), undefined),
   /** Unset when the lookup failed or timed out, or for results saved before it existed. */
   hosting: z.catch(z.optional(hostingNetworkSchema), undefined),

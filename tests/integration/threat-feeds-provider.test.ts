@@ -394,6 +394,20 @@ describe("threat feed provider", () => {
     ).resolves.toMatchObject({ matches: [] });
   });
 
+  it("notes a name ThreatFox can't search, without calling it lost coverage", async () => {
+    stubThreatFeeds({
+      threatfox: () =>
+        HttpResponse.json({ query_status: "illegal_search_term" }),
+    });
+
+    const result = await runThreatFeedsProvider("https://t.co/x");
+
+    expect(result.warnings).toEqual([]);
+    expect(result.observations).toContain(
+      "ThreatFox can't search for this name, so it wasn't checked there.",
+    );
+  });
+
   it("warns when URLhaus refuses a query with a 200 answer", async () => {
     for (const overrides of [
       {

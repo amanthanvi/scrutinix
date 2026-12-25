@@ -277,28 +277,51 @@ describe("evidence rows", () => {
   });
 
   it("never prints a DNS lookup that got no answer as none", () => {
-    const warnings = ["The DNS lookup for A and MX records got no answer."];
-    const failed = buildDns({
+    // Nothing scored was missed: the check is complete and found nothing.
+    const evidenceOnly = buildDns({
+      unanswered: ["AAAA", "CNAME", "MX", "NS", "TXT"],
+    });
+    expect(getSignalSeverity("success", evidenceOnly, "dns")).toBe("clear");
+    expect(getSignalSummary("dns", evidenceOnly)).toBe(
+      "1 address; we couldn't check for mail records.",
+    );
+    expect(rowsOf(getSignalDetailEntries("dns", evidenceOnly, NOW))).toEqual({
+      "A records": "93.184.216.34",
+      "IPv6 addresses": "Couldn't check",
+      CNAME: "Couldn't check",
+      "MX records": "Couldn't check",
+      Nameservers: "Couldn't check",
+      "TXT records": "Couldn't check",
+    });
+
+    // The address itself is unknown, whatever else answered.
+    const unknown = buildDns({
       addresses: [],
       cnames: ["edge.example-cdn.net"],
-      unanswered: ["A", "MX"],
-      warnings,
+      unanswered: ["A"],
+      observations: ["We couldn't find the hostname's addresses."],
+      warnings: ["The DNS lookup for A records got no answer."],
     });
-    expect(rowsOf(getSignalDetailEntries("dns", failed, NOW))).toMatchObject({
+    expect(getSignalSeverity("success", unknown, "dns")).toBe("neutral");
+    expect(getSignalSummary("dns", unknown)).toBe(
+      "We couldn't look up this name's address.",
+    );
+    expect(rowsOf(getSignalDetailEntries("dns", unknown, NOW))).toMatchObject({
       "A records": "Couldn't check",
-      "MX records": "Couldn't check",
-      Warnings: warnings[0],
+      "MX records": "None",
+      Warnings: "The DNS lookup for A records got no answer.",
     });
-    expect(
-      getSignalSummary("dns", { ...failed, addresses: ["93.184.216.34"] }),
-    ).toBe("1 address; we couldn't check for mail records.");
 
-    // Another record's failure leaves these answers alone.
-    const txtOnly = buildDns({ unanswered: ["TXT"], warnings });
+    // Reverse DNS of an IP link.
     expect(
-      rowsOf(getSignalDetailEntries("dns", txtOnly, NOW))["MX records"],
-    ).toBe("None");
-    expect(getSignalSummary("dns", txtOnly)).toBe("1 address, 0 mail records.");
+      rowsOf(
+        getSignalDetailEntries(
+          "dns",
+          buildDns({ subjectType: "ip", unanswered: ["PTR"] }),
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ "Reverse DNS": "Couldn't check" });
   });
 
   it("omits empty DNS rows and words the hosting edge cases", () => {

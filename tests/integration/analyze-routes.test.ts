@@ -518,11 +518,11 @@ describe("analysis routes", () => {
     });
   });
 
-  it("treats a DNS lookup that got no answer as lost coverage, never cached", async () => {
+  it("loses coverage to an unanswered DNS lookup only when the address is unknown", async () => {
     installAnalyzeHandlers();
-    const warning = "The DNS lookup for MX records got no answer.";
-    vi.mocked(runDnsSignal).mockResolvedValueOnce({
-      subjectType: "hostname",
+    const dnsMock = vi.mocked(runDnsSignal);
+    const located = {
+      subjectType: "hostname" as const,
       addresses: ["93.184.216.34"],
       cnames: [],
       mx: [],
@@ -532,23 +532,48 @@ describe("analysis routes", () => {
       anomalies: [],
       observations: [],
       unanswered: ["MX"],
+    };
+
+    // Mail records feed no score: complete, cached, and no hedge.
+    dnsMock.mockResolvedValueOnce(located);
+    const [first, repeat] = [
+      await scanEvents({ url: "mx-timeout.example" }),
+      await scanEvents({ url: "mx-timeout.example" }),
+    ];
+    expect(first.at(-1)?.result).toMatchObject({
+      verdict: "safe",
+      metadata: { partialFailure: false },
+      threatInfo: {
+        limitations: [],
+        summary: "No check flagged this link.",
+      },
+    });
+    expect(repeat[0]).toMatchObject({ type: "scan_started", cached: true });
+
+    const warning = "The DNS lookup for A records got no answer.";
+    dnsMock.mockResolvedValueOnce({
+      ...located,
+      addresses: [],
+      unanswered: ["A"],
+      observations: [
+        "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.",
+      ],
       warnings: [warning],
     });
-
-    const firstEvents = await scanEvents({ url: "mx-timeout.example" });
-    const secondEvents = await scanEvents({ url: "mx-timeout.example" });
-
-    const first = firstEvents.at(-1)?.result;
-    expect(first?.metadata).toMatchObject({ partialFailure: true });
-    expect(first?.threatInfo?.limitations).toContain(`DNS Profile: ${warning}`);
-    expect(first?.threatInfo?.confidenceReasons).toContain(
-      "DNS Profile returned only partial results.",
+    const [missed, rescan] = [
+      await scanEvents({ url: "a-timeout.example" }),
+      await scanEvents({ url: "a-timeout.example" }),
+    ];
+    const partial = missed.at(-1)?.result;
+    expect(partial?.metadata).toMatchObject({ partialFailure: true });
+    expect(partial?.threatInfo?.limitations).toContain(
+      `DNS Profile: ${warning}`,
     );
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
+    expect(partial?.threatInfo?.confidenceReasons).toContainEqual(
+      expect.stringMatching(/^DNS Profile /),
+    );
+    expect(rescan[0]).toMatchObject({ type: "scan_started", cached: false });
+    expect(rescan.at(-1)?.result).toMatchObject({
       metadata: { cacheHit: false, partialFailure: false },
     });
   });

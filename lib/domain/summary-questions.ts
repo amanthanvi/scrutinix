@@ -947,6 +947,8 @@ function answerOther({ signals, now }: Context): Answer {
   }
 
   const data = signal.data;
+  // The address lookup got no answer: not the same as having no address.
+  const addressUnknown = Boolean(data.warnings?.length);
   const noAddress =
     data.subjectType !== "ip" &&
     data.addresses.length === 0 &&
@@ -959,16 +961,18 @@ function answerOther({ signals, now }: Context): Answer {
   const addressing =
     data.subjectType === "ip"
       ? "The link uses a raw IP address instead of a domain name."
-      : onlyPrivate
-        ? "It points only to private or reserved addresses."
-        : noAddress
-          ? "We found no address for this name."
-          : null;
+      : addressUnknown
+        ? "We couldn't look up this name's address."
+        : onlyPrivate
+          ? "It points only to private or reserved addresses."
+          : noAddress
+            ? "We found no address for this name."
+            : null;
   // Every unusual record is scored, so every one is stated.
   const records =
     addressing || anomalies.length > 0
       ? sentences([addressing, ...anomalies])
-      : data.warnings?.length
+      : data.unanswered?.length
         ? "Nothing unusual in the DNS records we could check."
         : "Nothing unusual in its DNS records.";
 
@@ -999,7 +1003,7 @@ function answerOther({ signals, now }: Context): Answer {
     why = "Unusual records are a weak sign on their own.";
   } else if (onlyPrivate) {
     why = "A private address can only be reached inside one network.";
-  } else if (noAddress) {
+  } else if (noAddress || addressUnknown) {
     why = "Without an address, we couldn't look at the site itself.";
   } else if (reportsStand) {
     why = "These findings don't cancel the threat reports.";

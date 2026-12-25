@@ -298,7 +298,9 @@ describe("checkThreatFox", () => {
     answer({ query_status: "illegal_search_term" });
     expect(await checkThreatFox("https://t.co/abc")).toEqual({
       match: null,
-      warning: "ThreatFox can't search for this name.",
+      warning: null,
+      observation:
+        "ThreatFox can't search for this name, so it wasn't checked there.",
     });
 
     for (const body of [

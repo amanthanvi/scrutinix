@@ -69,12 +69,7 @@ export async function runDnsSignal(
       reverseHostnames,
       anomalies: [],
       observations,
-      ...(reverseUnanswered
-        ? {
-            unanswered: ["PTR"],
-            warnings: ["The reverse DNS lookup got no answer."],
-          }
-        : {}),
+      ...(reverseUnanswered ? { unanswered: ["PTR"] } : {}),
       ...(hosting ? { hosting } : {}),
     };
   }
@@ -145,6 +140,13 @@ export async function runDnsSignal(
     NS: nameservers,
     TXT: txtRecords,
   }).flatMap(([type, lookup]) => (gotNoAnswer(lookup) ? [type] : []));
+  // Lost coverage only when we never learned the name's address, which the
+  // checks need. The other records are evidence only, never scored, and
+  // AAAA alone often times out behind a working site.
+  const addressUnanswered =
+    addressList.length === 0
+      ? unanswered.filter((type) => type === "A" || type === "AAAA")
+      : [];
 
   const anomalies: string[] = [];
   const observations: string[] = [];
@@ -163,7 +165,10 @@ export async function runDnsSignal(
     );
   }
 
-  if (addressList.length === 0 && cnameList.length === 0) {
+  if (
+    addressList.length === 0 &&
+    (cnameList.length === 0 || addressUnanswered.length > 0)
+  ) {
     observations.push(describeMissingAddresses(lookups));
   }
 
@@ -181,11 +186,11 @@ export async function runDnsSignal(
     reverseHostnames: [],
     anomalies,
     observations,
-    ...(unanswered.length > 0
+    ...(unanswered.length > 0 ? { unanswered } : {}),
+    ...(addressUnanswered.length > 0
       ? {
-          unanswered,
           warnings: [
-            `The DNS lookup for ${formatList(unanswered)} records got no answer.`,
+            `The DNS lookup for ${formatList(addressUnanswered)} records got no answer.`,
           ],
         }
       : {}),

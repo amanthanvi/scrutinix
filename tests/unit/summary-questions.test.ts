@@ -1126,14 +1126,26 @@ describe("What does DNS show?", () => {
 
   it("claims only the records it could check when a lookup got no answer", () => {
     const signals = cleanSignals();
-    signals.dns.data = {
-      ...signals.dns.data!,
-      unanswered: ["MX"],
-      warnings: ["The DNS lookup for MX records got no answer."],
-    };
+    signals.dns.data = { ...signals.dns.data!, unanswered: ["MX"] };
     expect(byId(ask(signals), "other").answer).toContain(
       "Nothing unusual in the DNS records we could check.",
     );
+
+    // An address lookup with no answer is never "no address", nor clean.
+    for (const cnames of [[], ["edge.example-cdn.net"]]) {
+      signals.dns.data = {
+        ...signals.dns.data,
+        addresses: [],
+        cnames,
+        hosting: undefined,
+        unanswered: ["A"],
+        warnings: ["The DNS lookup for A records got no answer."],
+      };
+      expect(byId(ask(signals), "other")).toMatchObject({
+        answer: "We couldn't look up this name's address.",
+        why: "Without an address, we couldn't look at the site itself.",
+      });
+    }
   });
 
   it("says a name points only to private addresses, not nowhere", () => {

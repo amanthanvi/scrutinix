@@ -119,7 +119,7 @@ describe("runDnsSignal", () => {
     ]);
   });
 
-  it("says which lookups got no answer, and never counts them as none", async () => {
+  it("says which lookups got no answer, and calls only a missing address lost coverage", async () => {
     const fail = (code: string) =>
       Object.assign(new Error(code), { code }) as never;
 
@@ -130,26 +130,39 @@ describe("runDnsSignal", () => {
     expect(complete).not.toHaveProperty("unanswered");
     expect(complete).not.toHaveProperty("warnings");
 
-    resolveMxMock.mockRejectedValue(fail("ETIMEOUT"));
-    expect(await runDnsSignal("https://example.test/")).toMatchObject({
-      addresses: ["93.184.216.34"],
-      mx: [],
-      unanswered: ["MX"],
-      warnings: ["The DNS lookup for MX records got no answer."],
-    });
-
+    // Evidence that feeds no score, and AAAA beside a working A: complete.
     for (const lookup of [
       resolve6Mock,
       resolveCnameMock,
+      resolveMxMock,
       resolveNsMock,
       resolveTxtMock,
     ]) {
-      lookup.mockRejectedValue(fail("ESERVFAIL"));
+      lookup.mockRejectedValue(fail("ETIMEOUT"));
     }
+    const located = await runDnsSignal("https://example.test/");
+    expect(located.unanswered).toEqual(["AAAA", "CNAME", "MX", "NS", "TXT"]);
+    expect(located).not.toHaveProperty("warnings");
+    expect(located.observations).toEqual([]);
+
+    // No address, and the lookup that would have given one got no answer.
+    resolve4Mock.mockRejectedValue(fail("ENODATA"));
     expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      addresses: [],
       unanswered: ["AAAA", "CNAME", "MX", "NS", "TXT"],
-      warnings: [
-        "The DNS lookup for AAAA, CNAME, MX, NS, and TXT records got no answer.",
+      warnings: ["The DNS lookup for AAAA records got no answer."],
+    });
+
+    // A CNAME alone doesn't say where the name points.
+    mockEmptyLookups();
+    resolve4Mock.mockRejectedValue(fail("ESERVFAIL"));
+    resolveCnameMock.mockResolvedValue(["edge.example-cdn.net"]);
+    expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      cnames: ["edge.example-cdn.net"],
+      unanswered: ["A"],
+      warnings: ["The DNS lookup for A records got no answer."],
+      observations: [
+        "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.",
       ],
     });
   });
@@ -165,14 +178,12 @@ describe("runDnsSignal", () => {
 
     const none = await reverseOf("ENOTFOUND");
     expect(none.observations).toContain(NONE);
-    expect(none).not.toHaveProperty("warnings");
+    expect(none).not.toHaveProperty("unanswered");
 
     const failed = await reverseOf("ESERVFAIL");
     expect(failed.observations).not.toContain(NONE);
-    expect(failed).toMatchObject({
-      unanswered: ["PTR"],
-      warnings: ["The reverse DNS lookup got no answer."],
-    });
+    expect(failed.unanswered).toEqual(["PTR"]);
+    expect(failed).not.toHaveProperty("warnings");
   });
 
   it("counts address records per family, so a dual-stack name isn't unusual", async () => {

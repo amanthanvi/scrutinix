@@ -83,6 +83,9 @@ export async function runThreatFeedsProvider(
     if (threatFoxResult.value.warning) {
       warnings.push(threatFoxResult.value.warning);
     }
+    if (threatFoxResult.value.observation) {
+      observations.push(threatFoxResult.value.observation);
+    }
   } else {
     warnings.push(feedFailureMessage(threatFoxResult.reason, "ThreatFox"));
   }
@@ -96,12 +99,13 @@ export async function runThreatFeedsProvider(
   }
 
   // ThreatFox (no key, or a name it can't search) and the DNS blocklists
-  // (unreachable) report no answer as a warning, not a rejection.
+  // (unreachable) say they gave no answer without rejecting.
   const answered =
     urlhausResult.status === "fulfilled" ||
     openPhishResult.status === "fulfilled" ||
     (threatFoxResult.status === "fulfilled" &&
-      threatFoxResult.value.warning === null) ||
+      threatFoxResult.value.warning === null &&
+      threatFoxResult.value.observation === undefined) ||
     (dnsblResult.status === "fulfilled" && dnsblResult.value.answered);
 
   if (!answered) {

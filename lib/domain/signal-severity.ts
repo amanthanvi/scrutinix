@@ -160,9 +160,8 @@ function getBaseSeverity(
     return hasUnfollowedRedirect(d) ? "neutral" : "clear";
   }
   if (name === "dns") {
-    const d = data as SignalPayloadMap["dns"];
+    const d = data as { anomalies?: string[]; observations?: string[] };
     if ((d.anomalies?.length ?? 0) > 0) return "suspicious";
-    if ((d.warnings?.length ?? 0) > 0) return "neutral";
     if ((d.observations?.length ?? 0) > 0) return "neutral";
     return "clear";
   }

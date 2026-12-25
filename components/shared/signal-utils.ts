@@ -150,7 +150,11 @@ export function getSignalSummary(
         return "This link uses a raw IP address instead of a domain name.";
       }
 
-      // The name may not exist, or the lookup got no answer: Notes say which.
+      // No answer about the address is not "no address".
+      if (d.warnings?.length) {
+        return "We couldn't look up this name's address.";
+      }
+      // The name may not exist, or have no address: Notes say which.
       if ((d.addresses?.length ?? 0) === 0 && (d.cnames?.length ?? 0) === 0) {
         return "We found no address for this name.";
       }
@@ -438,42 +442,57 @@ export function getSignalDetailEntries(
     case "dns": {
       const d = data as DNSData;
       // An empty list means "none" only when the lookup answered.
-      const noRecords = (...types: string[]) =>
-        types.some((type) => d.unanswered?.includes(type))
-          ? "Couldn't check"
-          : "None";
+      const failed = (type: string) => d.unanswered?.includes(type) ?? false;
+      const COULD_NOT_CHECK = "Couldn't check";
       const entries: DetailEntry[] = [
         {
           label: "A records",
-          value: d.addresses?.join(", ") || noRecords("A", "AAAA"),
+          value:
+            d.addresses?.join(", ") ||
+            (failed("A") || failed("AAAA") ? COULD_NOT_CHECK : "None"),
         },
       ];
+      // One family answered; say so when the other didn't.
+      if (d.addresses?.length && failed("A")) {
+        entries.push({ label: "IPv4 addresses", value: COULD_NOT_CHECK });
+      }
+      if (d.addresses?.length && failed("AAAA")) {
+        entries.push({ label: "IPv6 addresses", value: COULD_NOT_CHECK });
+      }
       if (d.hosting) {
         entries.push({
           label: "Network",
           value: describeHostingNetwork(d.hosting, d.addresses?.length ?? 0),
         });
       }
-      if (d.cnames?.length) {
-        entries.push({ label: "CNAME", value: d.cnames.join(", ") });
+      if (d.cnames?.length || failed("CNAME")) {
+        entries.push({
+          label: "CNAME",
+          value: d.cnames?.join(", ") || COULD_NOT_CHECK,
+        });
       }
       entries.push({
         label: "MX records",
-        value: d.mx?.join(", ") || noRecords("MX"),
+        value: d.mx?.join(", ") || (failed("MX") ? COULD_NOT_CHECK : "None"),
       });
-      if (d.nameservers?.length) {
-        entries.push({ label: "Nameservers", value: d.nameservers.join(", ") });
+      if (d.nameservers?.length || failed("NS")) {
+        entries.push({
+          label: "Nameservers",
+          value: d.nameservers?.join(", ") || COULD_NOT_CHECK,
+        });
       }
       if (d.txt?.length) {
         entries.push({
           label: "TXT records",
           value: describeTxtRecords(d.txt),
         });
+      } else if (failed("TXT")) {
+        entries.push({ label: "TXT records", value: COULD_NOT_CHECK });
       }
-      if (d.reverseHostnames?.length) {
+      if (d.reverseHostnames?.length || failed("PTR")) {
         entries.push({
           label: "Reverse DNS",
-          value: d.reverseHostnames.join(", "),
+          value: d.reverseHostnames?.join(", ") || COULD_NOT_CHECK,
         });
       }
       if (d.anomalies?.length) {
