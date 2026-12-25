@@ -2,32 +2,17 @@ import "fake-indexeddb/auto";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { openDB } from "idb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { AnalyzerRuntimeProvider } from "@/components/scrutinix/analyzer-runtime";
 import { HistorySection } from "@/components/scrutinix/history-section";
 import { ResultsSection } from "@/components/scrutinix/results-section";
-import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import {
   cleanSignals,
   withDomainAge,
   withLureRedirect,
 } from "@/tests/fixtures/lure-signals";
-
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
-beforeEach(async () => {
-  await resetHistoryDatabaseForTests();
-  await new Promise<void>((resolve) => {
-    const request = indexedDB.deleteDatabase("scrutinix-v2");
-    request.onsuccess = () => resolve();
-    request.onerror = () => resolve();
-    request.onblocked = () => resolve();
-  });
-});
 
 /** Writes a Suspicious result the way history stored it before scoredSignals. */
 async function seedLegacySuspiciousEntry() {
@@ -100,7 +85,3 @@ describe("history saved before scoredSignals", () => {
     expect(questions.textContent).toContain("1 hidden frame");
   });
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));

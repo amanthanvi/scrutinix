@@ -8,10 +8,6 @@ import {
 import { ScannerVisitScope } from "@/components/scrutinix/scanner-visit";
 import { useBatchStream } from "@/hooks/use-batch-stream";
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
 function minimalResult(id: string, url: string) {
   return {
     id,
@@ -321,7 +317,3 @@ it("keeps a result whose address the server encodes differently", async () => {
   expect(save).toHaveBeenCalledTimes(2);
   expect(result.current.state.error).toBeNull();
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));
