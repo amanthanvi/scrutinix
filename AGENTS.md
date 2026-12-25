@@ -46,6 +46,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 - Build: `npm run build`
 - Lighthouse: `npm run lighthouse`
 - Security audit: `npm audit`
+- Every check above except Lighthouse and the audit: `npm run check`. It runs them side by side on a free port, reports every failure and prints output only for those. Prefer it to running them in turn. `npm run check -- --fast` skips the build, browser tests, bundle and trace checks. Allow five minutes, and wait for the command itself instead of polling a log with `sleep`.
 - Verify the running app: `npm run verify:launch`, then `npm run verify:doctor`, `npm run verify:smoke` or `npm run verify:drive`, then `npm run verify:cleanup`. The skill's own tests: `npm run verify:check`
 
 ## Verification

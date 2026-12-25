@@ -42,6 +42,7 @@
     "test:e2e": "node ./scripts/run-e2e.mjs",
     "test:e2e:engines": "node ./scripts/run-e2e.mjs --project=chromium --project=firefox --project=webkit",
     "audit:ci": "node ./scripts/audit-gate.mjs",
+    "check": "node ./scripts/check.mjs",
     "check:trace": "node ./scripts/check-function-trace.mjs",
     "check:contrast": "node ./scripts/check-contrast.mjs",
     "icons": "node --no-warnings ./scripts/generate-icons.mjs",
