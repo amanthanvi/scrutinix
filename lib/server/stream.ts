@@ -101,9 +101,10 @@ export class NdjsonWriter {
   }
 
   /**
-   * Emit periodic `{"type":"keepalive"}` lines so slow providers (VT polls
-   * can take 60s+) don't leave the stream silent long enough for
-   * intermediaries to kill it. Clients drop unknown event types.
+   * Emit periodic `{"type":"keepalive"}` lines so a slow check (VirusTotal
+   * polling can use most of the scan budget) doesn't leave the stream silent
+   * long enough for intermediaries to kill it. Clients drop unknown event
+   * types.
    */
   startKeepalive(intervalMs = KEEPALIVE_INTERVAL_MS) {
     if (this.keepalive || this.closed) {

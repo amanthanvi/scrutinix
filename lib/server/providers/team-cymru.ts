@@ -17,7 +17,7 @@ import { logWarn } from "@/lib/server/logger";
  * never fails the DNS signal or marks the scan partial.
  */
 
-/** Same per-query budget as the DNSBL lookups (`dnsbl.ts`). */
+/** Wall-clock limit for one query, across all nameservers (`resolveWithin`). */
 const QUERY_TIMEOUT_MS = 2_000;
 /**
  * With several nameservers, the next one is asked if none has answered

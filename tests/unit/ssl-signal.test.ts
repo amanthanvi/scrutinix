@@ -201,13 +201,25 @@ function failingSocket(code: string) {
 /** A socket that completes the handshake and presents a certificate. */
 function certificateSocket({
   authorizationError,
-}: { authorizationError?: string } = {}) {
+  certificate = {},
+  errorAfter,
+}: {
+  authorizationError?: string;
+  certificate?: Record<string, unknown>;
+  /** An error code the server's hang-up raises once the certificate is read. */
+  errorAfter?: string;
+} = {}) {
   return () => {
     const socket = {
       authorizationError,
       setTimeout: vi.fn(),
-      once: vi.fn((event: string, handler: () => void) => {
-        if (event === "secureConnect") queueMicrotask(handler);
+      once: vi.fn((event: string, handler: (error?: Error) => void) => {
+        if (event === "secureConnect") queueMicrotask(() => handler());
+        if (event === "error" && errorAfter) {
+          setTimeout(() =>
+            handler(Object.assign(new Error(errorAfter), { code: errorAfter })),
+          );
+        }
         return socket;
       }),
       getPeerCertificate: () => ({
@@ -217,6 +229,7 @@ function certificateSocket({
           : "Jan  1 00:00:00 2099 GMT",
         issuer: { CN: "Example CA" },
         subject: { CN: "example" },
+        ...certificate,
       }),
       getProtocol: () => "TLSv1.3",
       end: vi.fn(),
@@ -355,6 +368,106 @@ describe("runSslSignal", () => {
     expect(result.observations.join("\n")).toContain(
       "The TLS probe failed unexpectedly.",
     );
+  });
+
+  it("keeps one address's answer when there's no route to the next", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const connectSpy = vi.spyOn(tls, "connect");
+    const dualStack = [
+      { address: "93.184.215.14", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 },
+    ];
+
+    lookupMock.mockResolvedValueOnce(dualStack as never);
+    connectSpy
+      .mockImplementationOnce(failingSocket("ECONNREFUSED"))
+      .mockImplementationOnce(failingSocket("ENETUNREACH"));
+    const refused = await runSslSignal("https://example.test/");
+    expect(connectSpy).toHaveBeenCalledTimes(2);
+    expect(refused.probeFailed).toBeUndefined();
+    expect(refused.observations).toEqual([
+      "The host refused a TLS connection on port 443.",
+    ]);
+
+    // No address could be tried at all: said plainly, as lost coverage.
+    lookupMock.mockResolvedValueOnce(dualStack.slice(1) as never);
+    connectSpy.mockImplementationOnce(failingSocket("EADDRNOTAVAIL"));
+    const unreachable = await runSslSignal("https://example.test/");
+    expect(unreachable.probeFailed).toBe(true);
+    expect(unreachable.observations).toEqual([
+      "Our server had no network route to the host's address.",
+    ]);
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends the server name without a trailing dot", async () => {
+    lookupMock.mockResolvedValueOnce([
+      { address: "93.184.215.14", family: 4 },
+    ] as never);
+    const connectSpy = vi
+      .spyOn(tls, "connect")
+      .mockImplementation(certificateSocket());
+
+    await runSslSignal("https://example.test./");
+
+    expect(connectSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ servername: "example.test" }),
+    );
+  });
+
+  it("reports a certificate whose dates can't be read, instead of throwing", async () => {
+    // OpenSSL's text for a malformed notAfter.
+    vi.spyOn(tls, "connect").mockImplementation(
+      certificateSocket({
+        authorizationError: "ERROR_IN_CERT_NOT_AFTER_FIELD",
+        certificate: { valid_to: "Bad time value" },
+      }),
+    );
+
+    expect(await runSslSignal("https://93.184.215.14/")).toMatchObject({
+      available: true,
+      validationState: "invalid",
+      validTo: null,
+      daysRemaining: null,
+      problem: "The site's certificate isn't trusted.",
+    });
+  });
+
+  it("counts whole days until a certificate expires", async () => {
+    const HOUR = 1000 * 60 * 60;
+    for (const [hoursLeft, daysRemaining, observations] of [
+      [13 * 24 + 14, 13, ["The certificate expires within the next 14 days."]],
+      [14 * 24 + 1, 14, []],
+      [-6, -1, []],
+    ] as const) {
+      vi.spyOn(tls, "connect").mockImplementation(
+        certificateSocket({
+          certificate: {
+            valid_to: new Date(Date.now() + hoursLeft * HOUR).toUTCString(),
+          },
+        }),
+      );
+      expect(await runSslSignal("https://93.184.215.14/")).toMatchObject({
+        daysRemaining,
+        observations,
+      });
+    }
+  });
+
+  it("logs nothing when a server hangs up after presenting its certificate", async () => {
+    // A server that requires a client certificate (seen on a real socket).
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(tls, "connect").mockImplementation(
+      certificateSocket({
+        errorAfter: "ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED",
+      }),
+    );
+
+    const result = await runSslSignal("https://93.184.215.14/");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(result.available).toBe(true);
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 
   it("says a plain-HTTP link that stays on HTTP has no certificate when its site offers none", async () => {

@@ -536,7 +536,7 @@ describe("buildThreatAssessment", () => {
     const signals = createPendingSignalResults();
     markUnreachable(signals);
     const terminalError =
-      "The redirect chain exceeded the maximum of 5 redirects before reaching a terminal response.";
+      "We stopped after opening 5 addresses; the last one still redirected.";
     withRedirectChain(signals, {
       finalUrl: "http://loop.example/hop-4",
       totalHops: 5,
