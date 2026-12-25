@@ -42,6 +42,8 @@ export const signalNames = [
 
 export type SignalName = (typeof signalNames)[number];
 
+export const SIGNAL_COUNT = signalNames.length;
+
 /** What the sanitizer writes for a check a stored record never had. */
 export const MISSING_SIGNAL_DATA =
   "Signal data was missing from the stored result.";

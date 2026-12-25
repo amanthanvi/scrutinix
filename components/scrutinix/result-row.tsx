@@ -1,7 +1,6 @@
 "use client";
 
 import { LinkAnatomyCompact } from "@/components/scrutinix/link-anatomy";
-import { verdictFg } from "@/components/shared/scrutinix-types";
 import {
   useLinkAnatomy,
   type LinkAnatomyState,
@@ -85,7 +84,7 @@ export function RowVerdict({
         !verdict && "font-medium",
       )}
       style={{
-        color: tone ? verdictFg(tone) : "var(--sx-text-soft)",
+        color: tone ? `var(--sx-${tone}-fg)` : "var(--sx-text-soft)",
       }}
     >
       {verdict

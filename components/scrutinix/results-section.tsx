@@ -34,7 +34,6 @@ import {
   VerdictDetails,
   VerdictScore,
 } from "@/components/scrutinix/verdict-panel";
-import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
 import { ANNOUNCEMENT_MS } from "@/components/ui/announcer";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +43,7 @@ import {
 } from "@/hooks/use-link-anatomy";
 import { downloadTextFile } from "@/lib/client/export";
 import {
+  SIGNAL_COUNT,
   signalLabels,
   signalNames,
   type AnalysisResult,

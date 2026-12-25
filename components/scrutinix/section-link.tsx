@@ -3,13 +3,12 @@
 /**
  * Keep native anchors for the first paint. Once hydrated, use the App
  * Router's history integration for linkable sections. A native fragment
- * entry can otherwise leave the next page mounted on Back. A report
- * section exists in this visit only, so it never changes the address.
+ * entry can otherwise leave the next page mounted on Back.
  */
 export function SectionLink({
   targetId,
   children,
-  className = "sx-link",
+  className,
   updateHash = false,
   current,
   onJump,

@@ -391,30 +391,32 @@ export const CONFIDENCE = {
     "The major lists are VirusTotal, Google Safe Browsing, and the threat feeds. The threat feeds count as answering clean only when every feed answered and none listed the site, not even with a shared-platform listing set aside from the score. “Otherwise” means any verdict but Safe and Unknown; Unknown is worked out like Safe, then capped.",
   /** How the figure adds up, before the caps. */
   steps: [
-    { step: "Start", value: `${percent(policy.start)}%` },
+    { finding: "Start", points: `${percent(policy.start)}%` },
     {
-      step: "Each check that came back with something to go on",
-      value: signed(policy.perDataRichCheck, "+"),
+      finding: "Each check that came back with something to go on",
+      points: signed(policy.perDataRichCheck, "+"),
     },
     {
-      step: "Each check that finished without much (no certificate, no registration record, no answer from the site, or threat feeds that answered only in part and found nothing)",
-      value: signed(policy.perThinCheck, "+"),
+      finding:
+        "Each check that finished without much (no certificate, no registration record, no answer from the site, or threat feeds that answered only in part and found nothing)",
+      points: signed(policy.perThinCheck, "+"),
     },
     {
-      step: "Each check that didn't apply",
-      value: signed(policy.perSkippedCheck, "+"),
+      finding: "Each check that didn't apply",
+      points: signed(policy.perSkippedCheck, "+"),
     },
     {
-      step: "Each check that failed",
-      value: signed(policy.perFailedCheck, "−"),
+      finding: "Each check that failed",
+      points: signed(policy.perFailedCheck, "−"),
     },
     {
-      step: "Each note about something that couldn't be checked",
-      value: `${signed(policy.perLimitation, "−")}, at most ${signed(policy.maxLimitations, "−")} in all`,
+      finding: "Each note about something that couldn't be checked",
+      points: `${signed(policy.perLimitation, "−")}, at most ${signed(policy.maxLimitations, "−")} in all`,
     },
     {
-      step: "The link pattern model's two members agree / only one answered / they disagree",
-      value: [
+      finding:
+        "The link pattern model's two members agree / only one answered / they disagree",
+      points: [
         policy.modelAgreementShare.agree,
         policy.modelAgreementShare.oneMember,
         policy.modelAgreementShare.disagree,
@@ -423,32 +425,33 @@ export const CONFIDENCE = {
         .join(" / "),
     },
     {
-      step: "Safe: each major list that answered clean",
-      value: signed(policy.safe.perCleanList, "+"),
+      finding: "Safe: each major list that answered clean",
+      points: signed(policy.safe.perCleanList, "+"),
     },
     {
-      step: "Safe: each major list missing or answering only in part",
-      value: signed(policy.safe.perMissingList, "−"),
+      finding: "Safe: each major list missing or answering only in part",
+      points: signed(policy.safe.perMissingList, "−"),
     },
     {
-      step: "Safe: no major list answered clean",
-      value: signed(policy.safe.noCleanList, "−"),
+      finding: "Safe: no major list answered clean",
+      points: signed(policy.safe.noCleanList, "−"),
     },
     {
-      step: "Otherwise: each major list that flagged it (for the threat feeds, a listing strong enough to convict, or a high-confidence Spamhaus DBL or SURBL listing)",
-      value: signed(policy.risky.perFlaggingList, "+"),
+      finding:
+        "Otherwise: each major list that flagged it (for the threat feeds, a listing strong enough to convict, or a high-confidence Spamhaus DBL or SURBL listing)",
+      points: signed(policy.risky.perFlaggingList, "+"),
     },
     {
-      step: "Otherwise: each major list that answered clean",
-      value: `${signed(policy.risky.perCleanList, "−")}, at most ${signed(policy.risky.maxCleanLists, "−")} in all`,
+      finding: "Otherwise: each major list that answered clean",
+      points: `${signed(policy.risky.perCleanList, "−")}, at most ${signed(policy.risky.maxCleanLists, "−")} in all`,
     },
     {
-      step: "Otherwise: each major list missing or answering only in part",
-      value: signed(policy.risky.perMissingList, "−"),
+      finding: "Otherwise: each major list missing or answering only in part",
+      points: signed(policy.risky.perMissingList, "−"),
     },
     {
-      step: `Otherwise: ${policy.risky.corroboratedKinds} or more different kinds of finding back it up (say, a list and the link pattern model), not counting weak signs (${formatList(weakSigns)})`,
-      value: signed(policy.risky.corroborated, "+"),
+      finding: `Otherwise: ${policy.risky.corroboratedKinds} or more different kinds of finding back it up (say, a list and the link pattern model), not counting weak signs (${formatList(weakSigns)})`,
+      points: signed(policy.risky.corroborated, "+"),
     },
   ],
 } as const;

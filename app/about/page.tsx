@@ -45,7 +45,7 @@ const BULLETS = `${PROSE_MEASURE} flex list-disc flex-col gap-3 pl-5 text-[var(-
 
 interface LedgerGroup {
   check?: SignalName;
-  rows: readonly ScoringRow[];
+  rows: readonly Omit<ScoringRow, "id">[];
 }
 
 const scoringTables = SCORING_TABLES.map((table) => ({
@@ -61,16 +61,6 @@ const scoringTables = SCORING_TABLES.map((table) => ({
           .filter((group) => group.rows.length > 0),
 }));
 
-const confidenceSteps: LedgerGroup[] = [
-  {
-    rows: CONFIDENCE.steps.map(({ step, value }) => ({
-      id: step,
-      finding: step,
-      points: value,
-    })),
-  },
-];
-
 /** The figures a value opens with ("62", "12, 22, 32, or 42", "+8 / +4.4"). */
 const FIGURES = /^[+−]?[\d.]+%?(?:(?:, or |, | \/ )[+−]?[\d.]+)*/;
 
@@ -80,7 +70,7 @@ const FIGURES = /^[+−]?[\d.]+%?(?:(?:, or |, | \/ )[+−]?[\d.]+)*/;
 
 /** One cell reading exactly as the method states it. The figures stand in
  * their own column and what qualifies them goes under the finding. */
-function Points({ row }: { row: ScoringRow }) {
+function Points({ row }: { row: Omit<ScoringRow, "id"> }) {
   const figures = FIGURES.exec(row.points)?.[0] ?? row.points;
   const [, separator, qualifier] =
     /^(,? ?)(.*)$/.exec(row.points.slice(figures.length)) ?? [];
@@ -153,7 +143,7 @@ function Ledger({
             </tr>
           ) : null}
           {rows.map((row) => (
-            <tr key={row.id} role="row" className="sx-ledger-row">
+            <tr key={row.finding} role="row" className="sx-ledger-row">
               <th role="rowheader" scope="row">
                 {row.finding}
               </th>
@@ -238,11 +228,7 @@ const sections: ReadingSection[] = [
                   aria-hidden="true"
                   data-n={index + 1}
                 />
-                <SectionLink
-                  targetId={`points-${name}`}
-                  className=""
-                  updateHash
-                >
+                <SectionLink targetId={`points-${name}`} updateHash>
                   {cellNames[name]}
                 </SectionLink>
               </li>
@@ -251,11 +237,7 @@ const sections: ReadingSection[] = [
               .filter((table) => table.id === "discounts")
               .map((table) => (
                 <li key={table.id}>
-                  <SectionLink
-                    targetId={`points-${table.id}`}
-                    className=""
-                    updateHash
-                  >
+                  <SectionLink targetId={`points-${table.id}`} updateHash>
                     {table.caption}
                   </SectionLink>
                 </li>
@@ -315,14 +297,12 @@ const sections: ReadingSection[] = [
             <li key={cap}>{cap}</li>
           ))}
         </ul>
-        <details className="sx-breakdown">
-          <summary className="text-body inline-flex min-h-11 items-center gap-2 font-medium text-[var(--sx-text-muted)] hover:text-[var(--sx-text)]">
-            How the figure adds up
-          </summary>
+        <details>
+          <summary className="text-body">How the figure adds up</summary>
           <Ledger
             caption="How the confidence figure adds up, before the limits above. The major lists are VirusTotal, Google Safe Browsing, and the threat feeds."
             columns={["For", "Percentage points"]}
-            groups={confidenceSteps}
+            groups={[{ rows: CONFIDENCE.steps }]}
           />
           <p className={`${PROSE} text-meta mt-3`}>{CONFIDENCE.footnote}</p>
         </details>

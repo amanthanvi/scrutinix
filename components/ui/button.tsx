@@ -25,7 +25,6 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      data-slot="button"
       data-variant={variant}
       data-size={size}
       className={cn(

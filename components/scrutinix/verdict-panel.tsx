@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
-import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
+import { SIGNAL_COUNT } from "@/lib/domain/types";
 import type { LinkParserStatus } from "@/hooks/use-link-anatomy";
 import { warmResultValidators } from "@/lib/client/result-validators";
 import { ScanNotice, linkWarning } from "@/components/scrutinix/input-panels";

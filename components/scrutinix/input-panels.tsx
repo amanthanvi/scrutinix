@@ -24,7 +24,6 @@ import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { Input, isComposing } from "@/components/ui/input";
 import { linkFromMessage } from "@/lib/domain/share-launch";
 import { mayBeOneTimeLink } from "@/lib/domain/url";
-import { SCAN_NOTICE } from "@/lib/domain/copy";
 
 /** Whether this browser lets a page read the clipboard on a click. */
 function useCanReadClipboard(): boolean {
@@ -91,7 +90,7 @@ export function ScanNotice({
       {warning ? (
         <strong className="sx-private-warning">{warning}</strong>
       ) : null}
-      {SCAN_NOTICE}
+      Scans visit links and may send them to outside services.
       {children}
     </p>
   );

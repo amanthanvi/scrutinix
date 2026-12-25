@@ -904,7 +904,7 @@ describe("/about confidence", () => {
     const policy = CONFIDENCE_POLICY;
     const pct = (share: number) => String(Math.round(share * 1000) / 10);
     const agreement = policy.modelAgreementShare;
-    expect(CONFIDENCE.steps.map((row) => row.value)).toEqual([
+    expect(CONFIDENCE.steps.map((row) => row.points)).toEqual([
       `${pct(policy.start)}%`,
       `+${pct(policy.perDataRichCheck)}`,
       `+${pct(policy.perThinCheck)}`,
@@ -922,7 +922,7 @@ describe("/about confidence", () => {
       `−${pct(policy.risky.perMissingList)}`,
       `+${pct(policy.risky.corroborated)}`,
     ]);
-    expect(CONFIDENCE.steps.map((row) => printedNumbers(row.step))).toEqual([
+    expect(CONFIDENCE.steps.map((row) => printedNumbers(row.finding))).toEqual([
       [],
       [],
       [],
@@ -959,8 +959,8 @@ describe("/about confidence", () => {
     );
     expect(
       CONFIDENCE.steps.find((row) =>
-        row.step.startsWith("Each check that finished without much"),
-      )?.step,
+        row.finding.startsWith("Each check that finished without much"),
+      )?.finding,
     ).toContain("answered only in part and found nothing");
   });
 

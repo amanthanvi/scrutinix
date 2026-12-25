@@ -7,10 +7,6 @@
 export const SCANNER_LEAD =
   "See where a link leads and check for threats before you open it.";
 
-/** A shared result can be someone's first visit to the scanner. */
-export const SCAN_NOTICE =
-  "Scans visit links and may send them to outside services.";
-
 /** The generic per-check failure adds no detail to an all-failed report. */
 export const CHECK_FAILURE = "This check could not be completed.";
 

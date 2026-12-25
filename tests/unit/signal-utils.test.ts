@@ -5,7 +5,7 @@ import {
 import { signalNames } from "@/lib/domain/types";
 import { describe, expect, it } from "vitest";
 
-import { getSignalSeverity } from "@/components/shared/scrutinix-types";
+import { getSignalSeverity } from "@/lib/domain/signal-severity";
 import {
   describeHostingNetwork,
   describeTxtRecords,

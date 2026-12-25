@@ -164,7 +164,6 @@ export function ReadingIndex({ entries }: { entries: Entry[] }) {
         <li key={id}>
           <SectionLink
             targetId={id}
-            className=""
             updateHash
             current={current === id}
             onJump={() => {

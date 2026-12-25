@@ -7,7 +7,7 @@ import {
   getSignalDetailEntries,
   getSignalFinding,
 } from "@/components/shared/signal-utils";
-import { getSignalSeverity } from "@/components/shared/scrutinix-types";
+import { getSignalSeverity } from "@/lib/domain/signal-severity";
 import {
   signalLabels,
   type SignalName,

@@ -2707,10 +2707,6 @@
   border-bottom: 1px solid var(--sx-border);
 }
 
-.sx-public :where(details) + :where(details) {
-  border-top: 0;
-}
-
 .sx-public :where(details > summary) {
   display: flex;
   min-height: 2.75rem;
