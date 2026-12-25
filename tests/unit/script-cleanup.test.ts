@@ -33,7 +33,7 @@ const RECORD_PID = (name: string) =>
 const SERVER = `
   const port = process.argv[process.argv.indexOf("--port") + 1];
   require("node:http").createServer((request, response) => {
-    if (request.url === "/die") process.exit(1);
+    if (request.url.startsWith("/die")) process.exit(request.url === "/die" ? 1 : 0);
     response.end();
   }).listen(Number(port), "127.0.0.1");
 `;
@@ -85,7 +85,9 @@ async function run(script: string, env: Record<string, string> = {}) {
 }
 
 function copyScript(name: string) {
-  cpSync(resolve("scripts", name), join(dir, "scripts", name));
+  for (const file of [name, "next-server.mjs"]) {
+    cpSync(resolve("scripts", file), join(dir, "scripts", file));
+  }
   return join(dir, "scripts", name);
 }
 
@@ -102,13 +104,17 @@ describe("scripts that start a server", { timeout: 20_000 }, () => {
     expect(stderr).toContain("Budget server exited before it was ready.");
   });
 
-  function fakeE2e() {
+  function fakeNext() {
     write("node_modules/next/dist/bin/next.js", RECORD_PID("server") + SERVER);
+  }
+
+  function fakeE2e(die = "/die") {
+    fakeNext();
     write(
       "node_modules/@playwright/test/cli.js",
       `${RECORD_PID("runner")}
       setInterval(() => {}, 1_000);
-      fetch(\`http://127.0.0.1:\${process.env.E2E_PORT}/die\`).catch(() => {});`,
+      fetch(\`http://127.0.0.1:\${process.env.E2E_PORT}${die}\`).catch(() => {});`,
     );
     return copyScript("run-e2e.mjs");
   }
@@ -123,13 +129,17 @@ describe("scripts that start a server", { timeout: 20_000 }, () => {
     await vi.waitFor(() => expect(alive("runner")).toBe(false), 5_000);
   });
 
-  it("run-lighthouse stops its server and Chrome when an audit throws", async () => {
-    write("server.cjs", RECORD_PID("server") + SERVER);
-    write(
-      "package.json",
-      JSON.stringify({ scripts: { start: "node server.cjs" } }),
-    );
-    write("lighthouserc.json", JSON.stringify({ ci: { assert: {} } }));
+  it("run-e2e fails when its server leaves cleanly before the tests finish", async () => {
+    const { code, stderr } = await run(fakeE2e("/die-cleanly"), {
+      E2E_PORT: await freePort(),
+      SKIP_BUILD: "1",
+    });
+    expect(code).toBe(1);
+    expect(stderr).toContain("E2E server exited during the run. Exit: 0.");
+  });
+
+  function fakeLighthouse() {
+    fakeNext();
     write(
       "node_modules/chrome-launcher/index.js",
       `exports.launch = async () => ({ port: 1, kill: () =>
@@ -139,7 +149,25 @@ describe("scripts that start a server", { timeout: 20_000 }, () => {
       "node_modules/lighthouse/index.js",
       `module.exports = async () => { throw new Error("audit failed"); };`,
     );
-    const { code, stderr } = await run(copyScript("run-lighthouse.mjs"), {
+    return copyScript("run-lighthouse.mjs");
+  }
+
+  it("run-lighthouse refuses a port something else is serving", async () => {
+    const { server, port } = await listen();
+    try {
+      const { code, stderr } = await run(fakeLighthouse(), {
+        LIGHTHOUSE_PORT: port,
+      });
+      expect(code).toBe(1);
+      expect(stderr).toContain("set LIGHTHOUSE_PORT to a free port");
+      expect(existsSync(join(dir, "server.pid"))).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("run-lighthouse stops its server and Chrome when an audit throws", async () => {
+    const { code, stderr } = await run(fakeLighthouse(), {
       LIGHTHOUSE_PORT: await freePort(),
     });
     expect(code).toBe(1);

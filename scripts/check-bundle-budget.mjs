@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -6,6 +5,8 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { chromium } from "playwright";
+
+import { startNext } from "./next-server.mjs";
 
 export function summarizeAssets(assets) {
   const scripts = assets.filter((asset) => asset.type === "script");
@@ -43,37 +44,13 @@ async function main() {
   await once(reservation, "listening");
   const port = reservation.address().port;
   await new Promise((resolve) => reservation.close(resolve));
-  const origin = `http://127.0.0.1:${port}`;
-  const server = spawn(
-    process.execPath,
-    [
-      "node_modules/next/dist/bin/next",
-      "start",
-      "--hostname",
-      "127.0.0.1",
-      "--port",
-      String(port),
-    ],
-    { stdio: "ignore" },
-  );
-  const exited = once(server, "exit");
-  // A server killed by a signal has a null exitCode.
-  const running = () => server.exitCode === null && server.signalCode === null;
+  const { url, stop } = await startNext({
+    name: "Budget",
+    port,
+    stdio: "ignore",
+  });
   let browser;
   try {
-    let ready = false;
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (!running())
-        throw new Error("Budget server exited before it was ready.");
-      try {
-        ready = (await fetch(origin, { signal: AbortSignal.timeout(1000) })).ok;
-      } catch {
-        /* Server is still starting. */
-      }
-      if (ready) break;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    if (!ready) throw new Error("Budget server did not become ready.");
     browser = await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
     });
@@ -95,7 +72,7 @@ async function main() {
         })(),
       );
     });
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.goto(url, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await Promise.all(pending);
     const measurement = summarizeAssets([...assets.values()]);
@@ -111,8 +88,7 @@ async function main() {
     }
   } finally {
     await browser?.close();
-    if (running()) server.kill("SIGTERM");
-    await exited;
+    stop();
   }
 }
 
