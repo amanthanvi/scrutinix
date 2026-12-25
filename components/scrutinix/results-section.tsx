@@ -122,16 +122,16 @@ function prefersReducedMotion(): boolean {
  * Text the person must see to decide: the verdict word through the
  * instruction.
  */
-function bringVerdictIntoView(heading: HTMLElement) {
+function bringVerdictIntoView(
+  heading: HTMLElement,
+  behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth",
+) {
   const answer =
     heading.closest("section")?.querySelector(".sx-band-imperative") ?? heading;
   const top = heading.getBoundingClientRect().top;
   const bottom = answer.getBoundingClientRect().bottom;
   if (top >= 0 && bottom <= window.innerHeight) return;
-  heading.closest("section")?.scrollIntoView?.({
-    block: "start",
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
-  });
+  heading.closest("section")?.scrollIntoView?.({ block: "start", behavior });
 }
 
 export function ResultsSection() {
@@ -234,16 +234,48 @@ const Results = memo(function Results({
     return () => window.clearTimeout(timer);
   }, [verdictFocusRequest]);
 
-  // On Back, WebKit can restore the old scroll offset after focus has
-  // returned to the heading. Recheck the instruction on the next paint,
-  // only for a restored view and only while focus is still there.
+  // On Back, the browser can restore the old scroll offset after focus has
+  // returned to the heading: at once in WebKit, and in Chromium and Firefox
+  // as a glide, because the page scrolls smoothly. Undo that once, only for
+  // a restored view and only while focus is still there. Any later scroll,
+  // and any after the reader's own input, is theirs.
   useEffect(() => {
     const heading = document.getElementById(VERDICT_HEADING_ID);
     if (!heading || document.activeElement !== heading) return;
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement === heading) bringVerdictIntoView(heading);
-    });
-    return () => cancelAnimationFrame(frame);
+    const stop = new AbortController();
+    const listen = { signal: stop.signal, capture: true, passive: true };
+    const keepInView = () => {
+      if (stop.signal.aborted) return;
+      if (document.activeElement !== heading) return stop.abort();
+      const offset = window.scrollY;
+      bringVerdictIntoView(heading, "instant");
+      if (window.scrollY !== offset) stop.abort();
+    };
+    const frame = requestAnimationFrame(keepInView);
+    window.addEventListener("scroll", keepInView, listen);
+    window.addEventListener(
+      "wheel",
+      // A trackpad swipe Back can still be sending sideways momentum.
+      ({ deltaX, deltaY }) => {
+        if (Math.abs(deltaY) > Math.abs(deltaX)) stop.abort();
+      },
+      listen,
+    );
+    window.addEventListener(
+      "keydown",
+      ({ key }) => {
+        if (!["Alt", "Control", "Meta", "Shift"].includes(key)) stop.abort();
+      },
+      listen,
+    );
+    window.addEventListener("touchstart", () => stop.abort(), listen);
+    window.addEventListener("pointerdown", () => stop.abort(), listen);
+    const timer = window.setTimeout(() => stop.abort(), 2_000);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      stop.abort();
+    };
   }, []);
 
   // Re-scan removes the button that started it. Keep keyboard focus on the
