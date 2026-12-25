@@ -12,6 +12,7 @@ import {
   isElsewhereOnHost,
   type FeedMatch,
 } from "@/lib/domain/feed-copy";
+import { patternFlaggedBy } from "@/lib/domain/pattern-copy";
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { hostOf } from "@/lib/domain/url";
 import { redirectsOverHttp } from "@/lib/domain/redirects";
@@ -667,6 +668,14 @@ function describePattern(signals: SignalResults): {
   const { consensusLabel, lexicalModel, transformerModel } = signal.data;
   const structure = lexicalModel.label;
   const structureFlags = structure !== "benign";
+  const members = patternFlaggedBy(signal.data);
+  const flaggedBy =
+    members.length > 0
+      ? {
+          subject: capitalize(formatList(members)),
+          plural: members.length > 1 || structureFlags,
+        }
+      : null;
   if (!transformerModel) {
     // The structure checks alone: their reading is the combined one.
     return {
@@ -675,17 +684,15 @@ function describePattern(signals: SignalResults): {
         : "The structure checks didn't flag it; the link pattern model didn't run.",
       flags: structureFlags || consensusLabel !== "benign",
       ran: true,
-      flaggedBy: structureFlags
-        ? { subject: "The structure checks", plural: true }
-        : null,
+      flaggedBy,
     };
   }
 
   const model = transformerModel.label;
   const modelFlags = model !== "benign";
-  let members: string;
+  let readings: string;
   if (model === structure) {
-    members = modelFlags
+    readings = modelFlags
       ? `The link pattern model and structure checks both find the link ${labelWord(model)}.`
       : "No suspicious patterns.";
   } else {
@@ -695,7 +702,7 @@ function describePattern(signals: SignalResults): {
     const structurePart = structureFlags
       ? `the structure checks find it ${labelWord(structure)}`
       : "the structure checks don't flag it";
-    members = `${modelPart}; ${structurePart}.`;
+    readings = `${modelPart}; ${structurePart}.`;
   }
   const combinedImplied = model === structure && consensusLabel === model;
   const combined =
@@ -704,20 +711,10 @@ function describePattern(signals: SignalResults): {
       : `Their combined reading is ${labelWord(consensusLabel)}.`;
 
   return {
-    text: sentences([members, !combinedImplied && combined]),
+    text: sentences([readings, !combinedImplied && combined]),
     flags: modelFlags || structureFlags || consensusLabel !== "benign",
     ran: true,
-    flaggedBy:
-      modelFlags && structureFlags
-        ? {
-            subject: "The link pattern model and structure checks",
-            plural: true,
-          }
-        : modelFlags
-          ? { subject: "The link pattern model", plural: false }
-          : structureFlags
-            ? { subject: "The structure checks", plural: true }
-            : null,
+    flaggedBy,
   };
 }
 

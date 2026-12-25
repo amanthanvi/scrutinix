@@ -10,6 +10,7 @@ import {
   feedDisplayName,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
+import { patternFlaggedBy } from "@/lib/domain/pattern-copy";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 import { redirectsOverHttp } from "@/lib/domain/redirects";
 import {
@@ -39,6 +40,13 @@ import { threatScoreToVerdict } from "@/lib/domain/score-bands";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { NOTHING_FLAGGED_SUMMARY } from "@/lib/domain/verdict-guidance";
 
+interface Subject {
+  /** More than one name joins the sentence's own list. */
+  text: string | readonly string[];
+  kind: "source" | "sign";
+  group: string;
+}
+
 interface Contribution {
   /** The check this evidence came from; drives the Summary row selection. */
   signal: SignalName;
@@ -50,10 +58,11 @@ interface Contribution {
    * How the one-line summary names this evidence. "source" subjects are
    * reputation sources that flagged the link ("7 VirusTotal engines");
    * "sign" subjects are warning signs found in the link itself ("a newly
-   * registered domain"). Contributions sharing a group collapse to the
+   * registered domain"), always a singular phrase, so one sign "makes" and
+   * several "make". Contributions sharing a group collapse to the
    * highest-scoring subject. Negative (exculpatory) evidence has none.
    */
-  subject?: { text: string; kind: "source" | "sign"; group: string };
+  subject?: Subject;
 }
 
 /** What a scorer returns; `collectContributions` tags it with its signal. */
@@ -478,6 +487,11 @@ function scoreMlEnsemble(signals: SignalResults): ScoredItem[] {
 
   const contributions: ScoredItem[] = [];
   const consensusReason = (signal.data.reasons ?? []).find(Boolean);
+  // Whichever member flagged it; the check's own name when neither did and
+  // only their combined reading does.
+  const members = patternFlaggedBy(signal.data);
+  const flaggedBy = members.length > 0 ? members : ["the link pattern model"];
+  const subject: Subject = { text: flaggedBy, kind: "source", group: "ml" };
 
   if (signal.data.consensusLabel === "malicious") {
     contributions.push({
@@ -485,18 +499,19 @@ function scoreMlEnsemble(signals: SignalResults): ScoredItem[] {
       category: "Behavioral Model",
       reason:
         consensusReason ??
-        "The link pattern model flagged this link as malicious.",
+        `${capitalize(formatList(flaggedBy))} flagged this link as malicious.`,
       quality: "medium",
-      subject: { text: "the link pattern model", kind: "source", group: "ml" },
+      subject,
     });
   } else if (signal.data.consensusLabel === "risky") {
     contributions.push({
       score: Math.round(signal.data.consensusScore * 16),
       category: "Behavioral Model",
       reason:
-        consensusReason ?? "The link pattern model found this link risky.",
+        consensusReason ??
+        `${capitalize(formatList(flaggedBy))} found this link risky.`,
       quality: "medium",
-      subject: { text: "the link pattern model", kind: "source", group: "ml" },
+      subject,
     });
   }
 
@@ -585,11 +600,17 @@ function scoreDns(signals: SignalResults): ScoredItem[] {
     quality: "low" as const,
     subject: anomaly.includes("punycode")
       ? {
-          text: "a look-alike domain name",
+          // How the name is written, not what it imitates: "look-alike" is
+          // the link anatomy's finding.
+          text: "a name written in punycode",
           kind: "sign" as const,
           group: "dns-punycode",
         }
-      : { text: "unusual DNS records", kind: "sign" as const, group: "dns" },
+      : {
+          text: "an unusual set of DNS records",
+          kind: "sign" as const,
+          group: "dns",
+        },
   }));
 }
 
@@ -692,7 +713,10 @@ function scoreRedirects(signals: SignalResults): ScoredItem[] {
             : `The final page embeds ${countOf(content.iframeCount, "iframe")}.`,
         quality: "low",
         subject: {
-          text: "hidden embedded frames",
+          text:
+            content.hiddenIframeCount >= 1
+              ? `a page with ${countOf(content.hiddenIframeCount, "hidden frame")}`
+              : `a page with ${countOf(content.iframeCount, "embedded frame")}`,
           kind: "sign",
           group: "page-iframes",
         },
@@ -1184,8 +1208,8 @@ function buildSummary(
       (subject) => subject.kind === "sign" && subject.score > weakestSource,
     )
     .slice(0, SUMMARY_SUBJECT_LIMIT);
-  const named = (subjects: readonly { text: string }[]) =>
-    formatList(subjects.map((subject) => subject.text));
+  const named = (subjects: readonly Pick<Subject, "text">[]) =>
+    formatList(subjects.flatMap((subject) => subject.text));
   const signsMake = `${named(signs)} ${signs.length === 1 ? "makes" : "make"}`;
 
   if (signs.length > 0 && sources.length > 0) {
@@ -1210,7 +1234,7 @@ function buildSummary(
 function summarySubjects(contributions: Contribution[]) {
   const byGroup = new Map<
     string,
-    { text: string; kind: "source" | "sign"; score: number; top: number }
+    Pick<Subject, "text" | "kind"> & { score: number; top: number }
   >();
 
   for (const item of contributions) {

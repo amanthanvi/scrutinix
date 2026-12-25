@@ -1112,11 +1112,11 @@ describe("verdict copy", () => {
     );
 
     expect(buildThreatAssessment(signals).threatInfo?.summary).toBe(
-      "An invalid certificate makes this link look risky, and the link pattern model flagged it.",
+      "An invalid certificate makes this link look risky, and the structure checks flagged it.",
     );
 
     // A stronger source leads, but the certificate (28) still outweighs
-    // the link pattern model (about 11), so it isn't dropped while the
+    // the structure checks (about 11), so it isn't dropped while the
     // weaker source is named.
     withSafeBrowsing(signals, ["MALWARE"], {
       checkedAt: "2026-10-25T00:00:00.000Z",
@@ -1124,7 +1124,7 @@ describe("verdict copy", () => {
     });
     const listed = buildThreatAssessment(signals).threatInfo;
     expect(listed?.summary).toBe(
-      "Google Safe Browsing and the link pattern model flagged this link, and an invalid certificate makes it look risky too.",
+      "Google Safe Browsing and the structure checks flagged this link, and an invalid certificate makes it look risky too.",
     );
 
     // A source that outweighs the signs still leads alone, by everything
@@ -1138,6 +1138,101 @@ describe("verdict copy", () => {
     expect(assessment.threatInfo?.summary).toBe(
       "1 VirusTotal engine flagged this link.",
     );
+  });
+
+  it("credits only the pattern member that flagged the link", () => {
+    const summaryFor = (
+      model: ClassificationFinding["label"] | null,
+      structure: ClassificationFinding["label"],
+      listed = false,
+    ) => {
+      const signals = createPendingSignalResults();
+      withMlEnsemble(signals, {
+        transformerModel: model && { label: model },
+        lexicalModel: { label: structure },
+        consensusLabel: "malicious",
+        consensusScore: 0.8,
+        reasons: [],
+      });
+      if (listed) withSafeBrowsing(signals, ["MALWARE"]);
+      const info = buildThreatAssessment(signals).threatInfo;
+      return [info?.summary, info?.reasons.at(listed ? 1 : 0)];
+    };
+
+    // https://1.2.3.4:8443/x.sh: the model reads it as normal, or never ran.
+    for (const model of ["benign", null] as const) {
+      expect(summaryFor(model, "malicious")).toEqual([
+        "The structure checks flagged this link.",
+        "The structure checks flagged this link as malicious.",
+      ]);
+    }
+    expect(summaryFor("malicious", "benign")).toEqual([
+      "The link pattern model flagged this link.",
+      "The link pattern model flagged this link as malicious.",
+    ]);
+    expect(summaryFor("malicious", "risky")).toEqual([
+      "The link pattern model and the structure checks flagged this link.",
+      "The link pattern model and the structure checks flagged this link as malicious.",
+    ]);
+    // One list, never "A and B and C".
+    expect(summaryFor("malicious", "risky", true)[0]).toBe(
+      "Google Safe Browsing, the link pattern model, and the structure checks flagged this link.",
+    );
+  });
+
+  it("names a sign only as far as the check saw it, in the singular", () => {
+    /** A redirect to another site whose page holds these frames. */
+    const framed = (iframeCount: number, hiddenIframeCount: number) => {
+      const signals = cleanSignals();
+      withDomainAge(signals, 10);
+      withLureRedirect(signals);
+      Object.assign(signals.redirectChain.data!.content!, {
+        iframeCount,
+        hiddenIframeCount,
+      });
+      signals.redirectChain.data!.hops = [
+        {
+          url: "https://short.example/a",
+          status: 302,
+          location: "https://lure.example/landing",
+        },
+        { url: "https://lure.example/landing", status: 200 },
+      ];
+      signals.redirectChain.data!.finalUrl = "https://lure.example/landing";
+      return signals;
+    };
+    // Three ordinary video embeds: nothing is hidden.
+    expect(buildThreatAssessment(framed(3, 0)).threatInfo?.summary).toBe(
+      "A domain less than a month old, a redirect to a different site, and a page with 3 embedded frames make this link look risky.",
+    );
+    expect(buildThreatAssessment(framed(2, 2)).threatInfo?.summary).toBe(
+      "A domain less than a month old, a redirect to a different site, and a page with 2 hidden frames make this link look risky.",
+    );
+
+    // Alone beside a source, the sign takes a singular verb.
+    const lone = createPendingSignalResults();
+    withVirusTotal(lone, { malicious: 1 });
+    withMlEnsemble(lone, {
+      lexicalModel: { label: "risky" },
+      consensusScore: 0.42,
+      reasons: [],
+    });
+    withRedirectChain(lone, {
+      content: analyzePageContent(
+        '<iframe src="https://a.example/" style="display:none"></iframe>',
+        "https://example.com/",
+      ),
+    });
+    expect(buildThreatAssessment(lone).threatInfo?.summary).toBe(
+      "1 VirusTotal engine and the structure checks flagged this link, and a page with 1 hidden frame makes it look risky too.",
+    );
+
+    // Punycode is only how the name is written: no check found a look-alike.
+    const punycode = framed(0, 0);
+    withDns(punycode, { anomalies: ["The hostname uses punycode encoding."] });
+    const summary = buildThreatAssessment(punycode).threatInfo?.summary;
+    expect(summary).toContain("a name written in punycode");
+    expect(summary).not.toMatch(/look-alike/i);
   });
 
   it("tailors what to do to the threat the lists name", () => {

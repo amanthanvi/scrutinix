@@ -203,16 +203,17 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
       {
         id: "ml-malicious",
         check: "mlEnsemble",
-        finding: "The link pattern model calls it malicious",
+        finding:
+          "The link pattern model and the structure checks together read it as malicious",
         points:
-          "45 × the score the model and the structure checks give together (0 to 1), rounded, but at least 25",
+          "45 × the score they give together (0 to 1), rounded, but at least 25",
       },
       {
         id: "ml-risky",
         check: "mlEnsemble",
-        finding: "The link pattern model calls it risky",
-        points:
-          "16 × the score the model and the structure checks give together, rounded",
+        finding:
+          "The link pattern model and the structure checks together read it as risky",
+        points: "16 × the score they give together, rounded",
       },
       {
         id: "cert-invalid",
@@ -253,7 +254,7 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
         check: "dns",
         finding: "The name is punycode, which can hide look-alike letters",
         points: "8",
-        weak: "unusual DNS records",
+        weak: "a punycode name",
       },
       {
         id: "dns-addresses",
