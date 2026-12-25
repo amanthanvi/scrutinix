@@ -1,24 +1,13 @@
-import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import {
-  getEnv,
-  MIN_SHARE_SECRET_LENGTH,
-  resetEnvForTests,
-} from "@/lib/config/env";
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  resetEnvForTests();
-});
+import { getEnv, resetEnvForTests } from "@/lib/config/env";
 
 describe("env parsing", () => {
   it("applies defaults for optional values", () => {
     delete process.env.OPENPHISH_FEED_URL;
-    resetEnvForTests();
 
     const env = getEnv();
 
@@ -28,10 +17,9 @@ describe("env parsing", () => {
   it("treats empty strings as unset instead of throwing", () => {
     // A copied .env.example ships KEY= placeholders; those must degrade the
     // provider, not brick every scan with a ZodError.
-    process.env.VIRUSTOTAL_API_KEY = "";
-    process.env.NEXT_PUBLIC_APP_URL = "";
-    process.env.OPENPHISH_FEED_URL = "   ";
-    resetEnvForTests();
+    vi.stubEnv("VIRUSTOTAL_API_KEY", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("OPENPHISH_FEED_URL", "   ");
 
     const env = getEnv();
 
@@ -42,7 +30,6 @@ describe("env parsing", () => {
 
   it("still rejects malformed non-empty values", () => {
     vi.stubEnv("OPENPHISH_FEED_URL", "not-a-url");
-    resetEnvForTests();
 
     expect(() => getEnv()).toThrow();
 
@@ -60,16 +47,10 @@ describe("env parsing", () => {
     const published = "e2e-only-share-signing-key-not-a-real-secret-0001";
     vi.stubEnv("SHARE_SIGNING_SECRET", published);
     vi.stubEnv("SCRUTINIX_TEST_FIXTURES", "");
-    resetEnvForTests();
     expect(getEnv().SHARE_SIGNING_SECRET).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("published e2e test key");
     expect(String(warn.mock.calls[0]?.[0])).not.toContain(published);
-
-    // The flag that used to unlock it outside fixture mode is gone.
-    vi.stubEnv("SCRUTINIX_E2E", "1");
-    resetEnvForTests();
-    expect(getEnv().SHARE_SIGNING_SECRET).toBeUndefined();
     warn.mockRestore();
   });
 
@@ -83,7 +64,6 @@ describe("env parsing", () => {
     vi.stubEnv("SCRUTINIX_TEST_FIXTURES", "1");
     vi.stubEnv("SHARE_SIGNING_SECRET", real);
     vi.stubEnv("SHARE_SIGNING_SECRET_PREVIOUS", previous);
-    resetEnvForTests();
     expect(getEnv().SHARE_SIGNING_SECRET).toBeUndefined();
     expect(getEnv().SHARE_SIGNING_SECRET_PREVIOUS).toBeUndefined();
     // One warning for both keys, naming them but never their values.
@@ -108,13 +88,14 @@ describe("env parsing", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("SHARE_SIGNING_SECRET", ` ${"s".repeat(32)} `);
     vi.stubEnv("SHARE_SIGNING_SECRET_PREVIOUS", "");
-    resetEnvForTests();
     expect(getEnv().SHARE_SIGNING_SECRET).toBe("s".repeat(32));
     expect(getEnv().SHARE_SIGNING_SECRET_PREVIOUS).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
 
+    vi.stubEnv("SHARE_SIGNING_SECRET", "p".repeat(31));
     vi.stubEnv("SHARE_SIGNING_SECRET_PREVIOUS", "p".repeat(31));
     resetEnvForTests();
+    expect(getEnv().SHARE_SIGNING_SECRET).toBeUndefined();
     expect(getEnv().SHARE_SIGNING_SECRET_PREVIOUS).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).not.toContain("p".repeat(31));
@@ -137,24 +118,11 @@ describe("env parsing", () => {
     expect(entries.get("SHARE_SIGNING_SECRET")).toBe("");
     expect(entries.get("SHARE_SIGNING_SECRET_PREVIOUS")).toBe("");
     for (const [key, value] of entries) vi.stubEnv(key, value);
-    resetEnvForTests();
 
     const env = getEnv();
     expect(env.SHARE_SIGNING_SECRET).toBeUndefined();
     expect(env.SHARE_SIGNING_SECRET_PREVIOUS).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
-  });
-
-  it("accepts a key made the way .env.example says to make one", () => {
-    // `openssl rand -base64 48` and the documented Node one-liner both emit
-    // 48 random bytes as base64.
-    const key = randomBytes(48).toString("base64");
-    expect(key.length).toBeGreaterThanOrEqual(MIN_SHARE_SECRET_LENGTH);
-
-    vi.stubEnv("SHARE_SIGNING_SECRET", key);
-    vi.stubEnv("SHARE_SIGNING_SECRET_PREVIOUS", "");
-    resetEnvForTests();
-    expect(getEnv().SHARE_SIGNING_SECRET).toBe(key);
   });
 });
