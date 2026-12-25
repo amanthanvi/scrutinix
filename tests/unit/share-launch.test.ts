@@ -93,6 +93,8 @@ describe("extractSharedLink", () => {
     // Browsers read "。" between the names of a site as a dot.
     ["点击 https://bit。ly/abc 领取", "https://bit.ly/abc"],
     ["https://www。evil.com。cn/x", "https://www.evil.com.cn/x"],
+    ["见 https://例子。公司.cn/x 谢谢", "https://xn--fsqu00a.xn--55qx5d.cn/x"],
+    ["请看 https://a.example。谢谢你", "https://a.example/"],
     // One link and nothing else is taken as written, marks and all.
     [
       "https://a.example/けいおん！",

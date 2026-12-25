@@ -385,6 +385,9 @@ describe("analyzePageContent", () => {
       "&constructor; &unknown; AT&T",
     );
     expect(title("a&#0;b&#x110000;c&#xD800;d")).toBe("a\ufffdb\ufffdc\ufffdd");
+    expect(title("Price &#128;10 &#x96; today&#146;s")).toBe(
+      "Price €10 – today’s",
+    );
   });
 
   it("does not report a page that refreshes to its own address as moving on", () => {
