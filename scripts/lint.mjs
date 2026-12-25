@@ -160,13 +160,14 @@ async function main() {
   }
 
   // A file with an error or a warning is linted, and reported, every time.
-  mkdirSync(path.dirname(CACHE), { recursive: true });
-  writeFileSync(
-    CACHE,
-    JSON.stringify(
-      Object.fromEntries([...keys].filter(([file]) => !unclean.has(file))),
-    ),
+  // So is one that changed, or whose imports did, while ESLint ran: what it
+  // read may not be what the key describes.
+  const after = stale.length > 0 ? lintKeys(root, files) : keys;
+  const settled = [...keys].filter(
+    ([file, key]) => !unclean.has(file) && after.get(file) === key,
   );
+  mkdirSync(path.dirname(CACHE), { recursive: true });
+  writeFileSync(CACHE, JSON.stringify(Object.fromEntries(settled)));
   console.log(
     `Linted ${stale.length} of ${files.length} files. The rest are unchanged since they passed.`,
   );
