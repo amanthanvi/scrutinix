@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 
 const HOST = "127.0.0.1";
 // E2E_PORT lets parallel worktrees run the suite side by side.
@@ -38,6 +39,12 @@ if (fixtures) {
   childEnv.UPSTASH_REDIS_REST_TOKEN = "";
   childEnv.KV_REST_API_URL = "";
   childEnv.KV_REST_API_TOKEN = "";
+}
+
+// Another worktree's server would answer the readiness check below.
+if (!(await portIsFree())) {
+  console.error(`${HOST}:${PORT} is in use. Set E2E_PORT to a free port.`);
+  process.exit(1);
 }
 
 // CI builds once in its own step and sets SKIP_BUILD=1.
@@ -114,6 +121,9 @@ const testRunner = spawn(
   },
 );
 
+// Cancelled, or the server died: don't leave Playwright and its browsers.
+process.once("exit", () => testRunner.kill("SIGTERM"));
+
 const testExitCode = await new Promise((resolve) => {
   testRunner.once("exit", (code) => {
     resolve(code ?? 1);
@@ -122,6 +132,14 @@ const testExitCode = await new Promise((resolve) => {
 
 cleanup();
 process.exit(testExitCode);
+
+function portIsFree() {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(Number(PORT), HOST, () => probe.close(() => resolve(true)));
+  });
+}
 
 async function waitForServer() {
   const startedAt = Date.now();

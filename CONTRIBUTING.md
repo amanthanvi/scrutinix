@@ -27,9 +27,11 @@ Run the narrowest relevant check first, then broaden if the change warrants it.
 
 ```bash
 npm run lint
+npm run format:check
 npm run typecheck
 npm run test:unit -- --run
 npm run test:integration -- --run
+npm run test:dom -- --run
 npm run test:e2e -- --grep @smoke
 npm run build
 npm run lighthouse
@@ -54,6 +56,8 @@ its Chromium executable is provisioned explicitly by the workflow.
 
 - Write a clear title and summary.
 - Include verification steps and outcomes.
+- Add a `### Proof` section that quotes the full 40-character SHA of the head
+  commit. The Proof check fails without it. Update the SHA after each push.
 - Call out any user-visible behavior changes, provider caveats, or migration
   concerns.
 - Add screenshots only when the UI materially changes.

@@ -1,6 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
-import { appendFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import semver from "semver";
 
@@ -47,7 +52,11 @@ const REQUIRED_FIELDS = ["id", "package", "reviewed", "expires", "reason"];
 // REQUIRED_FIELDS. Empty is the healthy state.
 const ACCEPTED_ADVISORIES = [];
 
-await main();
+// Compare real paths: through a symlink the two differ, and the gate would
+// pass without running.
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
 
 async function main() {
   // A malformed exception must never fail open. An unparsable or absent
@@ -83,11 +92,7 @@ async function main() {
   );
   const accepted = blocking.filter((advisory) => acceptedById.has(advisory.id));
 
-  // An accepted entry that no longer matches anything means the advisory was
-  // withdrawn, downgraded, or fixed. Fail so the exception gets deleted.
-  const stale = ACCEPTED_ADVISORIES.filter(
-    (entry) => !advisories.has(entry.id),
-  );
+  const stale = staleExceptions(ACCEPTED_ADVISORIES, blocking);
 
   const expired = [];
   const expiringSoon = [];
@@ -113,7 +118,7 @@ async function main() {
   const registrySkips = [];
 
   for (const advisory of accepted) {
-    const outcome = await findPublishedFix(advisory);
+    const outcome = await findPublishedFix(advisory, lockedPackages());
 
     if (outcome.skipped) {
       registrySkips.push({ advisory, reason: outcome.reason });
@@ -211,7 +216,8 @@ function render(state) {
 
   for (const entry of stale) {
     console.error(
-      `STALE     ${entry.id} (${entry.package}) no longer matches any advisory.`,
+      `STALE     ${entry.id} (${entry.package}) no longer matches any advisory at ` +
+        `${THRESHOLD} or above.`,
     );
     console.error(
       "          Remove it from ACCEPTED_ADVISORIES in scripts/audit-gate.mjs.",
@@ -325,7 +331,7 @@ function publishReport(state) {
   for (const entry of stale) {
     lines.push(
       `- **Stale exception** \`${entry.id}\` (${entry.package}) matches no ` +
-        "advisory. Remove it.",
+        `advisory at ${THRESHOLD} or above. Remove it.`,
     );
   }
 
@@ -394,6 +400,9 @@ function collectAdvisories(auditReport) {
           title: via.title ?? "(no title reported)",
           url: typeof via.url === "string" ? via.url : "",
           range: typeof via.range === "string" ? via.range : "",
+          nodes:
+            auditReport.vulnerabilities[via.name ?? vulnerability.name]
+              ?.nodes ?? [],
           fixAvailable: vulnerability.fixAvailable,
         });
       }
@@ -403,9 +412,16 @@ function collectAdvisories(auditReport) {
   return found;
 }
 
-// Returns the lowest published version that escapes the advisory's vulnerable
-// range, or a `skipped` marker when the registry cannot be consulted.
-async function findPublishedFix(advisory) {
+// An accepted entry with no advisory at or above THRESHOLD was withdrawn,
+// downgraded, or fixed. Fail so the exception gets deleted.
+export function staleExceptions(accepted, blocking) {
+  const ids = new Set(blocking.map((advisory) => advisory.id));
+  return accepted.filter((entry) => !ids.has(entry.id));
+}
+
+// Returns the lowest published version that fixes every installed copy
+// without a downgrade, or a `skipped` marker when that cannot be told.
+export async function findPublishedFix(advisory, packages) {
   if (process.env.AUDIT_GATE_SKIP_REGISTRY === "1") {
     return { skipped: true, reason: "AUDIT_GATE_SKIP_REGISTRY=1" };
   }
@@ -414,7 +430,12 @@ async function findPublishedFix(advisory) {
     return { skipped: true, reason: "advisory reported no usable range" };
   }
 
-  const installed = installedVersion(advisory.package);
+  // Without it, a release below the vulnerable range would look like a fix.
+  const installed = highestAffected(advisory, packages);
+  if (installed === null) {
+    return { skipped: true, reason: "could not read the installed version" };
+  }
+
   let document;
 
   try {
@@ -460,7 +481,7 @@ async function findPublishedFix(advisory) {
       }
       // Older than what is installed: a downgrade, which npm already offers
       // and which this gate exists to avoid recommending blindly.
-      return installed === null || semver.gt(version, installed);
+      return semver.gt(version, installed);
     })
     .map(([version]) => version);
 
@@ -471,13 +492,17 @@ async function findPublishedFix(advisory) {
   return { version: candidates.sort(semver.compare)[0] };
 }
 
-function installedVersion(packageName) {
-  try {
-    const require = createRequire(import.meta.url);
-    return require(`${packageName}/package.json`).version ?? null;
-  } catch {
-    return null;
-  }
+// npm audit names each affected copy by its path, which is its key in the
+// lockfile. A copy can be nested, or hide its package.json from `require`.
+function highestAffected(advisory, packages) {
+  const versions = advisory.nodes
+    .map((node) => packages[node]?.version)
+    .filter((version) => semver.satisfies(version, advisory.range));
+  return versions.sort(semver.rcompare)[0] ?? null;
+}
+
+function lockedPackages() {
+  return JSON.parse(readFileSync("package-lock.json", "utf8")).packages ?? {};
 }
 
 function runAudit() {

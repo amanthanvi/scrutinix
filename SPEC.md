@@ -5,7 +5,7 @@
 - The scanner uses offline fixtures for local verification. Section 8 covers deployment and the storage requirements for rollback.
 - Rationale: the audit confirmed meaningful drift between docs and code, including missing batch API support, no test harness, vulnerable production dependencies, missing metadata assets, and misleading error-to-threat behavior.
 - Toolchain decision: the current implementation targets `next@16.5.3`, `react@19.3.1`, and Node `24.x` for local development, CI, and Vercel deployment; `@types/node` stays on the same major and a unit guard enforces the contract.
-- Native-runtime decision: `onnxruntime-node` is the only explicitly approved install script because the bundled local classifier requires its platform binary.
+- Native-runtime decision: `package.json` denies `onnxruntime-node`'s install script (`allowScripts`). The npm package already contains the CPU binding and library the classifier loads. On Linux x64 the script only adds about 250 MB of GPU libraries.
 - Linting decision: use ESLint 10 directly with peer-compatible Next.js, React, hooks, TypeScript, and JSX accessibility plugins; do not use `next lint` or the ESLint 9-only `eslint-config-next` dependency graph.
 - Streaming decision: API responses stream `application/x-ndjson` over `fetch`, not SSE.
 - Framework decision: Next.js 16 deprecates `middleware.ts`, so request gating is implemented in `proxy.ts`.
@@ -19,7 +19,7 @@
   - Use the free OpenPhish community TXT feed for phishing-feed coverage instead of the removed PhishTank path.
   - Extend feed coverage with ThreatFox (reusing the URLhaus `Auth-Key`) and Spamhaus DBL / SURBL DNSBL lookups over plain DNS, treating sentinel/blocked-resolver responses as unavailable rather than clean. With `SPAMHAUS_DQS_KEY` set, query DBL through the Spamhaus Data Query Service (`<domain>.<key>.dbl.dq.spamhaus.net`); every 127.255.255.0/24 answer, including disabled-key codes, is unavailable, never a listing.
 - Runtime decision:
-  - Redirect tracing should not fail on invalid certificate chains that are already reported by the SSL signal; trace redirects through header-only Node HTTP(S) requests with relaxed certificate validation.
+  - Redirect tracing should not fail on invalid certificate chains that are already reported by the SSL signal; trace redirects through Node HTTP(S) GET requests with relaxed certificate validation. Read only the headers of a redirect or a non-HTML response. Read at most 64 KiB, within 3 seconds, of a final HTML page for the page checks.
   - The TLS check reads an https:// link's own host and port. For an http:// link it shares the scan's one redirect-chain run and reads the certificate at the first HTTPS address the chain reaches (http://github.com → github.com:443), the one a visitor's browser checks. A chain that answers and never reaches HTTPS still has the link's own host on 443 in a visitor's path when the link names no port: browsers that try HTTPS first (Chrome's HTTPS-Upgrades, on by default since Chrome 115) ask there and fall back to HTTP when that fails, within 3 seconds. So the check asks too, within the same 3 seconds: a certificate a browser accepts (trusted, or one whose chain couldn't be fully verified) is stated with a note that the link itself stays on HTTP, and the HTTPS question says the site also answers over HTTPS (not that a browser will use it: a site whose HTTPS sends visitors back to HTTP, like http.badssl.com, makes Chrome fall back). Anything else (refused, no TLS, a certificate error, no answer in time), or a link that names its port, has no certificate in its path: the check reports `noHttps` ("This link never moves to HTTPS, so there's no certificate to check."), draws its cell as didn't apply, counts as a check that didn't apply in confidence, and is not lost coverage, so the result stays complete and cacheable. A certificate error there is not scored: the browser falls back to plain HTTP and never meets it. A chain that answered on HTTP and then stopped short reads nothing (it never showed where a visitor ends up); only a chain that never answered falls back to the link's own host on its named port, else 443. A certificate read on another registered domain carries `otherSite` (and a note naming it, never a limitation), its problem and the HTTPS answer name it ("The certificate at landing.example has expired."), and its age is never paired with the link's domain age for the fresh-setup rule. Port 80 is never probed for TLS; a host that answers a TLS hello in plain HTTP (`ERR_SSL_WRONG_VERSION_NUMBER`) is a finding ("The host answered on port N without TLS."), not a probe failure.
   - Resolve registrable domains with the Public Suffix List and private suffixes enabled so reputation, DNSBL, and redirect comparisons preserve tenant boundaries on shared hosting platforms; keep ThreatFox IOC scoring bound to the exact scanned hostname so sibling tenants cannot contaminate one another, and let a ThreatFox URL IOC convict only that exact URL - elsewhere on the host it corroborates at host-level weight, so path tenants on shared hosts (github.com) cannot contaminate one another either. On known path-tenanted platforms (`lib/domain/shared-platforms.ts`) host-level listings from any feed are recorded as observations and only exact-URL evidence scores; such hosts also get no registration-age discount and no clean-feed confidence credit. Transient DNSBL self-test failures are retried after a minute rather than cached for six hours.
   - Treat Public Suffix List updates as security-sensitive data changes: every private rule changed by the adopted `tldts` release must have an explicit registrable-domain regression case.
@@ -34,7 +34,7 @@
   - The header carries the lighthouse, wordmark, About and Privacy links, and theme switch. The opening view offers Single and Batch modes. Show the outside-service notice when the visitor opens Public links only or enters a link. Keep the notice in the accessible description of the submit action. The visitor can review the address and expand the private-link examples. Never show a threat level for an unchecked link.
   - Keep the scanner in one centered column. The question “Is this link what it says it is?” leads into a `47.5rem` form. Batch and initial history share this measure. The first scan folds the submitted field and puts Check another link beside Download, Share and Re-scan. Keep unsent drafts visible. A `52rem` report leads with the verdict, instruction and useful finding, followed by one highlighted address. Keep warnings visible. Open 8 checks for the labeled threat score and confidence where applicable, numbered index, five Summary answers or eight Full rows, and verdict details. Open a question for numbered sources and explanation. Fold history below fresh reports.
   - The harbor illustration and high clouds or stars follow the day or night theme and leave open sky behind the report. Use Newsreader for the question, verdict and section headings, system sans for instructions and answers, and system mono for URLs and data. Mark the registered domain in gold. Use color on the verdict word. A Safe look-alike uses caution ink. Honor reduced motion and forced colors. About and Privacy highlight the current section in a sticky index on wide screens and a sticky “On this page” disclosure on narrow ones. Expanded Full rows link directly to their scoring rules. Summary emphasizes citations that contributed to the score.
-  - Shared result links (`/?shared=…&sig=…`) carry an optional eight-severity signature and preview through a per-result image (`/og/result`), rendered from the link's own payload and never stored. The server builds the payload for every streamed result and signs it (HMAC-SHA256 over `"scrutinix-share-v1\n" + payload` with `SHARE_SIGNING_SECRET`, base64url); the page, its metadata, and the image state a verdict only for a payload that verifies. Unsigned, tampered, or unverifiable links (including links shared before signing, which change behaviour and now open neutral) keep the site's default title, description, and card, and open a neutral "Check this shared link yourself" view with Scrutinix's own link anatomy and "Scan this link". A signed Safe look-alike previews as "Look-alike of <brand>: <domain> — Scrutinix", never "Safe". The payload also signs the verdict's `basis` (`lib/domain/verdict-basis.ts`: the confidence label, whether the engine scored nothing, partial coverage, and a confirmed reputation hit), the facts the instruction is worded from, never the wording itself, so the shared band, the page description, and the card state the instruction the sender's band showed ("Looks safe to open.", "Don't open this link — it's a known threat."); a payload signed before the basis existed, or with a malformed one, keeps the hedged instruction ("Probably safe — still check who sent it.", a plain "Don't open this link."), and so does a history entry saved before it and shared again, whose stored payload has no basis. Shared results omit any comparison the sender entered. When the sender's browser couldn't load its look-alike check ("Unconfirmed", "Check the link's address before you open it."), the recipient gets Scrutinix's own server-side check of the address instead. The shared band leaves out a summary that only repeats its instruction ("No check flagged this link." under "Looks safe to open."), as the sender's band does. The basis adds about 170 characters to a link. A signed result is shown for 72 hours after its check (`SHARE_MAX_AGE`); older ones open the same neutral view, saying the shared result is more than 3 days old. The image route has its own rate-limit tier (30/min, 600/day per IP) and renders payloads up to 6,000 characters; larger, invalid, or unverified payloads redirect to the default card.
+  - Shared result links (`/?shared=…&sig=…`) carry an optional eight-severity signature and preview through a per-result image (`/og/result`), rendered from the link's own payload and never stored. The server builds the payload for every streamed result and signs it (HMAC-SHA256 over `"scrutinix-share-v1\n" + payload` with `SHARE_SIGNING_SECRET`, base64url); the page, its metadata, and the image state a verdict only for a payload that verifies. Unsigned, tampered, or unverifiable links (including links shared before signing, which change behaviour and now open neutral) keep the site's default title, description, and card, and open a neutral "Check this shared link yourself" view with Scrutinix's own link anatomy and "Scan this link". A signed Safe look-alike previews as "Look-alike of <brand>: <domain> — Scrutinix", never "Safe". The payload also signs the verdict's `basis` (`lib/domain/verdict-basis.ts`: the confidence label, whether the engine scored nothing, partial coverage, and a confirmed reputation hit), the facts the instruction is worded from, never the wording itself, so the shared band, the page description, and the card state the instruction the sender's band showed ("Looks safe to open.", "Don't open this link — it's a known threat."); a payload signed before the basis existed, or with a malformed one, keeps the hedged instruction ("Probably safe — still check who sent it.", a plain "Don't open this link."). Shared results omit any comparison the sender entered. When the sender's browser couldn't load its look-alike check ("Unconfirmed", "Check the link's address before you open it."), the recipient gets Scrutinix's own server-side check of the address instead. The shared band leaves out a summary that only repeats its instruction ("No check flagged this link." under "Looks safe to open."), as the sender's band does. The basis adds about 170 characters to a link. A signed result is shown for 72 hours after its check (`SHARE_MAX_AGE`); older ones open the same neutral view, saying the shared result is more than 3 days old. The image route has its own rate-limit tier (30/min, 600/day per IP) and renders payloads up to 6,000 characters; larger, invalid, or unverified payloads redirect to the default card.
   - Each numbered check prints its state beside the mark. The control name includes both visible lines and the accessible description supplies the detailed finding. Strip states are distinguished by shape as well as colour (flagged solid, caution hatched, found-nothing a thin dash, partial a short centered block, failed outline, didn't-apply dashed, running empty). Empty history draws nothing; the `Scan history` region stays as an empty landmark.
   - Anatomy on paste: as soon as the Single field holds a valid web link that isn't already on screen, the form shows the address with the registered domain highlighted and the parts labelled on request using Link parts. Keep any look-alike warning visible before submission, plus a quiet "Expecting a particular site?" field that compares a typed domain or link with the registered domain in the browser (an IP link's typed address is compared with its address directly) ("Matches paypal.com." / "This link belongs to secure-login.xyz, not paypal.com."; on a look-alike, whose anatomy already states the owner, the typed domain it spells out gets "No. The link only spells out paypal.com." and any other "No. This link doesn't belong to google.com.", so the owner is stated once); a brand name, in any script ("Сбербанк"), is never confirmed or denied (we don't know which domains a brand owns: live.com is Microsoft's), only answered with whose site it is and a request for the address; nothing is sent. Screen readers hear each part after its caption ("Registered domain: secure-login.xyz"), and a typed fragment ("#/login") shows in the page part though it is never scanned. Once that link's scan or result is on screen, the result's own anatomy takes over.
   - A paste into an empty or selected Single field can extract one explicit HTTP(S) link from up to 16,384 characters of prose locally. An untouched page also accepts a paste. Never auto-submit. Preserve multiline lists for Batch review and reject internal whitespace in submitted URLs. Encoded spaces still work. Warn about possible one-time links before Single, Batch or shared scans.
@@ -267,13 +267,13 @@ Both personas use the same tool. A **view mode toggle** (Summary / Full Report) 
 
 ```typescript
 interface AnalysisResult {
-  id: string; // unique scan ID (nanoid)
+  id: string; // unique scan ID (UUID)
   url: string; // normalized input URL
-  timestamp: string; // ISO 8601
   verdict: Verdict; // computed overall verdict
   signals: SignalResults; // per-source results
-  threatInfo: ThreatInfo | null; // only populated when verdict != 'safe'
-  metadata: ScanMetadata; // timing, cache hit, etc.
+  threatInfo: ThreatInfo | null; // null only when no check succeeded (verdict 'error')
+  metadata: ScanMetadata; // startedAt, completedAt, checkedAt, cache hit, etc.
+  share?: ResultShare; // signed share-link parts, added to streamed results
 }
 
 type Verdict =
@@ -327,7 +327,7 @@ interface ThreatFeedMatch {
 - `id` is unique per scan (not per URL — rescanning generates new ID)
 - `verdict` is always computed from available signals, never null
 - `signals` always contains all 8 keys, even if `status: 'error'`
-- `timestamp` is server-generated, never client-provided
+- The times in `metadata` are server-generated, never client-provided
 
 ### 4.3 Interfaces / API contracts
 
@@ -335,13 +335,15 @@ interface ThreatFeedMatch {
 
 ```
 Request:  { url: string }
-Response: ReadableStream<SignalUpdate | FinalResult>
+Response: ReadableStream<AnalyzeEvent>
 
-SignalUpdate: { type: 'signal', name: string, result: SignalResult<T> }
-FinalResult: { type: 'complete', result: AnalysisResult }
+AnalyzeEvent: { type: 'scan_started', scanId: string, url: string, cached: boolean, startedAt: string }
+            | { type: 'signal_result', name: SignalName, result: SignalResult<T> }
+            | { type: 'scan_complete', result: AnalysisResult }
+            | { type: 'scan_error', error: ApiError }
 ```
 
-Implementation note: wire format is newline-delimited JSON (`application/x-ndjson`) with discrete event envelopes such as `scan_started`, `signal_result`, `scan_complete`, and `scan_error`.
+Both routes send newline-delimited JSON (`application/x-ndjson`), one event per line. Ignore `{ type: 'keepalive' }` lines.
 
 **POST /api/analyze/batch**
 
@@ -365,8 +367,8 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 
 - **Source of truth:** Each scan is ephemeral server-side (computed, cached briefly, not persisted). Client-side IndexedDB is the only persistence layer
 - **Server cache:** LRU cache (200 items, 15-min TTL) keyed by normalized URL, with optional shared Redis. A completed scan updates the local cache before returning. Next.js tracks the best-effort write with `after` for up to one second so the verdict and next batch item can proceed. Another instance may miss until the write completes. Standalone callers await the bounded write. Shared Redis keys are hashed and namespaced by `VERCEL_ENV` (each preview commit separately; `local` off Vercel), so previews never answer production scans; rate-limit state stays shared. Only complete, non-partial results are eligible; error, warning-degraded composite, incomplete redirect, partial-failure, and aborted scans always trigger fresh work. Composite `warnings` and redirect terminal errors represent lost coverage; informational feed notes use `observations`
-- **Concurrency:** Enrichment pipeline runs all 8 sources via `Promise.allSettled()`. Batch mode uses a concurrency limiter (max 3 URLs in-flight simultaneously to stay within API quotas)
-- **Hazards:** VT rate limit (4 req/min on free tier) — queue VT calls with backoff. Bound bundled-model initialization to 10 seconds and each local inference to 2 seconds so cold starts cannot consume the full scan budget
+- **Concurrency:** All 8 checks run in parallel, and each turns its own failure into an `error` result. Batch mode uses a concurrency limiter (max 3 URLs in-flight simultaneously to stay within API quotas)
+- **Hazards:** VT rate limit (4 req/min on free tier). VT calls aren't queued; see §6.2 for how a 429 is retried. Bound bundled-model initialization to 10 seconds and each local inference to 2 seconds so cold starts cannot consume the full scan budget
 
 ### 4.5 Performance targets
 
@@ -421,29 +423,30 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 | Forged share link ("Safe: paypal.com") in a chat | Verdicts render only for server-signed payloads; others open neutral                                       |
 | A page or app making a visitor's browser scan    | Nothing scans on arrival: `?url=` and `POST /share` only fill in the field; a scan needs the visitor's tap |
 
-- **Audit/logging policy:** Log scan requests (URL hash only, not full URL) + response status + timing. Never log full URLs server-side (could contain PII in query params). The hosting platform's own request logs are outside this policy and can record page addresses, so a link carried in a page address (`/?url=`, including the `/share` redirect, and `?shared=` results) can appear there; `/privacy` says so.
+- **Audit/logging policy:** Log each completed uncached scan with its URL hash, scan ID, verdict and whether it was partial. Cache hits and timings aren't logged. Never log full URLs server-side (could contain PII in query params). The hosting platform's own request logs are outside this policy and can record page addresses, so a link carried in a page address (`/?url=`, including the `/share` redirect, and `?shared=` results) can appear there; `/privacy` says so.
 
 ## 6) Reliability & Failure Modes
 
 ### 6.1 Failure modes table
 
-| Failure                   | Detection                      | User Impact                   | System Behavior                                                        | Recovery                    | Blast Radius      |
-| ------------------------- | ------------------------------ | ----------------------------- | ---------------------------------------------------------------------- | --------------------------- | ----------------- |
-| VT API down/timeout       | HTTP error / 30s timeout       | Missing VT signal             | Signal row shows "unavailable"                                         | Full scan rerun             | Single signal     |
-| VT rate limit exceeded    | 429 response                   | Delayed/missing VT signal     | Surface partial coverage and keep verdict provisional                  | Retry after cooldown window | VT signal only    |
-| Local model load slow     | Classifier budget exhausted    | Delayed/partial ML signal     | Lexical scorer still returns a partial ML result                       | Full scan rerun             | ML signal only    |
-| Local model unavailable   | Init or inference error        | Reduced ML coverage           | Local-model warning; lexical scorer still contributes                  | Full scan rerun             | ML signal         |
-| Google Safe Browsing down | HTTP error                     | Missing GSB signal            | Signal row shows "unavailable"                                         | Full scan rerun             | Single signal     |
-| DNS resolution failure    | Lookup error / bounded timeout | Reduced DNS coverage          | Prefer a caveat or unavailable state over a threat-colored failure     | None needed                 | DNS signal        |
-| SSL handshake failure     | Connection error               | Reduced TLS coverage          | Prefer validation-state or unavailable state without inventing malware | None needed                 | SSL signal        |
-| WHOIS lookup failure      | API error / timeout            | Reduced registration coverage | Show caveat / unavailable / skipped as appropriate                     | Full scan rerun             | WHOIS signal      |
-| All sources fail          | All signals error              | No useful analysis            | Show error state with a full rerun path                                | Full retry                  | Complete          |
-| Vercel function timeout   | 10s edge / 60s serverless      | Partial results               | Stream whatever completed before timeout                               | Retry                       | Depends on timing |
+| Failure                   | Detection                                     | User Impact                   | System Behavior                                                                        | Recovery                    | Blast Radius      |
+| ------------------------- | --------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------- | --------------------------- | ----------------- |
+| VT API down/timeout       | HTTP error / 25s request or 45s total timeout | Missing VT signal             | Signal row shows "Couldn't run" and the reason                                         | Full scan rerun             | Single signal     |
+| VT rate limit exceeded    | 429 response                                  | Delayed/missing VT signal     | Retry up to 3 times (§6.2), then surface partial coverage and keep verdict provisional | Retry after cooldown window | VT signal only    |
+| Local model load slow     | Classifier budget exhausted                   | Delayed/partial ML signal     | Lexical scorer still returns a partial ML result                                       | Full scan rerun             | ML signal only    |
+| Local model unavailable   | Init or inference error                       | Reduced ML coverage           | Local-model warning; lexical scorer still contributes                                  | Full scan rerun             | ML signal         |
+| Google Safe Browsing down | HTTP error / 8s timeout                       | Missing GSB signal            | Signal row shows "Couldn't run" and the reason                                         | Full scan rerun             | Single signal     |
+| DNS resolution failure    | Lookup error / bounded timeout                | Reduced DNS coverage          | Prefer a caveat or unavailable state over a threat-colored failure                     | None needed                 | DNS signal        |
+| SSL handshake failure     | Connection error                              | Reduced TLS coverage          | Prefer validation-state or unavailable state without inventing malware                 | None needed                 | SSL signal        |
+| WHOIS lookup failure      | API error / timeout                           | Reduced registration coverage | Show caveat / unavailable / skipped as appropriate                                     | Full scan rerun             | WHOIS signal      |
+| All sources fail          | All signals error                             | No useful analysis            | Show error state with a full rerun path                                                | Full retry                  | Complete          |
+| Scan budget exhausted     | 60s per link (`SCAN_BUDGET_MS`)               | Partial results               | Unfinished checks fail; the verdict uses the rest                                      | Retry                       | Depends on timing |
 
 ### 6.2 Retries/timeouts/circuit breakers
 
-- **Per-source timeout:** 30s for external APIs, 10s for self-computed signals
-- **Auto-retry:** None in the current UI contract; failures surface directly so users understand coverage gaps immediately
+- **Per-source timeout:** 8s per external request unless the provider sets its own. VirusTotal gets 25s per request and 45s in total, and ThreatFox 5s. DNSBL and Team Cymru queries get 2s. The certificate and redirect checks each get 12s
+- **Scan and function limits:** Each link gets 60s (`SCAN_BUDGET_MS`). The routes export `maxDuration` 120s (single) and 300s (batch). Ten slow links, three at a time, can stream for about 4 minutes, so a proxy in front of the batch route needs a longer limit than that
+- **Auto-retry:** A VirusTotal 429 is retried up to 3 times inside its 45s, after `Retry-After` when given. The app never re-runs a failed scan on its own
 - **Manual retry:** Re-run the full scan from the primary controls when coverage gaps matter
 - **No circuit breaker needed** — external APIs are independent, no cascading failure risk
 
@@ -455,10 +458,10 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 
 ## 7) Observability & Ops
 
-- **Logging:** Vercel function logs. Log: scan request count, per-source latency, error rates, rate limit hits. Do NOT log: full URLs, IP addresses, or raw query strings
-- **Metrics:** Vercel Analytics for web vitals + page views. Custom: scans/day, cache hit rate, per-source success rate, average scan latency
+- **Logging:** Vercel function logs. Log: completed uncached scans, failed checks, provider problems and rate-limiter degradation (not each 429). Do NOT log: full URLs, IP addresses, or raw query strings
+- **Metrics:** None. The site has no analytics or web-vitals script
 - **Alerts:** Vercel deployment notifications. Monitor VT quota usage via API dashboard
-- **Debugging:** Structured JSON logs with scan ID for request tracing. Each signal includes `durationMs` for latency debugging
+- **Debugging:** Structured JSON logs with scan ID for request tracing. Each signal in the API result includes `durationMs`
 
 ## 8) Rollout, Migration, Compatibility
 
@@ -485,7 +488,13 @@ Implementation note: every stream ends with one terminal event (`scan_complete`/
 
 ### Rolling back the scanner after the history upgrade
 
-1. Start a clean build from `f7640a8`. Keep the version 2 copies of
+For a regression introduced after #107, redeploy `62732b68` or `7f059576`.
+Both already read and write version 2. The steps below are only for going
+back further, to `f7640a8`.
+
+1. Start a clean build from `f7640a8`. Take every file and test named here
+   from `7f059576`. The copies on `main` import modules that `f7640a8`
+   lacks. Copy the version 2
    `lib/client/scan-history.ts`, `lib/client/result-validators.ts`,
    `hooks/use-scan-history.ts`, `components/scrutinix/history-section.tsx`
    and `components/scrutinix/history-panel.tsx`. Keep `historyTimeSchema`
@@ -521,12 +530,12 @@ Then Summary shows the verdict and the five questions (§2.5), Full Report shows
 **AC-3: Partial failure handling**
 Given a scan where VirusTotal times out but other sources succeed
 When results are displayed
-Then the VT card shows "unavailable", the verdict is computed from remaining signals, and the full-scan rerun control remains available
+Then the VirusTotal row reads "Couldn't run" with the reason, the verdict is computed from remaining signals, and the full-scan rerun control remains available
 
 **AC-4: Batch scan**
 Given the user switches to Batch tab and enters 5 URLs
 When they submit
-Then all 5 process concurrently, results stream in as each completes, and a summary grid shows final statuses
+Then up to 3 run at once, each row fills in as its scan completes, and the finished list shows every verdict
 
 **AC-5: Rate limiting**
 Given a client makes 11 requests within 1 minute
@@ -629,7 +638,7 @@ Then all content is readable and interactive without horizontal scrolling
 - Google Safe Browsing API free tier (10k req/day) is more than adequate
 - URLhaus, OpenPhish, ThreatFox, and DNSBL sources remain accessible enough for best-effort feed coverage
 - Vercel Hobby plan ($0) or Pro plan ($20/mo) covers compute needs
-- Self-computed signals (DNS, SSL, redirect) can execute within Vercel serverless function limits (60s timeout)
+- Self-computed signals (DNS, SSL, redirect) can execute within the 60s scan budget
 
 ### Open Questions
 

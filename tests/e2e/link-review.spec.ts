@@ -303,7 +303,8 @@ test("a different expected domain stays local to its report through Back and Re-
   await expect(band).toHaveAttribute("data-tone", "suspicious");
   await expect(band).toContainText("You expected expected.example.");
   await expect(band).toContainText("Your comparison stays in this tab.");
-  await expect(band.getByRole("meter")).toHaveCount(0);
+  await openChecks(page);
+  await expect(page.getByRole("meter")).toHaveCount(0);
   await expect(
     page.locator('section[aria-label="Results"] [aria-live]'),
   ).toContainText("Different site. You expected expected.example.");

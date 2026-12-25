@@ -11,7 +11,7 @@
  * `tests/unit/contrast.test.ts` imports `checkContrast` so the unit suite
  * fails whenever a token edit drops a pair below its threshold.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TEXT = 4.5;
@@ -199,7 +199,7 @@ export function checkContrast(
   return rows;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const rows = checkContrast();
   for (const row of rows) {
     console.log(
