@@ -45,10 +45,14 @@ export const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
   301, 302, 303, 307, 308,
 ]);
 
-/** Both URLs are absolute. Reloading the inspected page adds no destination. */
+/**
+ * Both URLs are absolute. Reloading the inspected page adds no destination,
+ * and a #fragment only names a place in it.
+ */
 export function pageForward(data: SignalPayloadMap["redirectChain"]) {
   const target = data.content?.metaRefreshTarget;
-  return target && target !== data.finalUrl ? target : null;
+  const pageOf = (url: string) => url.split("#", 1)[0];
+  return target && pageOf(target) !== pageOf(data.finalUrl) ? target : null;
 }
 
 /** A browser would continue beyond the response the scanner inspected. */

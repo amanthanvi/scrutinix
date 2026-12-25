@@ -137,6 +137,43 @@ describe("the redirect finding", () => {
       ),
     ).toBe("Resolved without redirects.");
   });
+
+  it("reads a refresh to another part of the same page as a reload", () => {
+    const refresh = (finalUrl: string, metaRefreshTarget: string) => {
+      const data = buildRedirectData({
+        finalUrl,
+        content: {
+          title: null,
+          crossOriginFormHosts: [],
+          passwordInputCount: 0,
+          iframeCount: 0,
+          hiddenIframeCount: 0,
+          obfuscationHints: [],
+          metaRefreshTarget,
+        },
+      });
+      return [
+        finding(data),
+        getSignalSeverity("success", data, "redirectChain"),
+      ];
+    };
+    const page = "https://landing.example/a?b=1";
+    for (const [finalUrl, target] of [
+      [page, `${page}#top`],
+      [`${page}#top`, page],
+      [`${page}#top`, `${page}#end`],
+    ] as const) {
+      expect(refresh(finalUrl, target), target).toEqual([
+        `1 redirect to ${finalUrl}.`,
+        "clear",
+      ]);
+    }
+    // Another query is another address, whatever the fragments.
+    expect(refresh(`${page}#top`, "https://landing.example/a#top")).toEqual([
+      "The page forwards to an address we didn't check.",
+      "neutral",
+    ]);
+  });
 });
 
 describe("getSignalDetailEntries", () => {
