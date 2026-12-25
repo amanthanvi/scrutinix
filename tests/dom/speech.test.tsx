@@ -364,7 +364,7 @@ describe("lists, rows, and cells", () => {
       expect(hover?.getAttribute("aria-hidden")).toBe("true");
     }
     expect(cells[0]?.querySelector("[title]")?.getAttribute("title")).toBe(
-      "VirusTotal: flagged the link",
+      "VirusTotal: Flagged",
     );
   });
 

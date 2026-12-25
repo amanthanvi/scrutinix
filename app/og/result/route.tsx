@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 
 import { CARD_SIZE, ResultCard } from "@/lib/og/cards";
 import { loadOgFonts } from "@/lib/og/fonts";
-import { sharedSnapshotRemainingMs } from "@/lib/domain/signal-signature";
+import { SHARE_MAX_AGE } from "@/lib/domain/signal-signature";
 import {
   SHARE_IMAGE_MAX_PAYLOAD,
   describeSharedSnapshot,
@@ -41,10 +41,8 @@ export async function GET(request: Request) {
 
   // Never cached past the snapshot's own three days, so no browser or CDN
   // serves the verdict after the page itself stops showing it.
-  const maxAge = Math.min(
-    3600,
-    Math.floor(sharedSnapshotRemainingMs(card.snapshot.capturedAt, now) / 1000),
-  );
+  const expiresAt = Date.parse(card.snapshot.capturedAt) + SHARE_MAX_AGE;
+  const maxAge = Math.min(3600, Math.floor((expiresAt - now) / 1000));
 
   const [fonts, waterline] = await Promise.all([
     loadOgFonts(),

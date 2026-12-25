@@ -18,10 +18,10 @@ import {
 import {
   CONFIDENCE,
   RULES,
-  SCORE_BANDS,
   SCORING_TABLES,
   type ScoringRow,
 } from "@/lib/domain/methodology";
+import { SCORE_BANDS } from "@/lib/domain/score-bands";
 import { signalLabels, signalNames, type SignalName } from "@/lib/domain/types";
 
 export const metadata: Metadata = {

@@ -1,5 +1,5 @@
 import { parse } from "tldts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { registrableDomainOf } from "@/lib/domain/link-anatomy";
@@ -26,7 +26,7 @@ import {
 } from "@/lib/domain/types";
 import {
   buildThreatAssessment,
-  getScoredFindings,
+  collectContributions,
   getScoredSignals,
 } from "@/lib/domain/verdict";
 import {
@@ -1258,14 +1258,14 @@ describe("copy hygiene", () => {
 });
 
 describe("every scored finding", () => {
-  // The fresh-certificate rule reads the clock when it scores.
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  /** What added score, by the group the one-line summary names it with. */
+  const getScoredFindings = (signals: SignalResults) =>
+    collectContributions(signals, NOW)
+      .filter((item) => item.score > 0)
+      .map((item) => ({
+        ...item,
+        group: item.subject?.group ?? item.category,
+      }));
 
   const answerOf = (question: SummaryQuestion) => question.answer ?? "";
   const statesReason = (question: SummaryQuestion, reason: string) =>

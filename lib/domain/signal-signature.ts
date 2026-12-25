@@ -8,33 +8,14 @@ import {
   type SignalResults,
   type SignalSignature,
 } from "@/lib/domain/types";
-import { getSignalSeverity, type Severity } from "@/lib/domain/signal-severity";
+import { getSignalSeverity } from "@/lib/domain/signal-severity";
 import { getVerdictBasis } from "@/lib/domain/verdict-basis";
 
 /**
- * The eight-cell strip's data: one severity per signal in fixed
- * `signalNames` order. The same signature drives the live strip, shared
- * snapshots, and their preview images.
- * Pure and isomorphic: no React, no Public Suffix List.
+ * One severity per signal, in fixed `signalNames` order: the live strip,
+ * shared snapshots and their preview images. No React, no Public Suffix
+ * List.
  */
-
-/**
- * Plain words for each step of the ramp, for cell titles and a shared
- * strip's spoken text ("VirusTotal: flagged the link"). The readings under
- * each cell, the live strip's names, and the /about legend are
- * `checkReadings` (`components/scrutinix/signal-cell.tsx`). "Couldn't run"
- * never reads as a bad certificate the way "failed" would.
- */
-export const severityWords: Record<Severity, string> = {
-  malicious: "flagged the link",
-  suspicious: "found a warning sign",
-  error: "couldn't run",
-  neutral: "gave a partial answer",
-  clear: "found nothing",
-  skipped: "didn't apply",
-  pending: "still running",
-};
-
 export function getSignalSignature(
   signals: SignalResults,
   scoredSignals: readonly SignalName[] | ReadonlySet<SignalName> = [],
@@ -114,7 +95,6 @@ export function encodeSharedSnapshot(snapshot: SharedSnapshot): string {
  * nothing the payload claims about it.
  */
 export interface SharedView {
-  /** The shared link. */
   url: string;
   /** Its anatomy, computed on the server with the Public Suffix List. */
   anatomy: LinkAnatomy;
@@ -140,20 +120,6 @@ export const SHARE_MAX_AGE_WORDS = `${SHARE_MAX_AGE / 86_400_000} days`;
 
 /** Clock skew tolerated for a check time slightly in the future. */
 const SHARE_FUTURE_SKEW = 5 * 60 * 1000;
-
-/**
- * How long, in milliseconds, a signed snapshot checked at `capturedAt` may
- * still be shown as of `now`; 0 once it has expired or can't be read.
- * Caches of anything drawn from it must not outlive this.
- */
-export function sharedSnapshotRemainingMs(
-  capturedAt: string,
-  now: number,
-): number {
-  const at = Date.parse(capturedAt);
-  if (!Number.isFinite(at) || !Number.isFinite(now)) return 0;
-  return Math.max(0, at + SHARE_MAX_AGE - now);
-}
 
 /**
  * Whether a signed snapshot's check time is within `SHARE_MAX_AGE` of

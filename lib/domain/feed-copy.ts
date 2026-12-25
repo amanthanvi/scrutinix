@@ -13,27 +13,17 @@ export const feedDisplayNames: Record<FeedId, string> = {
   surbl: "SURBL",
 };
 
-export function feedDisplayName(feed: string): string {
-  return feedDisplayNames[feed as FeedId] ?? feed;
-}
-
 /** Readable names for the raw threat-type tokens abuse.ch APIs return. */
 const threatTypeNames: Record<string, string> = {
   botnet_cc: "botnet command-and-control",
   payload_delivery: "malware delivery",
   payload: "a malware payload",
   cc_skimming: "card skimming",
-  malware_download: "malware download",
 };
 
 /** "payload_delivery" -> "malware delivery"; unknown tokens lose underscores. */
 export function humanizeThreatType(token: string): string {
-  const known = threatTypeNames[token.toLowerCase()];
-  if (known) {
-    return known;
-  }
-
-  return humanizeToken(token);
+  return threatTypeNames[token.toLowerCase()] ?? humanizeToken(token);
 }
 
 /** Last-resort rendering of an API enum: "SOME_NEW_TYPE" -> "some new type". */
@@ -81,6 +71,22 @@ export function isElsewhereOnHost(match: FeedMatch): boolean {
   );
 }
 
+/** "OpenPhish and URLhaus list other links on this site"; null for none. */
+export function describeElsewhereListings(
+  matches: readonly FeedMatch[],
+): string | null {
+  const feeds = [
+    ...new Set(
+      matches
+        .filter(isElsewhereOnHost)
+        .map((match) => feedDisplayNames[match.feed]),
+    ),
+  ];
+  return feeds.length > 0
+    ? `${formatList(feeds)} ${feeds.length === 1 ? "lists" : "list"} other links on this site`
+    : null;
+}
+
 /**
  * The ThreatFox clause body: "an indicator of malware delivery (AgentTesla)"
  * or "a threat indicator" when the IOC carries no usable type.
@@ -89,11 +95,9 @@ export function threatIndicatorPhrase(
   threatType: string | null,
   malware: string | null,
 ): string {
-  const kind =
-    threatType && threatType.toUpperCase() !== "IOC"
-      ? humanizeThreatType(threatType)
-      : null;
-  const base = kind ? `an indicator of ${kind}` : "a threat indicator";
+  const base = threatType
+    ? `an indicator of ${humanizeThreatType(threatType)}`
+    : "a threat indicator";
   return malware ? `${base} (${malware})` : base;
 }
 
@@ -147,7 +151,7 @@ export function feedMatchClause(match: FeedMatch): string {
 
 /** Full sentence: "URLhaus lists this link as a malware download." */
 export function describeFeedMatch(match: FeedMatch): string {
-  return `${feedDisplayName(match.feed)} ${feedMatchClause(match)}.`;
+  return `${feedDisplayNames[match.feed]} ${feedMatchClause(match)}.`;
 }
 
 /** The clause as a standalone sentence, for rows already labelled by feed. */

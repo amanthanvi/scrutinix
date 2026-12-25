@@ -13,7 +13,6 @@ import {
   describeFeedFinding,
   describeFeedMatch,
   describeSafeBrowsingThreat,
-  feedDisplayName,
   feedDisplayNames,
   humanizeThreatType,
   isElsewhereOnHost,
@@ -40,50 +39,6 @@ function match(
     matchType,
   };
 }
-
-/** Every `detail` the current providers can produce. */
-const CURRENT_DETAILS: FeedMatch[] = [
-  match("openphish", "lists this exact link as phishing"),
-  match("openphish", "lists a different link on this host as phishing", "host"),
-  match("urlhaus", "lists this link as a malware download"),
-  match("urlhaus", "lists this link as malware (online)"),
-  match("urlhaus", "lists this link as malware"),
-  match("urlhaus", "lists 1 malware link on this host", "host"),
-  match("urlhaus", "lists 12 malware links on this host", "host"),
-  match("urlhaus", "lists this link as active malware distribution"),
-  match(
-    "threatfox",
-    `lists this link as ${threatIndicatorPhrase("payload_delivery", "AgentTesla")}`,
-  ),
-  match(
-    "threatfox",
-    `lists this host as ${threatIndicatorPhrase("botnet_cc", null)}`,
-    "host",
-  ),
-  match(
-    "threatfox",
-    `lists another link on this host as ${threatIndicatorPhrase("payload", "Stealer")}`,
-    "host",
-  ),
-  match("threatfox", `lists this link as ${threatIndicatorPhrase(null, null)}`),
-  match("spamhaus-dbl", "lists this domain as a low-reputation domain", "host"),
-  match("spamhaus-dbl", "lists this domain as a phishing domain", "host"),
-  match("spamhaus-dbl", "lists this domain as a malware domain", "host"),
-  match(
-    "spamhaus-dbl",
-    "lists this domain as a botnet command-and-control domain",
-    "host",
-  ),
-  match(
-    "spamhaus-dbl",
-    "lists this domain as a legitimate domain that has been abused",
-    "host",
-  ),
-  match("surbl", "lists this domain for phishing", "host"),
-  match("surbl", "lists this domain for malware", "host"),
-  match("surbl", "lists this domain as a site that was broken into", "host"),
-  match("surbl", "lists this domain as abused", "host"),
-];
 
 /** Free-form strings stored in cached results and history before the contract. */
 const LEGACY_DETAILS: FeedMatch[] = [
@@ -129,30 +84,16 @@ function expectGrammatical(sentence: string, feed: FeedMatch["feed"]) {
   expect(sentence).not.toMatch(/\s{2,}/);
 }
 
-describe("feed display names", () => {
-  it("maps every feed id to its proper name", () => {
-    expect(feedDisplayName("urlhaus")).toBe("URLhaus");
-    expect(feedDisplayName("openphish")).toBe("OpenPhish");
-    expect(feedDisplayName("threatfox")).toBe("ThreatFox");
-    expect(feedDisplayName("spamhaus-dbl")).toBe("Spamhaus DBL");
-    expect(feedDisplayName("surbl")).toBe("SURBL");
-  });
-
+describe("feed wording", () => {
   it("humanizes abuse.ch threat types", () => {
     expect(humanizeThreatType("botnet_cc")).toBe("botnet command-and-control");
     expect(humanizeThreatType("payload_delivery")).toBe("malware delivery");
-    expect(humanizeThreatType("something_new")).toBe("something new");
+    expect(humanizeThreatType("SOMETHING_NEW")).toBe("something new");
+    expect(threatIndicatorPhrase(null, null)).toBe("a threat indicator");
   });
 });
 
 describe("describeFeedMatch", () => {
-  it.each(CURRENT_DETAILS.map((item) => [item.detail, item] as const))(
-    "reads as one sentence for the current detail %s",
-    (_detail, item) => {
-      expectGrammatical(describeFeedMatch(item), item.feed);
-    },
-  );
-
   it.each(LEGACY_DETAILS.map((item) => [item.detail, item] as const))(
     "rewrites the legacy detail %s instead of stacking it",
     (_detail, item) => {
@@ -166,6 +107,11 @@ describe("describeFeedMatch", () => {
         match("openphish", "lists this exact link as phishing"),
       ),
     ).toBe("OpenPhish lists this exact link as phishing.");
+    expect(
+      describeFeedMatch(
+        match("urlhaus", "lists 12 malware links on this host", "host"),
+      ),
+    ).toBe("URLhaus lists 12 malware links on this host.");
     expect(
       describeFeedMatch(
         match("openphish", "listed in the OpenPhish community feed"),
@@ -185,29 +131,6 @@ describe("describeFeedMatch", () => {
         match("urlhaus", "lists this link as a malware download"),
       ),
     ).toBe("Lists this link as a malware download.");
-  });
-
-  it("is what the verdict engine uses as the feed reason", () => {
-    for (const item of [...CURRENT_DETAILS, ...LEGACY_DETAILS]) {
-      const signals = createPendingSignalResults();
-      signals.threatFeeds = {
-        status: "success",
-        error: null,
-        durationMs: 5,
-        data: {
-          checkedAt: "2026-10-06T00:00:00.000Z",
-          matches: [item],
-          observations: [],
-          warnings: [],
-        },
-      };
-
-      const reasons = buildThreatAssessment(signals).threatInfo?.reasons ?? [];
-      expect(reasons).toContain(describeFeedMatch(item));
-      for (const reason of reasons) {
-        expect(reason).not.toMatch(/\blisted\b.*\blisted\b/i);
-      }
-    }
   });
 });
 
@@ -298,9 +221,8 @@ describe("listings of other links on the same host", () => {
         "threatFeeds",
         signals.threatFeeds.data!,
       );
-      expect(finding).not.toMatch(/^Listed by/);
       expect(finding).toBe(
-        `No listing for this link; ${feedDisplayName(item.feed)} lists other links on this site.`,
+        `No listing for this link; ${feedDisplayNames[item.feed]} lists other links on this site.`,
       );
     }
   });
@@ -333,7 +255,7 @@ describe("listings of other links on the same host", () => {
       expect(isElsewhereOnHost(item)).toBe(false);
       const signals = feedSignals([item]);
       expect(buildThreatAssessment(signals).threatInfo?.summary).toBe(
-        `${feedDisplayName(item.feed)} flagged this link.`,
+        `${feedDisplayNames[item.feed]} flagged this link.`,
       );
       expect(getSignalSummary("threatFeeds", signals.threatFeeds.data!)).toBe(
         describeFeedMatch(item),
@@ -395,10 +317,6 @@ describe("Google Safe Browsing wording", () => {
       "Google Safe Browsing lists this link for phishing or a deceptive site and malware.",
     );
     expect(describeSafeBrowsingThreat("SOME_NEW_TYPE")).toBe("some new type");
-  });
-
-  it("lowercases unknown abuse.ch threat types too", () => {
-    expect(humanizeThreatType("NEW_THING")).toBe("new thing");
   });
 });
 

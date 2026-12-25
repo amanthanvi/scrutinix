@@ -2,7 +2,7 @@ import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { getEnv } from "@/lib/config/env";
-import { feedDisplayName } from "@/lib/domain/feed-copy";
+import { feedDisplayNames } from "@/lib/domain/feed-copy";
 import type { ThreatFeedsData } from "@/lib/domain/types";
 import { logWarn } from "@/lib/server/logger";
 
@@ -292,7 +292,7 @@ export async function queryDnsbls(
 
   await Promise.all(
     zones.map(async (zone) => {
-      const name = feedDisplayName(zone.feed);
+      const name = feedDisplayNames[zone.feed];
       const health = await checkZoneHealth(resolver, zone);
       if (!health.healthy) {
         outcome.warnings.push(

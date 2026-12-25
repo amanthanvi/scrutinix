@@ -6,6 +6,7 @@ import {
 } from "@/lib/domain/signal-severity";
 import { capitalize } from "@/lib/domain/copy";
 import { describeLimitedChecks, getLimitedChecks } from "@/lib/domain/coverage";
+import { scoreBand } from "@/lib/domain/score-bands";
 import type {
   AnalysisResult,
   SharedSnapshot,
@@ -451,10 +452,8 @@ export function clampScore(score: number | null | undefined): number {
 
 /** The band a score falls in, worded for display: "Malicious band 55–79". */
 export function getScoreBandText(score: number): string {
-  if (score >= 80) return "Critical band 80–100";
-  if (score >= 55) return "Malicious band 55–79";
-  if (score >= 25) return "Suspicious band 25–54";
-  return "Safe band 0–24";
+  const { label, min, max } = scoreBand(score);
+  return `${label} band ${min}–${max}`;
 }
 
 const LIST_SCOPE = "Threat lists check the original link.";

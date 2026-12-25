@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { PATTERN_MODEL_EVALUATION } from "@/lib/domain/methodology";
 import { createPendingSignalResults } from "@/lib/domain/types";
 import { normalizeUrlInput } from "@/lib/domain/url";
-import { scoredFindings } from "@/lib/domain/verdict";
+import { collectContributions } from "@/lib/domain/verdict";
 import {
   classifyUrlLocally,
   modelWritings,
@@ -99,7 +99,9 @@ describe("classifyUrlLocally (bundled model)", () => {
     };
     expect(signals.mlEnsemble.data?.consensusLabel).toBe("benign");
     expect(
-      scoredFindings(signals).filter(({ signal }) => signal === "mlEnsemble"),
+      collectContributions(signals).filter(
+        ({ signal }) => signal === "mlEnsemble",
+      ),
     ).toEqual([]);
   });
 

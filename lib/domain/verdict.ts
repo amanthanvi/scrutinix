@@ -3,12 +3,18 @@ import {
   otherSiteCertificateNote,
   STAYS_ON_HTTP_CERTIFICATE_NOTE,
 } from "@/lib/domain/certificate";
-import { capitalize, countOf, formatAge, formatList } from "@/lib/domain/copy";
+import {
+  capitalize,
+  countOf,
+  daysSince,
+  formatAge,
+  formatList,
+} from "@/lib/domain/copy";
 import { getLimitedChecks } from "@/lib/domain/coverage";
 import {
   describeFeedMatch,
   describeSafeBrowsingThreats,
-  feedDisplayName,
+  feedDisplayNames,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
 import { patternFlaggedBy } from "@/lib/domain/pattern-copy";
@@ -16,9 +22,8 @@ import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 import { redirectsOverHttp } from "@/lib/domain/redirects";
 import {
   feedMatchWeight,
+  staleVtAnalysisDays,
   VT_CONVICTION_ENGINES,
-  VT_STALE_ANALYSIS_DAYS,
-  vtAnalysisAgeDays,
 } from "@/lib/domain/reputation";
 import {
   FRESH_CERTIFICATE_DAYS,
@@ -38,7 +43,7 @@ import type {
   Verdict,
 } from "@/lib/domain/types";
 import { signalLabels, signalNames } from "@/lib/domain/types";
-import { threatScoreToVerdict } from "@/lib/domain/score-bands";
+import { scoreBand } from "@/lib/domain/score-bands";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { NOTHING_FLAGGED_SUMMARY } from "@/lib/domain/verdict-guidance";
 
@@ -50,7 +55,7 @@ interface Subject {
 }
 
 interface Contribution {
-  /** The check this evidence came from, for `scoredSignals`. */
+  /** The check this evidence came from. */
   signal: SignalName;
   score: number;
   category: string;
@@ -87,7 +92,11 @@ const SCORERS: ReadonlyArray<
   ["whois", scoreWhois],
 ];
 
-function collectContributions(
+/**
+ * Every finding the engine scores, before discounts. Tests read it to hold
+ * /about's rows and the Summary's questions to what was scored.
+ */
+export function collectContributions(
   signals: SignalResults,
   asOf: number = Date.now(),
 ): Contribution[] {
@@ -96,32 +105,7 @@ function collectContributions(
   );
 }
 
-/**
- * Every finding the engine scored, with its points and quality, before
- * discounts. `tests/unit/methodology.test.ts` reads it to check which
- * findings /about calls weak signs.
- */
-export function scoredFindings(
-  signals: SignalResults,
-): ReadonlyArray<
-  Pick<Contribution, "signal" | "score" | "category" | "quality">
-> {
-  return collectContributions(signals).map(
-    ({ signal, score, category, quality }) => ({
-      signal,
-      score,
-      category,
-      quality,
-    }),
-  );
-}
-
-/**
- * The checks that added score to the verdict. The strip and the Full rows
- * never draw one of these as "found nothing", and Summary highlights their
- * source numbers; its questions and answers read the signals only.
- * Exculpatory (negative) evidence is not a driver.
- */
+/** The checks that added score; negative evidence isn't a driver. */
 export function getScoredSignals(
   signals: SignalResults,
   asOf: number = Date.now(),
@@ -134,30 +118,10 @@ export function getScoredSignals(
 }
 
 /**
- * Every finding that added score, by the group the one-line summary names
- * it with. Each must be explained by the Summary question citing its check
- * (`tests/unit/summary-questions.test.ts` walks them).
- */
-export function getScoredFindings(
-  signals: SignalResults,
-): { signal: SignalName; group: string; reason: string }[] {
-  return collectContributions(signals)
-    .filter((item) => item.score > 0)
-    .map((item) => ({
-      signal: item.signal,
-      group: item.subject?.group ?? item.category,
-      reason: item.reason,
-    }));
-}
-
-/**
  * Fills `threatInfo.scoredSignals` on a result saved before the field
- * existed, so the strip and rows mark the checks that drove its verdict
- * instead of guessing from row severity. Only the missing list is derived:
- * the stored verdict, score, and copy stay as saved, and an explicit list
- * (even an empty one) is kept. Judged as of the entry's check time
- * (`evidenceTimeOf`), as its verdict was: a certificate days old then is
- * not weeks old now.
+ * existed, judged at the entry's check time (`evidenceTimeOf`) as its
+ * verdict was. The stored verdict, score and copy stay as saved, and so
+ * does an explicit list, even an empty one.
  */
 export function withScoredSignals<
   T extends Pick<AnalysisResult, "signals" | "threatInfo"> & {
@@ -184,33 +148,14 @@ export function withScoredSignals<
 }
 
 /**
- * The verdict and its threat info. `asOf` is when the evidence was
- * gathered (default now): a cache hit passes the original scan's check
- * time, so a VirusTotal analysis or a certificate is as old as it was then,
- * and the verdict matches the band's basis, caveat, and Summary
- * (`evidenceTimeOf`).
+ * The verdict and its threat info. `asOf` is when the evidence was gathered
+ * (`evidenceTimeOf`): a cache hit passes the original scan's check time.
  */
 export function buildThreatAssessment(
   signals: SignalResults,
   asOf: number = Date.now(),
 ): Pick<AnalysisResult, "verdict" | "threatInfo"> {
-  const statuses = Object.values(signals);
-  const successfulSignals = statuses.filter(
-    (signal) => signal.status === "success",
-  ).length;
-  const dataRichSignals = countDataRichSignals(signals);
-  // A plain-HTTP link that never reaches HTTPS has no certificate: the
-  // check ran, but it counts as one that didn't apply, as its cell says.
-  const noCertificate =
-    signals.ssl.status === "success" && signals.ssl.data?.noHttps ? 1 : 0;
-  const skippedSignals =
-    statuses.filter((signal) => signal.status === "skipped").length +
-    noCertificate;
-  const failedSignals = statuses.filter(
-    (signal) => signal.status === "error",
-  ).length;
-
-  if (successfulSignals === 0) {
+  if (!signalNames.some((name) => signals[name].status === "success")) {
     return {
       verdict: "error",
       threatInfo: null,
@@ -226,7 +171,7 @@ export function buildThreatAssessment(
     0,
     100,
   );
-  const bandedVerdict = threatScoreToVerdict(score);
+  const bandedVerdict = scoreBand(score).verdict;
   // A dead host must not read as "Safe": the site itself could not be
   // inspected, so it was not cleared. Positive-scored verdicts are never downgraded - threat
   // feeds can rightfully convict a currently-unreachable domain.
@@ -245,10 +190,6 @@ export function buildThreatAssessment(
     signals,
     verdict,
     contributions,
-    successfulSignals: successfulSignals - noCertificate,
-    dataRichSignals,
-    skippedSignals,
-    failedSignals,
     limitations,
     asOf,
   });
@@ -266,7 +207,7 @@ export function buildThreatAssessment(
     ),
     confidenceReasons: buildConfidenceReasons(signals, verdict, limitations),
     score,
-    summary: buildSummary(verdict, contributions, reasons, limitedCoverage),
+    summary: buildSummary(verdict, contributions, limitedCoverage),
     categories,
     reasons: reasons.length ? reasons : [NOTHING_FLAGGED_SUMMARY],
     recommendations: buildRecommendations(verdict, {
@@ -295,17 +236,13 @@ export function buildThreatAssessment(
  * that doesn't resolve at all fails both probes by construction.)
  */
 function isUnreachable(signals: SignalResults): boolean {
-  const redirect = signals.redirectChain;
+  const { redirectChain: redirect, ssl } = signals;
   const redirectUninspectable =
     redirect.status === "error" ||
-    (redirect.status === "success" && redirect.data
-      ? !redirect.data.reachable && redirect.data.terminalStatus === null
-      : false);
-
-  const ssl = signals.ssl;
+    (redirect.data?.reachable === false &&
+      redirect.data.terminalStatus === null);
   const sslUnavailable =
-    ssl.status === "error" ||
-    (ssl.status === "success" && ssl.data ? !ssl.data.available : false);
+    ssl.status === "error" || ssl.data?.available === false;
 
   return redirectUninspectable && sslUnavailable;
 }
@@ -320,20 +257,15 @@ function applyExculpatoryEvidence(
   contributions: Contribution[],
   asOf: number,
 ) {
-  const maxPositive = contributions.reduce(
-    (max, item) => Math.max(max, item.score),
-    0,
-  );
-  if (maxPositive >= 45) {
+  if (contributions.some((item) => item.score >= 45)) {
     return;
   }
 
   const vt = signals.virusTotal;
-  const vtAgeDays = vtAnalysisAgeDays(signals, asOf);
   if (
     vt.status === "success" &&
     vt.data &&
-    (vtAgeDays === null || vtAgeDays <= VT_STALE_ANALYSIS_DAYS) &&
+    staleVtAnalysisDays(signals, asOf) === null &&
     vt.data.harmless >= 60 &&
     vt.data.malicious === 0 &&
     vt.data.suspicious === 0
@@ -348,11 +280,7 @@ function applyExculpatoryEvidence(
   }
 
   const hasReputationHit = contributions.some(
-    (item) =>
-      item.score > 0 &&
-      (item.category === "Reputation" ||
-        item.category === "Google Safe Browsing" ||
-        item.category === "Threat Feed"),
+    (item) => item.score > 0 && REPUTATION_SIGNALS.has(item.signal),
   );
   const whois = signals.whois;
   if (
@@ -387,8 +315,7 @@ function scoreVirusTotal(signals: SignalResults): ScoredItem[] {
   const contributions: ScoredItem[] = [];
 
   if (malicious > 0) {
-    // >= 5 corroborating engines convict on their own (55+); below that the
-    // ladder rises steadily instead of the old flat floor of 18.
+    // This many corroborating engines convict on their own (55+).
     const score =
       malicious >= VT_CONVICTION_ENGINES
         ? Math.min(55 + (malicious - VT_CONVICTION_ENGINES) * 5, 85)
@@ -424,16 +351,11 @@ function scoreVirusTotal(signals: SignalResults): ScoredItem[] {
 }
 
 function scoreGoogleSafeBrowsing(signals: SignalResults): ScoredItem[] {
-  const signal = signals.googleSafeBrowsing;
-  if (
-    signal.status !== "success" ||
-    !signal.data ||
-    (signal.data.matches?.length ?? 0) === 0
-  ) {
+  const matches = signals.googleSafeBrowsing.data?.matches ?? [];
+  if (matches.length === 0) {
     return [];
   }
 
-  const matches = signal.data.matches ?? [];
   const threatTypes = new Set(matches.map((match) => match.threatType));
   // A confirmed Google match convicts by itself (62 > malicious threshold);
   // additional distinct threat types stack toward critical.
@@ -453,16 +375,7 @@ function scoreGoogleSafeBrowsing(signals: SignalResults): ScoredItem[] {
 }
 
 function scoreThreatFeeds(signals: SignalResults): ScoredItem[] {
-  const signal = signals.threatFeeds;
-  if (
-    signal.status !== "success" ||
-    !signal.data ||
-    (signal.data.matches?.length ?? 0) === 0
-  ) {
-    return [];
-  }
-
-  return (signal.data.matches ?? []).map((match) => {
+  return (signals.threatFeeds.data?.matches ?? []).map((match) => {
     const { score, quality } = feedMatchWeight(match);
     return {
       score,
@@ -473,12 +386,12 @@ function scoreThreatFeeds(signals: SignalResults): ScoredItem[] {
       // the feed vouching that this link is bad.
       subject: isElsewhereOnHost(match)
         ? {
-            text: `another link on this site listed by ${feedDisplayName(match.feed)}`,
+            text: `another link on this site listed by ${feedDisplayNames[match.feed]}`,
             kind: "sign",
             group: "feed-host",
           }
         : {
-            text: feedDisplayName(match.feed),
+            text: feedDisplayNames[match.feed],
             kind: "source",
             group: `feed:${match.feed}`,
           },
@@ -537,23 +450,14 @@ function scoreSsl(signals: SignalResults, asOf: number): ScoredItem[] {
   // cached or older result reads the same plain sentence.
   const problem = describeCertificateProblem(signal.data, asOf);
 
-  if (signal.data.validationState === "invalid") {
+  if (problem) {
+    const state = signal.data.validationState;
     contributions.push({
-      score: 28,
+      score: state === "invalid" ? 28 : 26,
       category: "TLS",
-      reason: problem ?? "The site's certificate isn't trusted.",
+      reason: problem,
       quality: "low",
-      subject: { text: "an invalid certificate", kind: "sign", group: "tls" },
-    });
-  }
-
-  if (signal.data.validationState === "untrusted") {
-    contributions.push({
-      score: 26,
-      category: "TLS",
-      reason: problem ?? "The site's certificate isn't trusted.",
-      quality: "low",
-      subject: { text: "an untrusted certificate", kind: "sign", group: "tls" },
+      subject: { text: `an ${state} certificate`, kind: "sign", group: "tls" },
     });
   }
 
@@ -568,15 +472,8 @@ function scoreSsl(signals: SignalResults, asOf: number): ScoredItem[] {
   const domainAgeDays =
     whois.status === "success" && whois.data ? whois.data.ageDays : null;
   if (validFrom && domainAgeDays !== null && domainAgeDays < NEW_DOMAIN_DAYS) {
-    const issuedAt = new Date(validFrom).getTime();
-    const certAgeDays = Number.isNaN(issuedAt)
-      ? null
-      : Math.floor((asOf - issuedAt) / (1000 * 60 * 60 * 24));
-    if (
-      certAgeDays !== null &&
-      certAgeDays >= 0 &&
-      certAgeDays < FRESH_CERTIFICATE_DAYS
-    ) {
+    const certAgeDays = daysSince(validFrom, asOf);
+    if (certAgeDays !== null && certAgeDays < FRESH_CERTIFICATE_DAYS) {
       contributions.push({
         score: 12,
         category: "TLS",
@@ -595,12 +492,7 @@ function scoreSsl(signals: SignalResults, asOf: number): ScoredItem[] {
 }
 
 function scoreDns(signals: SignalResults): ScoredItem[] {
-  const signal = signals.dns;
-  if (signal.status !== "success" || !signal.data) {
-    return [];
-  }
-
-  return (signal.data.anomalies ?? []).map((anomaly) => ({
+  return (signals.dns.data?.anomalies ?? []).map((anomaly) => ({
     score: anomaly.includes("punycode") ? 8 : 4,
     category: "DNS",
     reason: anomaly,
@@ -804,102 +696,51 @@ function scoreWhois(signals: SignalResults): ScoredItem[] {
 }
 
 function buildLimitations(signals: SignalResults, asOf: number) {
-  const limitations: string[] = [];
+  const { ssl, whois, redirectChain } = signals;
+  const limitations = signalNames.flatMap((name) => {
+    const signal = signals[name];
+    const notes: string[] = [];
 
-  for (const signalName of signalNames) {
-    const signal = signals[signalName];
-
-    if (signal.status === "error" && signal.error) {
-      limitations.push(`${formatSignalName(signalName)}: ${signal.error}`);
-      continue;
+    if (signal.status === "error" || signal.status === "skipped") {
+      if (signal.error) notes.push(signal.error);
+    } else if (signal.data && "warnings" in signal.data) {
+      notes.push(...(signal.data.warnings ?? []));
     }
 
-    if (signal.status === "skipped" && signal.error) {
-      limitations.push(`${formatSignalName(signalName)}: ${signal.error}`);
-      continue;
+    if (name === "ssl" && ssl.data?.validationState === "warning") {
+      // Whose certificate it is, or that the link never asks for it, isn't
+      // something the check missed.
+      const site = ssl.data.otherSite;
+      const whose = site ? otherSiteCertificateNote(site) : null;
+      notes.push(
+        ...ssl.data.observations.filter(
+          (item) => item !== whose && item !== STAYS_ON_HTTP_CERTIFICATE_NOTE,
+        ),
+      );
+    }
+    // No certificate read (a plain-HTTP link with none in its path aside).
+    if (
+      name === "ssl" &&
+      ssl.data &&
+      !ssl.data.available &&
+      !ssl.data.noHttps
+    ) {
+      notes.push(...ssl.data.observations);
+    }
+    if (name === "whois" && whois.data?.available === false) {
+      notes.push(...whois.data.observations);
+    }
+    if (name === "redirectChain" && redirectChain.data?.reachable === false) {
+      notes.push(...redirectChain.data.observations);
     }
 
-    if (signal.status === "success" && signal.data) {
-      const data = signal.data as {
-        warnings?: string[];
-        observations?: string[];
-      };
+    return notes.map((note) => `${signalLabels[name]}: ${note}`);
+  });
 
-      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
-        limitations.push(
-          ...data.warnings.map(
-            (warning) => `${formatSignalName(signalName)}: ${warning}`,
-          ),
-        );
-      }
-
-      if (
-        signalName === "ssl" &&
-        "validationState" in signal.data &&
-        signal.data.validationState === "warning" &&
-        Array.isArray(data.observations)
-      ) {
-        // Whose certificate it is, or that the link never asks for it,
-        // isn't something the check missed.
-        const site = "otherSite" in signal.data ? signal.data.otherSite : null;
-        const whose = site ? otherSiteCertificateNote(site) : null;
-        limitations.push(
-          ...data.observations
-            .filter(
-              (item) =>
-                item !== whose && item !== STAYS_ON_HTTP_CERTIFICATE_NOTE,
-            )
-            .map((item) => `${formatSignalName(signalName)}: ${item}`),
-        );
-      }
-
-      // No certificate read (a plain-HTTP link with none in its path aside).
-      if (
-        signalName === "ssl" &&
-        "validationState" in signal.data &&
-        !signal.data.available &&
-        !signal.data.noHttps &&
-        Array.isArray(data.observations)
-      ) {
-        limitations.push(
-          ...data.observations.map(
-            (item) => `${formatSignalName(signalName)}: ${item}`,
-          ),
-        );
-      }
-
-      if (
-        signalName === "redirectChain" &&
-        "reachable" in signal.data &&
-        signal.data.reachable === false &&
-        Array.isArray(data.observations)
-      ) {
-        limitations.push(
-          ...data.observations.map(
-            (item) => `${formatSignalName(signalName)}: ${item}`,
-          ),
-        );
-      }
-
-      if (
-        signalName === "whois" &&
-        "available" in signal.data &&
-        signal.data.available === false &&
-        Array.isArray(data.observations)
-      ) {
-        limitations.push(
-          ...data.observations.map(
-            (item) => `${formatSignalName(signalName)}: ${item}`,
-          ),
-        );
-      }
-    }
-  }
-
-  const vtAgeDays = vtAnalysisAgeDays(signals, asOf);
-  if (vtAgeDays !== null && vtAgeDays > VT_STALE_ANALYSIS_DAYS) {
+  const staleDays = staleVtAnalysisDays(signals, asOf);
+  if (staleDays !== null) {
     limitations.push(
-      `${formatSignalName("virusTotal")}: The verdict draws on a VirusTotal analysis from ${countOf(vtAgeDays, "day")} ago.`,
+      `${signalLabels.virusTotal}: The verdict draws on a VirusTotal analysis from ${countOf(staleDays, "day")} ago.`,
     );
   }
 
@@ -967,28 +808,23 @@ function calculateConfidence({
   signals,
   verdict,
   contributions,
-  successfulSignals,
-  dataRichSignals,
-  skippedSignals,
-  failedSignals,
   limitations,
   asOf,
 }: {
   signals: SignalResults;
   verdict: Verdict;
   contributions: Contribution[];
-  successfulSignals: number;
-  dataRichSignals: number;
-  skippedSignals: number;
-  failedSignals: number;
   limitations: string[];
   asOf: number;
 }) {
-  const cleanHighConfidenceSources = countCleanHighConfidenceSources(signals);
-  const positiveHighConfidenceSources =
-    countPositiveHighConfidenceSources(signals);
-  const unavailableHighConfidenceSources =
-    getUnavailableHighConfidenceSources(signals);
+  const count = (status: "success" | "skipped" | "error") =>
+    signalNames.filter((name) => signals[name].status === status).length;
+  const dataRichSignals = countDataRichSignals(signals);
+  // A plain-HTTP link that never reaches HTTPS has no certificate: the
+  // check ran, but it counts as one that didn't apply, as its cell says.
+  const noCertificate = signals.ssl.data?.noHttps ? 1 : 0;
+  const thinSignals = count("success") - noCertificate - dataRichSignals;
+  const lists = readMajorLists(signals);
   const modelAgreement = getModelAgreement(signals);
   const corroboratedRiskCategories = new Set(
     contributions
@@ -1002,27 +838,24 @@ function calculateConfidence({
   const policy = CONFIDENCE_POLICY;
   let confidence: number = policy.start;
   confidence += dataRichSignals * policy.perDataRichCheck;
-  confidence +=
-    Math.max(0, successfulSignals - dataRichSignals) * policy.perThinCheck;
-  confidence += skippedSignals * policy.perSkippedCheck;
-  confidence -= failedSignals * policy.perFailedCheck;
+  confidence += Math.max(0, thinSignals) * policy.perThinCheck;
+  confidence += (count("skipped") + noCertificate) * policy.perSkippedCheck;
+  confidence -= count("error") * policy.perFailedCheck;
   confidence -= Math.min(
     policy.maxLimitations,
     limitations.length * policy.perLimitation,
   );
 
   if (effectiveVerdict === "safe") {
-    confidence += cleanHighConfidenceSources * policy.safe.perCleanList;
-    confidence -=
-      unavailableHighConfidenceSources.length * policy.safe.perMissingList;
+    confidence += lists.clean.length * policy.safe.perCleanList;
+    confidence -= lists.missing * policy.safe.perMissingList;
   } else {
-    confidence += positiveHighConfidenceSources * policy.risky.perFlaggingList;
+    confidence += lists.flagging * policy.risky.perFlaggingList;
     confidence -= Math.min(
       policy.risky.maxCleanLists,
-      cleanHighConfidenceSources * policy.risky.perCleanList,
+      lists.clean.length * policy.risky.perCleanList,
     );
-    confidence -=
-      unavailableHighConfidenceSources.length * policy.risky.perMissingList;
+    confidence -= lists.missing * policy.risky.perMissingList;
   }
 
   confidence += modelAgreement * policy.modelAgreement;
@@ -1034,37 +867,28 @@ function calculateConfidence({
     confidence += policy.risky.corroborated;
   }
 
-  if (effectiveVerdict === "safe" && cleanHighConfidenceSources === 0) {
+  if (effectiveVerdict === "safe" && lists.clean.length === 0) {
     confidence -= policy.safe.noCleanList;
   }
 
-  if (
-    effectiveVerdict === "safe" &&
-    unavailableHighConfidenceSources.length > 0
-  ) {
+  if (effectiveVerdict === "safe" && lists.missing > 0) {
     confidence = Math.min(
       confidence,
-      unavailableHighConfidenceSources.length >= policy.caps.manyListsMissing
+      lists.missing >= policy.caps.manyListsMissing
         ? policy.caps.safeListsMissing
         : policy.caps.safeOneListMissing,
     );
   }
 
-  const vtAgeDays = vtAnalysisAgeDays(signals, asOf);
   if (
     effectiveVerdict === "safe" &&
-    vtAgeDays !== null &&
-    vtAgeDays > VT_STALE_ANALYSIS_DAYS
+    staleVtAnalysisDays(signals, asOf) !== null
   ) {
     confidence = Math.min(confidence, policy.caps.safeStaleVirusTotal);
   }
 
   if (verdict === "unknown") {
     confidence = Math.min(confidence, policy.caps.unknown);
-  }
-
-  if (verdict === "error") {
-    confidence = policy.floor;
   }
 
   return clamp(
@@ -1174,13 +998,11 @@ function buildRecommendations(
             "Still check who sent the link before you sign in or pay.",
             "Be extra careful with shortened or urgent-sounding links.",
           ];
-    case "unknown":
+    default:
       return [
         "Don't open it until the site responds and a re-scan finds nothing.",
         "Check the address for typos, or ask the sender to confirm it.",
       ];
-    default:
-      return ["Check your connection, then run the scan again."];
   }
 }
 
@@ -1195,7 +1017,6 @@ const SUMMARY_SUBJECT_LIMIT = 3;
 function buildSummary(
   verdict: Verdict,
   contributions: Contribution[],
-  reasons: string[],
   limitedCoverage: boolean,
 ) {
   const hasPositiveEvidence = contributions.some((item) => item.score > 0);
@@ -1214,10 +1035,6 @@ function buildSummary(
     return limitedCoverage
       ? "No check flagged this link, but some checks were limited."
       : NOTHING_FLAGGED_SUMMARY;
-  }
-
-  if (verdict === "error") {
-    return "The scan failed before enough checks finished.";
   }
 
   // The line never names weaker evidence while it drops stronger: a sign
@@ -1246,11 +1063,7 @@ function buildSummary(
   if (sources.length > 0) {
     return `${capitalize(named(sources))} flagged this link.`;
   }
-  if (signs.length > 0) {
-    return `${capitalize(signsMake)} this link look risky.`;
-  }
-
-  return reasons[0] ?? "Several checks found warning signs.";
+  return `${capitalize(signsMake)} this link look risky.`;
 }
 
 /**
@@ -1297,9 +1110,7 @@ function buildConfidenceReasons(
   limitations: string[],
 ) {
   const reasons: string[] = [];
-  const cleanSources = getCleanHighConfidenceSourceLabels(signals);
-  const positiveHighConfidenceSources =
-    countPositiveHighConfidenceSources(signals);
+  const { clean: cleanSources, flagging } = readMajorLists(signals);
 
   if (verdict === "unknown") {
     // The summary already says the site didn't respond; say only what the
@@ -1318,9 +1129,9 @@ function buildConfidenceReasons(
         : "This result leans on checks of the link itself more than on reputation sources.",
     );
   } else {
-    if (positiveHighConfidenceSources > 0) {
+    if (flagging > 0) {
       reasons.push(
-        `${countOf(positiveHighConfidenceSources, "major reputation source")} independently flagged this link.`,
+        `${countOf(flagging, "major reputation source")} independently flagged this link.`,
       );
     }
     if (cleanSources.length > 0) {
@@ -1328,7 +1139,7 @@ function buildConfidenceReasons(
       reasons.push(
         `${countOf(
           cleanSources.length,
-          positiveHighConfidenceSources > 0
+          flagging > 0
             ? "other major reputation source"
             : "major reputation source",
         )} found nothing, which lowers certainty.`,
@@ -1395,8 +1206,7 @@ const REPUTATION_SIGNALS: ReadonlySet<SignalName> = new Set([
 /**
  * The checks that limited coverage, by label: `failed` didn't finish,
  * `partial` finished with warnings (worded like the coverage caveat), and
- * `limited` finished without a full answer (the same "neutral" rule the
- * signal rows and the Summary count use).
+ * `limited` finished without a full answer (a "neutral" row).
  */
 function getCoverageShortfalls(signals: SignalResults) {
   const failed: string[] = [];
@@ -1411,15 +1221,7 @@ function getCoverageShortfalls(signals: SignalResults) {
       reputationFailed ||= REPUTATION_SIGNALS.has(name);
       continue;
     }
-    if (signal.status !== "success" || !signal.data) {
-      continue;
-    }
-    const warnings = (signal.data as { warnings?: unknown }).warnings;
-    if (
-      REPUTATION_SIGNALS.has(name) &&
-      Array.isArray(warnings) &&
-      warnings.length > 0
-    ) {
+    if (name === "threatFeeds" && signals.threatFeeds.data?.warnings.length) {
       partial.push(signalLabels[name]);
     } else if (
       getSignalSeverity(signal.status, signal.data, name) === "neutral"
@@ -1431,97 +1233,32 @@ function getCoverageShortfalls(signals: SignalResults) {
   return { failed, partial, limited, reputationFailed };
 }
 
-function getCleanHighConfidenceSourceLabels(signals: SignalResults) {
-  const labels: string[] = [];
+/** How VirusTotal, Google Safe Browsing and the threat feeds answered. */
+function readMajorLists(signals: SignalResults) {
+  const vt = signals.virusTotal.data;
+  const gsb = signals.googleSafeBrowsing.data;
+  const feeds = signals.threatFeeds.data;
+  const clean: string[] = [];
+  let flagging = 0;
+  let missing = 0;
 
-  if (
-    signals.virusTotal.status === "success" &&
-    signals.virusTotal.data &&
-    signals.virusTotal.data.malicious === 0 &&
-    signals.virusTotal.data.suspicious === 0
-  ) {
-    labels.push(signalLabels.virusTotal);
-  }
+  if (!vt) missing += 1;
+  else if (vt.malicious > 0 || vt.suspicious > 0) flagging += 1;
+  else clean.push(signalLabels.virusTotal);
 
-  if (
-    signals.googleSafeBrowsing.status === "success" &&
-    signals.googleSafeBrowsing.data &&
-    (signals.googleSafeBrowsing.data.matches?.length ?? 0) === 0
-  ) {
-    labels.push(signalLabels.googleSafeBrowsing);
-  }
+  if (!gsb) missing += 1;
+  else if (gsb.matches.length > 0) flagging += 1;
+  else clean.push(signalLabels.googleSafeBrowsing);
 
-  if (
-    signals.threatFeeds.status === "success" &&
-    signals.threatFeeds.data &&
-    (signals.threatFeeds.data.matches?.length ?? 0) === 0 &&
-    (signals.threatFeeds.data.warnings?.length ?? 0) === 0 &&
-    // Set-aside platform listings are neither evidence nor a clean bill.
-    !signals.threatFeeds.data.sharedPlatformListingsIgnored
-  ) {
-    labels.push(signalLabels.threatFeeds);
-  }
+  // Feeds that answered in part count as missing even when one has a hit.
+  if (!feeds || feeds.warnings.length > 0) missing += 1;
+  // Set-aside platform listings are neither evidence nor a clean bill.
+  else if (feeds.matches.length === 0 && !feeds.sharedPlatformListingsIgnored)
+    clean.push(signalLabels.threatFeeds);
+  if (feeds?.matches.some((match) => feedMatchWeight(match).quality === "high"))
+    flagging += 1;
 
-  return labels;
-}
-
-function countCleanHighConfidenceSources(signals: SignalResults) {
-  return getCleanHighConfidenceSourceLabels(signals).length;
-}
-
-function countPositiveHighConfidenceSources(signals: SignalResults) {
-  let count = 0;
-
-  if (
-    signals.virusTotal.status === "success" &&
-    signals.virusTotal.data &&
-    (signals.virusTotal.data.malicious > 0 ||
-      signals.virusTotal.data.suspicious > 0)
-  ) {
-    count += 1;
-  }
-
-  if (
-    signals.googleSafeBrowsing.status === "success" &&
-    signals.googleSafeBrowsing.data &&
-    (signals.googleSafeBrowsing.data.matches?.length ?? 0) > 0
-  ) {
-    count += 1;
-  }
-
-  if (
-    signals.threatFeeds.status === "success" &&
-    signals.threatFeeds.data &&
-    (signals.threatFeeds.data.matches ?? []).some(
-      (match) => feedMatchWeight(match).quality === "high",
-    )
-  ) {
-    count += 1;
-  }
-
-  return count;
-}
-
-function getUnavailableHighConfidenceSources(signals: SignalResults) {
-  const unavailable: string[] = [];
-
-  if (signals.virusTotal.status !== "success") {
-    unavailable.push("VirusTotal");
-  }
-
-  if (signals.googleSafeBrowsing.status !== "success") {
-    unavailable.push("Google Safe Browsing");
-  }
-
-  if (
-    signals.threatFeeds.status !== "success" ||
-    !signals.threatFeeds.data ||
-    (signals.threatFeeds.data.warnings?.length ?? 0) > 0
-  ) {
-    unavailable.push("Threat Feeds");
-  }
-
-  return unavailable;
+  return { clean, flagging, missing };
 }
 
 function getModelAgreement(signals: SignalResults) {
@@ -1541,42 +1278,17 @@ function getModelAgreement(signals: SignalResults) {
 }
 
 function countDataRichSignals(signals: SignalResults) {
-  return signalNames.filter((signalName) => {
-    switch (signalName) {
-      case "ssl": {
-        const signal = signals.ssl;
-        return (
-          signal.status === "success" && !!signal.data && signal.data.available
-        );
-      }
-      case "whois": {
-        const signal = signals.whois;
-        return (
-          signal.status === "success" && !!signal.data && signal.data.available
-        );
-      }
-      case "redirectChain": {
-        const signal = signals.redirectChain;
-        return (
-          signal.status === "success" && !!signal.data && signal.data.reachable
-        );
-      }
-      case "threatFeeds": {
-        const signal = signals.threatFeeds;
-        return (
-          signal.status === "success" &&
-          !!signal.data &&
-          ((signal.data.matches?.length ?? 0) > 0 ||
-            (signal.data.warnings?.length ?? 0) === 0)
-        );
-      }
-      default:
-        return signals[signalName].status === "success" &&
-          signals[signalName].data
-          ? true
-          : false;
-    }
-  }).length;
+  const feeds = signals.threatFeeds.data;
+  return [
+    signals.virusTotal.data,
+    signals.mlEnsemble.data,
+    signals.googleSafeBrowsing.data,
+    feeds && (feeds.matches.length > 0 || feeds.warnings.length === 0),
+    signals.ssl.data?.available,
+    signals.whois.data?.available,
+    signals.dns.data,
+    signals.redirectChain.data?.reachable,
+  ].filter(Boolean).length;
 }
 
 /** The word shown for a confidence figure; /about states these cut-offs. */
@@ -1592,10 +1304,6 @@ export function scoreToConfidenceLabel(
   }
 
   return "low";
-}
-
-function formatSignalName(signalName: (typeof signalNames)[number]) {
-  return signalLabels[signalName] ?? signalName;
 }
 
 function clamp(value: number, min: number, max: number) {

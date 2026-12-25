@@ -10,7 +10,7 @@ import {
   describeFeedMatch,
   describeSafeBrowsingThreat,
   describeSafeBrowsingThreats,
-  feedDisplayName,
+  feedDisplayNames,
   humanizeToken,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
@@ -215,7 +215,7 @@ function describeFeedMatches(matches: ThreatFeedsData["matches"]): string {
     ...new Set(
       matches
         .filter((match) => isElsewhereOnHost(match))
-        .map((match) => feedDisplayName(match.feed)),
+        .map((match) => feedDisplayNames[match.feed]),
     ),
   ];
   const elsewhere =
@@ -338,7 +338,7 @@ export function getSignalDetailEntries(
       const entries: DetailEntry[] = (d.matches ?? []).flatMap((m) => {
         const listedAt = m.listedAt ? Date.parse(m.listedAt) : Number.NaN;
         return [
-          { label: feedDisplayName(m.feed), value: describeFeedFinding(m) },
+          { label: feedDisplayNames[m.feed], value: describeFeedFinding(m) },
           // The row right after its feed, so each date names one listing.
           ...(Number.isFinite(listedAt)
             ? [

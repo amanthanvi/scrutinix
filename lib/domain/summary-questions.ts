@@ -7,7 +7,7 @@ import {
 } from "@/lib/domain/copy";
 import {
   describeSafeBrowsingThreats,
-  feedDisplayName,
+  feedDisplayNames,
   feedMatchClause,
   isElsewhereOnHost,
   type FeedMatch,
@@ -351,7 +351,7 @@ function describeFeeds(matches: readonly FeedMatch[], now: number): string[] {
             listedAt === null
               ? ""
               : ` (listed ${formatElapsed(now - listedAt)} ago)`;
-          return `${feedDisplayName(match.feed)} ${feedMatchClause(match)}${age}.`;
+          return `${feedDisplayNames[match.feed]} ${feedMatchClause(match)}${age}.`;
         }),
     ),
   ];
@@ -359,7 +359,7 @@ function describeFeeds(matches: readonly FeedMatch[], now: number): string[] {
     ...new Set(
       matches
         .filter((match) => isElsewhereOnHost(match))
-        .map((match) => feedDisplayName(match.feed)),
+        .map((match) => feedDisplayNames[match.feed]),
     ),
   ];
   return elsewhere.length > 0

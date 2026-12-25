@@ -4,21 +4,15 @@ import {
   VT_CONVICTION_ENGINES,
   VT_STALE_ANALYSIS_DAYS,
 } from "@/lib/domain/reputation";
-import type { SignalName, Verdict } from "@/lib/domain/types";
+import type { SignalName } from "@/lib/domain/types";
 import { CONFIDENCE_POLICY } from "@/lib/domain/verdict";
 import { LOOK_ALIKE_WORD } from "@/lib/domain/verdict-guidance";
 
 /**
- * The scoring method as /about states it: every weight, threshold, and rule
- * the verdict engine applies (`lib/domain/verdict.ts`, `reputation.ts`,
- * `score-bands.ts`, and the provider thresholds they rely on), in plain
- * words plus numbers.
- *
- * The points tables are copy: `tests/unit/methodology.test.ts` runs every
- * row through the engine, checks every number a row prints against the
- * numbers it declares, and tests both sides of each threshold. The
- * confidence figures are the engine's own `CONFIDENCE_POLICY`, printed
- * directly. Change a weight and its row together.
+ * The scoring method as /about states it. The points tables are copy that
+ * `tests/unit/methodology.test.ts` runs through the engine, so change a
+ * weight and its row together. The confidence figures are the engine's own
+ * `CONFIDENCE_POLICY`.
  */
 
 export interface ScoringRow {
@@ -56,14 +50,10 @@ export const LINK_CHECK_MAX = 45;
 export const DISCOUNTS_OFF_AT = 45;
 
 /**
- * What /about states about the link pattern model's bar, from the offline
- * evaluation in lib/server/ml/model/README.md ("Reading and bar"). The bar
- * (`PATTERN_MODEL_BAR`, lib/server/ml/local-classifier.ts) was set so the
- * model flags at most `targetPer100` in 100 of the calibration half of the
- * ordinary links; the rest are rounded rates on links held out from setting
- * it. `bar` is the bar these figures were measured at, and
- * tests/unit/local-classifier.test.ts holds it equal to PATTERN_MODEL_BAR,
- * so a new bar can't ship with old figures.
+ * Figures from lib/server/ml/model/README.md ("Reading and bar"), measured
+ * at `bar`, which a test holds equal to `PATTERN_MODEL_BAR`. `targetPer100`
+ * is the most the bar was set to flag of the ordinary links it was set on;
+ * the rest are rounded rates on links held out from setting it.
  */
 export const PATTERN_MODEL_EVALUATION = {
   bar: 6.44,
@@ -76,18 +66,6 @@ export const PATTERN_MODEL_EVALUATION = {
   /** The OpenPhish public feed, never used to choose anything. */
   phishingPer100: 36,
 } as const;
-
-export const SCORE_BANDS: ReadonlyArray<{
-  min: number;
-  max: number;
-  verdict: Extract<Verdict, "safe" | "suspicious" | "malicious" | "critical">;
-  label: string;
-}> = [
-  { min: 0, max: 24, verdict: "safe", label: "Safe" },
-  { min: 25, max: 54, verdict: "suspicious", label: "Suspicious" },
-  { min: 55, max: 79, verdict: "malicious", label: "Malicious" },
-  { min: 80, max: 100, verdict: "critical", label: "Critical" },
-];
 
 export const SCORING_TABLES: readonly ScoringTable[] = [
   {

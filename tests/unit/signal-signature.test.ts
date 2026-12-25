@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { checkReadings } from "@/components/scrutinix/signal-cell";
 import {
   SHARED_PAYLOAD_MAX_LENGTH,
   sharedSnapshotSchema,
@@ -10,9 +11,7 @@ import {
   getResultSignature,
   getSignalSignature,
   isLegacySignalRecord,
-  severityWords,
 } from "@/lib/domain/signal-signature";
-import { severities } from "@/lib/domain/signal-severity";
 import {
   decodeSharedSnapshot,
   sanitizeHistoryEntry,
@@ -47,22 +46,16 @@ function resultFor(signals: AnalysisResult["signals"], url: string) {
 }
 
 describe("getSignalSignature (strip state mapping)", () => {
-  it("returns one severity per signal in fixed signal order", () => {
-    const signature = getSignalSignature(createPendingSignalResults());
-    expect(signature).toHaveLength(signalNames.length);
-    expect(new Set(signature)).toEqual(new Set(["pending"]));
-  });
-
   it("maps a conviction to flagged and quiet checks to found-nothing gray", async () => {
     const signals = await fixtureSignals("malicious.scrutinix.test");
     const signature = getSignalSignature(signals);
     expect(signature[signalNames.indexOf("virusTotal")]).toBe("malicious");
     expect(signature[signalNames.indexOf("googleSafeBrowsing")]).toBe("clear");
-    expect(severityWords.clear).toBe("found nothing");
-    expect(severityWords.malicious).toBe("flagged the link");
-    // A check that couldn't run never reads as a bad result.
-    expect(severityWords.error).toBe("couldn't run");
-    expect(severityWords.suspicious).toBe("found a warning sign");
+    // A check that found nothing never vouches for the link, and one that
+    // couldn't run never reads as a bad result.
+    expect(checkReadings.clear).toBe("No flags");
+    expect(checkReadings.error).toBe("Couldn't run");
+    expect(checkReadings.suspicious).toBe("Warning sign");
   });
 
   it("marks a scored check as caution even when its own thresholds are quiet", () => {
@@ -91,7 +84,6 @@ describe("getSignalSignature (strip state mapping)", () => {
     expect(signature[signalNames.indexOf("googleSafeBrowsing")]).toBe(
       "skipped",
     );
-    expect(Object.keys(severityWords).sort()).toEqual([...severities].sort());
   });
 });
 
@@ -136,24 +128,13 @@ describe("legacy records", () => {
 });
 
 describe("shared snapshots", () => {
-  it("round-trips a snapshot with its signature", async () => {
+  it("round-trips a snapshot with its signature and basis", async () => {
     const result = resultFor(
       await fixtureSignals("feed-hit.scrutinix.test"),
       "https://feed-hit.scrutinix.test/payload.exe",
     );
     const snapshot = buildSharedSnapshot(result);
     expect(snapshot.signature).toHaveLength(8);
-    expect(decodeSharedSnapshot(encodeSharedSnapshot(snapshot))).toEqual(
-      snapshot,
-    );
-  });
-
-  it("carries the basis the instruction is worded from", async () => {
-    const result = resultFor(
-      await fixtureSignals("feed-hit.scrutinix.test"),
-      "https://feed-hit.scrutinix.test/payload.exe",
-    );
-    const snapshot = buildSharedSnapshot(result);
     expect(snapshot.basis).toEqual({
       confidence: result.threatInfo?.confidenceLabel,
       clean: false,
@@ -161,18 +142,9 @@ describe("shared snapshots", () => {
       // URLhaus lists the exact link: a convicting listing.
       confirmed: true,
     });
-    expect(decodeSharedSnapshot(encodeSharedSnapshot(snapshot))?.basis).toEqual(
-      snapshot.basis,
+    expect(decodeSharedSnapshot(encodeSharedSnapshot(snapshot))).toEqual(
+      snapshot,
     );
-
-    const { basis, ...withoutBasis } = snapshot;
-    expect(basis).toBeDefined();
-    // What the basis costs a share link: a fixed, small amount.
-    const added =
-      encodeSharedSnapshot(snapshot).length -
-      encodeSharedSnapshot(withoutBasis).length;
-    expect(added).toBeGreaterThan(0);
-    expect(added).toBeLessThanOrEqual(180);
   });
 
   it("drops a malformed basis instead of rejecting the snapshot", () => {

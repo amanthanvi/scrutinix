@@ -59,9 +59,6 @@ export function describeCertificateProblem(
   if (code === "ERR_TLS_CERT_ALTNAME_INVALID" || code === "HOSTNAME_MISMATCH") {
     return `${whose} was issued for a different name.`;
   }
-  if (code === "CERT_REVOKED") {
-    return `${whose} has been revoked.`;
-  }
   if (code && UNTRUSTED_ISSUER.has(code)) {
     return `${whose} comes from an issuer browsers don't trust.`;
   }

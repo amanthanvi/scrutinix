@@ -1,8 +1,5 @@
 import { capitalize, countOf, formatList } from "@/lib/domain/copy";
-import {
-  VT_STALE_ANALYSIS_DAYS,
-  vtAnalysisAgeDays,
-} from "@/lib/domain/reputation";
+import { staleVtAnalysisDays } from "@/lib/domain/reputation";
 import {
   signalLabels,
   signalNames,
@@ -19,21 +16,13 @@ import {
  */
 
 export type LimitedCheckKind =
-  /** The check errored. */
   | "failed"
-  /** The check finished but reported warnings (e.g. a feed timed out). */
   | "partial"
-  /** The TLS certificate was present but couldn't be fully verified. */
   | "unverified-certificate"
-  /** No certificate could be read, though the link's path uses HTTPS. */
   | "certificate-unavailable"
-  /** The redirect probe never got an answer from the site. */
   | "unreachable"
-  /** No registration record could be retrieved. */
   | "registration-unavailable"
-  /** VirusTotal's stored analysis is older than the staleness window. */
   | "stale-analysis"
-  /** The check was skipped because it doesn't fit this kind of link. */
   | "not-applicable";
 
 export interface LimitedCheck {
@@ -43,14 +32,10 @@ export interface LimitedCheck {
   ageDays?: number;
 }
 
-/**
- * Every check whose coverage was limited, in signal order. `asOf` ages a
- * VirusTotal analysis: pass the scan's completion time for a stored result
- * so it describes what the verdict was built on.
- */
+/** `asOf` ages VirusTotal's analysis (see `evidenceTimeOf`). */
 export function getLimitedChecks(
   signals: SignalResults,
-  asOf: number = Date.now(),
+  asOf: number,
 ): LimitedCheck[] {
   const checks: LimitedCheck[] = [];
 
@@ -84,13 +69,9 @@ export function getLimitedChecks(
 
   // Only a successful check has an analysis date, so a stale analysis never
   // doubles up with "VirusTotal didn't finish".
-  const vtAgeDays = vtAnalysisAgeDays(signals, asOf);
-  if (vtAgeDays !== null && vtAgeDays > VT_STALE_ANALYSIS_DAYS) {
-    checks.push({
-      signal: "virusTotal",
-      kind: "stale-analysis",
-      ageDays: vtAgeDays,
-    });
+  const ageDays = staleVtAnalysisDays(signals, asOf);
+  if (ageDays !== null) {
+    checks.push({ signal: "virusTotal", kind: "stale-analysis", ageDays });
   }
 
   return checks;
@@ -109,16 +90,9 @@ export function describeLimitedChecks(
       .map((check) => signalLabels[check.signal]);
 
   const parts: string[] = [];
-  const failed = labelsOf("failed");
-  if (failed.length > 0) {
-    parts.push(`${formatList(failed)} didn't finish`);
-  }
-  const partial = labelsOf("partial");
-  if (partial.length > 0) {
-    parts.push(`${formatList(partial)} only partly finished`);
-  }
-  // These kinds each come from one check, so each names at most one label.
   for (const [kind, predicate] of [
+    ["failed", "didn't finish"],
+    ["partial", "only partly finished"],
     ["unverified-certificate", "couldn't be fully verified"],
     ["certificate-unavailable", "couldn't be checked"],
     ["unreachable", "couldn't reach the site"],

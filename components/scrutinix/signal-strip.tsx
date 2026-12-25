@@ -16,7 +16,6 @@ import {
 } from "@/lib/domain/types";
 import type { Severity } from "@/lib/domain/signal-severity";
 import type { SignalSignature } from "@/lib/domain/schemas";
-import { severityWords } from "@/lib/domain/signal-signature";
 
 /** How many cells sit side by side at this width (matches `.sx-strip`). */
 function stripColumns(): 2 | 4 {
@@ -47,7 +46,7 @@ function CheckLabel({
     <span
       aria-hidden="true"
       data-reserve={checkReadings.suspicious}
-      title={`${signalLabels[name]}: ${severityWords[severity]}`}
+      title={`${signalLabels[name]}: ${checkReadings[severity]}`}
       className="sx-check-label"
     >
       <span className="sx-tag" aria-hidden="true" data-n={cellNumber(name)} />
@@ -202,7 +201,7 @@ export function SignatureStrip({ signature }: { signature: SignalSignature }) {
           <li key={name} className="sx-strip-item">
             <CheckLabel name={name} severity={severity} />
             <span className="sr-only">
-              {`${signalLabels[name]}: ${severityWords[severity]}`}
+              {`${signalLabels[name]}: ${checkReadings[severity]}`}
             </span>
           </li>
         );

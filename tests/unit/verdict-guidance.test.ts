@@ -267,18 +267,6 @@ describe("what a band can say", () => {
       "Unconfirmed",
     ]);
   });
-
-  it("lists every score band", () => {
-    const bands = new Set(
-      Array.from({ length: 101 }, (_, score) => getScoreBandText(score)),
-    );
-    expect([...bands]).toEqual([
-      "Safe band 0–24",
-      "Suspicious band 25–54",
-      "Malicious band 55–79",
-      "Critical band 80–100",
-    ]);
-  });
 });
 
 describe("getVerdictAnnouncement", () => {

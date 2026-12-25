@@ -52,6 +52,15 @@ export function formatAge(days: number): string {
 
 const HOUR_MS = 1000 * 60 * 60;
 
+/** Whole days since `iso`; null when it is missing, unreadable or later. */
+export function daysSince(
+  iso: string | null | undefined,
+  asOf: number,
+): number | null {
+  const at = iso ? Date.parse(iso) : Number.NaN;
+  return at <= asOf ? Math.floor((asOf - at) / (24 * HOUR_MS)) : null;
+}
+
 /**
  * Elapsed time worded to follow "listed" or "issued" and precede "ago":
  * "less than an hour", "6 hours", "3 days", "about 2 months". Hours give

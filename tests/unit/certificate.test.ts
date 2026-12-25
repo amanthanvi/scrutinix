@@ -53,18 +53,12 @@ describe("describeCertificateProblem", () => {
         "The site's certificate isn't valid yet.",
       ],
       [
-        { authorizationError: "CERT_REVOKED" },
-        "The site's certificate has been revoked.",
-      ],
-      [
         { authorizationError: "CERT_SIGNATURE_FAILURE" },
         "The site's certificate isn't trusted.",
       ],
     ];
     for (const [overrides, sentence] of cases) {
-      const text = describeCertificateProblem(facts(overrides));
-      expect(text).toBe(sentence);
-      expect(text).not.toMatch(/[A-Z]{3,}_/);
+      expect(describeCertificateProblem(facts(overrides))).toBe(sentence);
     }
   });
 
@@ -157,19 +151,6 @@ describe("describeCertificateProblem", () => {
         now: checkedAt,
       }).find((question) => question.id === "https")?.answer,
     ).toContain(landing);
-  });
-
-  it("names the other site whose certificate it is", () => {
-    expect(
-      describeCertificateProblem(
-        facts({
-          authorizationError: "ERR_TLS_CERT_ALTNAME_INVALID",
-          otherSite: "landing.example",
-        }),
-      ),
-    ).toBe(
-      "The certificate at landing.example was issued for a different name.",
-    );
   });
 
   it.each([

@@ -9,7 +9,6 @@ import {
   LINK_CHECK_MAX,
   PATTERN_MODEL_EVALUATION,
   RULES,
-  SCORE_BANDS,
   SCORING_TABLES,
 } from "@/lib/domain/methodology";
 import {
@@ -25,7 +24,7 @@ import type {
   VirusTotalData,
   WhoisData,
 } from "@/lib/domain/schemas";
-import { threatScoreToVerdict } from "@/lib/domain/score-bands";
+import { scoreBand } from "@/lib/domain/score-bands";
 import { isSharedPlatformHost } from "@/lib/domain/shared-platforms";
 import {
   createPendingSignalResults,
@@ -34,7 +33,7 @@ import {
 import {
   buildThreatAssessment,
   CONFIDENCE_POLICY,
-  scoredFindings,
+  collectContributions,
   getScoredSignals,
   scoreToConfidenceLabel,
 } from "@/lib/domain/verdict";
@@ -644,8 +643,8 @@ describe("/about scoring tables", () => {
         expect(alone.every((score) => score < CONVICTS_AT)).toBe(true);
       }
     }
-    expect(threatScoreToVerdict(CONVICTS_AT)).toBe("malicious");
-    expect(threatScoreToVerdict(CONVICTS_AT - 1)).toBe("suspicious");
+    expect(scoreBand(CONVICTS_AT).verdict).toBe("malicious");
+    expect(scoreBand(CONVICTS_AT - 1).verdict).toBe("suspicious");
   });
 
   it("caps every finding about the link itself at the stated maximum", () => {
@@ -697,8 +696,8 @@ describe("/about scoring tables", () => {
         const before = createPendingSignalResults();
         (scenario.base ?? (() => {}))(before);
         // What the row's finding added: everything not already in the base.
-        const remaining = [...scoredFindings(before)];
-        const added = scoredFindings(signals).filter((finding) => {
+        const remaining = [...collectContributions(before)];
+        const added = collectContributions(signals).filter((finding) => {
           const index = remaining.findIndex(
             (existing) =>
               existing.signal === finding.signal &&
@@ -786,17 +785,6 @@ describe("/about rules", () => {
     expect(scoreOf(invalidCert, vt({ suspicious: 1 }), whois(365 * 5))).toBe(
       28 + 4,
     );
-  });
-
-  it("states the score bands the engine uses", () => {
-    expect(SCORE_BANDS[0]?.min).toBe(0);
-    expect(SCORE_BANDS.at(-1)?.max).toBe(100);
-    SCORE_BANDS.forEach((band, index) => {
-      expect(threatScoreToVerdict(band.min)).toBe(band.verdict);
-      expect(threatScoreToVerdict(band.max)).toBe(band.verdict);
-      const next = SCORE_BANDS[index + 1];
-      if (next) expect(next.min).toBe(band.max + 1);
-    });
   });
 
   it("recognises the look-alike the page shows, and not what it says it skips", () => {

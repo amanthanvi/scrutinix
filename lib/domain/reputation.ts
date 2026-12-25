@@ -1,4 +1,5 @@
-import type { ThreatFeedsData } from "@/lib/domain/schemas";
+import { daysSince } from "@/lib/domain/copy";
+import { isElsewhereOnHost, type FeedMatch } from "@/lib/domain/feed-copy";
 import type { SignalResults } from "@/lib/domain/types";
 
 /**
@@ -8,56 +9,39 @@ import type { SignalResults } from "@/lib/domain/types";
  * without bundling the scorer.
  */
 
-/** Days after which a stored VirusTotal analysis is considered stale. */
 export const VT_STALE_ANALYSIS_DAYS = 30;
 
-/** VirusTotal engines that convict on their own. */
 export const VT_CONVICTION_ENGINES = 5;
 
 /** ThreatFox confidence (0-100) at which a listing counts as high confidence. */
 export const THREATFOX_HIGH_CONFIDENCE = 75;
 
-type FeedMatch = ThreatFeedsData["matches"][number];
-
 /**
- * Age of the VirusTotal analysis backing the verdict, in whole days, as of
- * `asOf` (default now). Pass the scan's completion time when describing a
- * stored result, so its age matches what the verdict was built on.
+ * How old the VirusTotal analysis behind the verdict was at `asOf`, once it
+ * is past `VT_STALE_ANALYSIS_DAYS`; null while current or undated. Pass the
+ * result's own check time (`evidenceTimeOf`).
  */
-export function vtAnalysisAgeDays(
+export function staleVtAnalysisDays(
   signals: SignalResults,
-  asOf: number = Date.now(),
+  asOf: number,
 ): number | null {
-  const vt = signals.virusTotal;
-  if (vt.status !== "success" || !vt.data?.lastAnalysisDate) {
-    return null;
-  }
-
-  const analyzedAt = new Date(vt.data.lastAnalysisDate).getTime();
-  if (Number.isNaN(analyzedAt) || Number.isNaN(asOf) || analyzedAt > asOf) {
-    return null;
-  }
-
-  return Math.floor((asOf - analyzedAt) / (1000 * 60 * 60 * 24));
+  const days = daysSince(signals.virusTotal.data?.lastAnalysisDate, asOf);
+  return days !== null && days > VT_STALE_ANALYSIS_DAYS ? days : null;
 }
 
 export function feedMatchWeight(match: FeedMatch): {
   score: number;
   quality: "high" | "medium" | "low";
 } {
+  // A listing of a different link on the site only corroborates.
+  if (isElsewhereOnHost(match)) return { score: 25, quality: "medium" };
+
   switch (match.feed) {
     case "urlhaus":
     case "openphish":
-      // An exact-URL listing convicts; a host-level listing corroborates.
-      return match.matchType === "host"
-        ? { score: 25, quality: "medium" }
-        : { score: 55, quality: "high" };
+      return { score: 55, quality: "high" };
     case "threatfox":
-      // A listed URL or host IOC convicts at high confidence; a different
-      // URL listed on a shared host only corroborates, like a URLhaus host.
-      if (match.listedElsewhereOnHost) {
-        return { score: 25, quality: "medium" };
-      }
+      // A listed link or host convicts at high confidence.
       return match.confidence === "high"
         ? { score: 55, quality: "high" }
         : { score: 40, quality: "medium" };
@@ -76,16 +60,13 @@ export function feedMatchWeight(match: FeedMatch): {
 }
 
 /**
- * True when a reputation source confirmed the threat on its own: a Google
- * Safe Browsing match, a convicting threat-feed listing (exact link or
- * listed indicator), or 5+ VirusTotal engines on a current analysis. Local
+ * True when a reputation source confirmed the threat on its own. Local
  * heuristics can reach Critical too, but only this earns "known threat".
- * The analysis is aged as of `asOf` (default now); pass the scan's own
- * time for a stored result, so it reads as it did when it was checked.
+ * `asOf` is the scan's own check time (`evidenceTimeOf`).
  */
 export function hasConfirmedReputationHit(
   signals: SignalResults,
-  asOf: number = Date.now(),
+  asOf: number,
 ): boolean {
   const gsb = signals.googleSafeBrowsing;
   if (gsb.status === "success" && (gsb.data?.matches?.length ?? 0) > 0) {
@@ -103,11 +84,10 @@ export function hasConfirmedReputationHit(
   }
 
   const vt = signals.virusTotal;
-  const vtAgeDays = vtAnalysisAgeDays(signals, asOf);
   return (
     vt.status === "success" &&
     !!vt.data &&
     vt.data.malicious >= VT_CONVICTION_ENGINES &&
-    (vtAgeDays === null || vtAgeDays <= VT_STALE_ANALYSIS_DAYS)
+    staleVtAnalysisDays(signals, asOf) === null
   );
 }
