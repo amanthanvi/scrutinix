@@ -7,7 +7,7 @@ const HOST = "127.0.0.1";
 const PORT = process.env.E2E_PORT || "3000";
 const BASE_URL = `http://${HOST}:${PORT}/`;
 const TIMEOUT_MS = 60_000;
-const POLL_INTERVAL_MS = 1_000;
+const POLL_INTERVAL_MS = 100;
 
 const require = createRequire(import.meta.url);
 const nextBin = require.resolve("next/dist/bin/next");
@@ -113,6 +113,9 @@ const testRunner = spawn(
     stdio: "inherit",
   },
 );
+
+// Cancelled, or the server died: don't leave Playwright and its browsers.
+process.once("exit", () => testRunner.kill("SIGTERM"));
 
 const testExitCode = await new Promise((resolve) => {
   testRunner.once("exit", (code) => {

@@ -106,13 +106,15 @@ describe("extractSharedLink", () => {
 
   it("trims a long run of closers in one pass, not one rescan per closer", () => {
     // Rescanning the link for each closer took ~0.9 s of CPU for 15,000
-    // ")" in a body under the share cap.
+    // ")" in a body under the share cap. Measured in CPU time, because a
+    // busy machine doubled the wall time of the right answer.
     for (const tail of [")".repeat(20_000), ").".repeat(10_000)]) {
-      const started = performance.now();
+      const before = process.cpuUsage();
       expect(
         extractSharedLink({ text: `See https://example.com/x${tail}` }),
       ).toBe("https://example.com/x");
-      expect(performance.now() - started).toBeLessThan(50);
+      const { user, system } = process.cpuUsage(before);
+      expect((user + system) / 1_000).toBeLessThan(150);
     }
     // Pairs still count across the run: one "(" keeps one ")".
     expect(
