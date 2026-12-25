@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { AnalyzeEvent } from "@/lib/domain/types";
+import type { AnalysisResult, AnalyzeEvent } from "@/lib/domain/types";
 
 /** Queue responses even if the scanner is still loading its validators. */
 export function stubScanStream() {
@@ -39,4 +39,15 @@ export function scanStarted(scanId: string, url: string) {
     cached: false,
     startedAt: "2026-10-06T00:00:00.000Z",
   } as const;
+}
+
+/** Answer the next scan with this finished result. */
+export function stubFinishedScan(result: AnalysisResult) {
+  const stream = stubScanStream();
+  stream.send(scanStarted(result.id, result.url), {
+    type: "scan_complete",
+    result,
+  });
+  stream.close();
+  return vi.mocked(fetch);
 }

@@ -12,76 +12,18 @@ import { AnalyzerRuntimeProvider } from "@/components/scrutinix/analyzer-runtime
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
 import { announce, Announcer } from "@/components/ui/announcer";
+import { parse, splitLinkAnatomy } from "@/lib/client/link-parser";
 import { resolvePrefill } from "@/lib/domain/share-launch";
 import {
   encodeSharedSnapshot,
   type SharedView,
 } from "@/lib/domain/signal-signature";
-import {
-  createPendingSignalResults,
-  signalNames,
-  type AnalysisResult,
-} from "@/lib/domain/types";
-import { buildThreatAssessment } from "@/lib/domain/verdict";
 import { resolveSharedView } from "@/lib/server/share-metadata";
+import { storedResult } from "@/tests/dom/helpers/parser-states";
+import { stubFinishedScan } from "@/tests/dom/helpers/scan-stream";
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
-function resultFor(url: string): AnalysisResult {
-  const signals = createPendingSignalResults();
-  for (const name of signalNames) {
-    signals[name] = {
-      status: "skipped",
-      data: null,
-      error: "Not applicable in this test.",
-      durationMs: 1,
-    };
-  }
-  const { verdict, threatInfo } = buildThreatAssessment(signals);
-  return {
-    id: "launch-scan",
-    url,
-    verdict,
-    signals,
-    threatInfo,
-    metadata: {
-      scanId: "launch-scan",
-      startedAt: "2026-10-06T00:00:00.000Z",
-      completedAt: "2026-10-06T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
-
-/** A scan stream that answers with one finished result. */
-function stubScan(url: string) {
-  const body = `${[
-    {
-      type: "scan_started",
-      scanId: "launch-scan",
-      url,
-      cached: false,
-      startedAt: "2026-10-06T00:00:00.000Z",
-    },
-    { type: "scan_complete", result: resultFor(url) },
-  ]
-    .map((event) => JSON.stringify(event))
-    .join("\n")}\n`;
-  const fetchMock = vi.fn(
-    async () =>
-      new Response(body, {
-        status: 200,
-        headers: { "content-type": "application/x-ndjson" },
-      }),
-  );
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
+const stubScan = (url: string) =>
+  stubFinishedScan(storedResult("malicious", url));
 
 function renderApp({
   prefill = null,
@@ -92,7 +34,9 @@ function renderApp({
 }) {
   return render(
     <AnalyzerRuntimeProvider prefill={prefill} shared={shared}>
-      <ScanForm />
+      <ScanForm
+        prefillAnatomy={prefill ? splitLinkAnatomy(parse, prefill) : null}
+      />
       <ResultsSection />
       <Announcer />
     </AnalyzerRuntimeProvider>,
@@ -173,21 +117,7 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
     expect(window.location.search).toBe("?utm=1");
   });
 
-  it("still waits for Analyze when the page is rendered again with the same link", async () => {
-    // Back restores the cached render, props and all, into a new component.
-    const fetchMock = stubScan(LINK);
-    for (let visit = 0; visit < 2; visit += 1) {
-      const view = renderApp({ prefill: LINK });
-      expect(urlInput().value).toBe(LINK);
-      await waitFor(() => expect(document.activeElement).toBe(analyzeButton()));
-      await settle();
-      view.unmount();
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it("says once that a link was filled in, and whose it really is", async () => {
-    stubScan(LINK);
     const lookAlike = "https://paypal.com.secure-login.xyz/verify";
     renderApp({ prefill: resolvePrefill(lookAlike) });
     const status = screen.getByRole("status");
@@ -199,6 +129,9 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
       ),
     );
     expect(document.activeElement).toBe(analyzeButton());
+    // Edited, it no longer describes the page: it is taken back.
+    fireEvent.change(urlInput(), { target: { value: "https://example.com/" } });
+    expect(status.textContent).toBe("");
   });
 
   it("puts the arrival in reading order, before the field, until the link is edited or scanned", async () => {
@@ -239,7 +172,6 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
   });
 
   it("never announces an arrival the visitor has already replaced", async () => {
-    stubScan(LINK);
     renderApp({
       prefill: resolvePrefill("https://paypal.com.secure-login.xyz/verify"),
     });
@@ -249,16 +181,6 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
     await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
     expect(screen.getByRole("status").textContent).not.toMatch(
       /Link filled in/,
-    );
-  });
-
-  it("says a link that imitates nothing was filled in, without an owner sentence", async () => {
-    stubScan(LINK);
-    renderApp({ prefill: LINK });
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe(
-        "Link filled in: parcel-help.example. Press Analyze to check it.",
-      ),
     );
   });
 

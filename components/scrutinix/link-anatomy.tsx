@@ -47,32 +47,15 @@ function WholeDomain({
   );
 }
 
-/** Punctuation that opens `text`, kept with the domain before it. */
-function leadingPunctuation(text: string): string {
-  return /^[.,;:!?]*/.exec(text)?.[0] ?? "";
-}
-
 function shorten(value: string, limit = PATH_LIMIT): string {
   return value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
 }
 
 /**
- * The link line's size (app/scrutinix.css): reading size on a result, a
- * step down in the form.
- */
-const LINK_SIZE = {
-  result: "sx-link-result",
-  form: "sx-link-form",
-} as const;
-
-/**
- * "This link belongs to secure-login.xyz, not paypal.com." built from the
- * shared `ownershipSentence`, set in the serif with the two domains in
- * mono and the owner emphasised. Each domain is its own inline box (kept
- * whole where it fits), which screen readers would read as four stops
- * ("This link belongs to", "secure-login.xyz,", "not", "paypal.com."), so
- * they hear the sentence as one string and the styled one is for the eye.
- * The spoken copy can't be selected, so a copy gives the sentence once.
+ * A look-alike's one sentence, with its two domains set apart. They are
+ * inline boxes a screen reader would read as four stops, so it hears the
+ * sentence as one string. That copy can't be selected, so a copy gives the
+ * sentence once.
  */
 function OwnershipSentence({
   registeredDomain,
@@ -99,29 +82,22 @@ function OwnershipSentence({
       </p>
     );
   }
-  const ownerAt = sentence.indexOf(registeredDomain);
-  const brandAt = sentence.lastIndexOf(impersonates);
-  const between = sentence.slice(ownerAt + registeredDomain.length, brandAt);
-  const end = sentence.slice(brandAt + impersonates.length);
-  const ownerTrail = leadingPunctuation(between);
-  const brandTrail = leadingPunctuation(end);
   return (
     <p className="sx-owner">
       <span className="sr-only select-none">{sentence}</span>
       <span aria-hidden="true">
-        {sentence.slice(0, ownerAt)}
+        {"This link belongs to "}
         <WholeDomain
           domain={registeredDomain}
           className="font-mono text-[0.86em] font-bold"
-          trail={ownerTrail}
+          trail=","
         />
-        {between.slice(ownerTrail.length)}
+        {" not "}
         <WholeDomain
           domain={impersonates}
           className="font-mono text-[0.86em]"
-          trail={brandTrail}
+          trail="."
         />
-        {end.slice(brandTrail.length)}
       </span>
     </p>
   );
@@ -144,17 +120,11 @@ function breakablePath(path: string): ReactNode {
 }
 
 /**
- * The link, taken apart: scheme, subdomain, the registered domain (the
- * real owner, emphasised), and the quiet path. A look-alike gets one plain
- * sentence, said once here (the verdict's instruction stays action-only).
- *
- * `anatomy` is null until the Public Suffix List has loaded (a shared link
- * gets it from the server); the mono URL shows meanwhile, never a naive
- * split.
+ * The link, taken apart. `anatomy` is null until the Public Suffix List has
+ * loaded; the plain URL shows meanwhile, never a naive split.
  *
  * No `title` on the link: Chrome on Android reads a title as the line's
  * whole text, so TalkBack spoke the bare URL and never the part names.
- * "Show full link" shows the rest of a long one.
  */
 export function LinkAnatomyView({
   url,
@@ -166,13 +136,13 @@ export function LinkAnatomyView({
   anatomy: LinkAnatomy | null;
   /** Element id of the link line (the form's own breakdown needs its own). */
   id?: string;
-  /** The result's link at reading size, or the form's a step down. */
-  size?: keyof typeof LINK_SIZE;
+  size?: "result" | "form";
 }) {
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
   const expanded = expandedFor === url;
   const [labelledUrl, setLabelledUrl] = useState<string | null>(null);
   const labelled = labelledUrl === url;
+  const sizeClass = size === "form" ? "sx-link-form" : "sx-link-result";
   const truncates = Boolean(anatomy && anatomy.path.length > PATH_LIMIT);
 
   return (
@@ -192,7 +162,7 @@ export function LinkAnatomyView({
             id={id}
             anatomy={anatomy}
             path={expanded ? anatomy.path : shorten(anatomy.path)}
-            className={LINK_SIZE[size]}
+            className={sizeClass}
           />
           <button
             type="button"
@@ -212,7 +182,7 @@ export function LinkAnatomyView({
         <p
           id={id}
           className={cn(
-            LINK_SIZE[size],
+            sizeClass,
             "font-mono break-words text-[var(--sx-text-soft)]",
           )}
         >
@@ -235,13 +205,6 @@ export function LinkAnatomyView({
   );
 }
 
-/**
- * The link with each part named beneath it. Parts wrap as units, so a
- * caption always stays under the text it names; long parts break inside
- * their own column. Assistive technology hears each part after its name
- * ("Registered domain: secure-login.xyz"), in the link's own order, so the
- * breakdown isn't only visual.
- */
 function CaptionedLink({
   labelled,
   id,
@@ -307,7 +270,7 @@ function CaptionedLink({
  * Whether a captioned part with another after it is too short to carry its
  * caption inline. The first caption can also use the space beneath
  * "https://". Elsewhere, allow room for the gap between captions and
- * for a whole word in the smaller form preview, even with wider fonts.
+ * for a whole word in the form preview, even with wider fonts.
  */
 function hasShortMiddlePart(anatomy: LinkAnatomy, path: string): boolean {
   const middle: [string | null, number][] = [
@@ -325,16 +288,11 @@ function hasShortMiddlePart(anatomy: LinkAnatomy, path: string): boolean {
 }
 
 /**
- * One named part: its text over a hairline bracket carrying the caption
- * (heavy for the registered domain). The caption never widens its part,
- * so the link stays one continuous line of text. Screen readers hear the
- * part as one string after its name (`spoken`): the drawn text is split
- * into boxes (a domain kept whole, a path's break points) that would read
- * as separate stops. The spoken copy can't be selected, so a copy gives
- * the link as drawn. It opens with a comma and a no-break space: TalkBack
- * reads the line as one string and ran the parts together ("…safe.Registered
- * domain: scrutinix.testA page…"), and an ordinary space at the edge of
- * the `sr-only` box is dropped.
+ * One named part. Its caption never widens it, so the link stays one line
+ * of text. Screen readers hear one string per part, since the drawn text is
+ * split into boxes. It opens with a comma and a no-break space: TalkBack
+ * ran the parts together ("…safe.Registered domain"), and an ordinary space
+ * at the edge of the `sr-only` box is dropped.
  */
 function LinkPart({
   caption,
@@ -406,11 +364,8 @@ export function LinkAnatomyCompact({
           ? `, belongs to ${anatomy.registeredDomain}, not ${anatomy.impersonates}`
           : ""}
       </span>
-      {/* The full link on hover, where the row truncates it; hidden from
-          assistive technology, which hears the string above. Each drawn
-          part hides itself too: WebKit ignores aria-hidden on this
-          `display: contents` wrapper, and Safari read the drawn link after
-          the spoken one. */}
+      {/* The full link on hover. Each drawn part hides itself too: WebKit
+          ignores aria-hidden on this `display: contents` wrapper. */}
       <span aria-hidden="true" title={anatomy.href} className="contents">
         {anatomy.subdomain ? (
           <span
@@ -454,12 +409,9 @@ const SPOKEN_PATH = 40;
 const SYMBOL_RUN = /([^\p{L}\p{N}])\1{3,}/gu;
 
 /**
- * A row's link as spoken: a path up to 48 characters exactly as it is;
- * a longer one as its first 40 characters, any run of one symbol in them
- * said once, then how much is left ("…/verify/, and 1471 more
- * characters"). So a very long link costs seconds of speech (TalkBack
- * spent 13 s on 40 characters that were mostly slashes). The host is
- * always said exactly.
+ * A row's link as spoken. Of a long path, only its start, with a run of one
+ * symbol said once, then how much is left: TalkBack spent 13 s on 40
+ * characters that were mostly slashes. The host is always said exactly.
  */
 export function spokenLink(display: string): string {
   const pathAt = display.indexOf("/");

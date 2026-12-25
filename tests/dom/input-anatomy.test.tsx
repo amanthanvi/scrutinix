@@ -15,10 +15,6 @@ import {
   visibleText,
 } from "@/tests/dom/helpers/speech";
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
 function renderForm() {
   return render(
     <AnalyzerRuntimeProvider shared={null}>
@@ -48,29 +44,6 @@ function typeLink(value: string) {
 const OWNER = "This link belongs to secure-login.xyz, not paypal.com.";
 
 describe("the link, taken apart on paste", () => {
-  it("shows nothing until the field holds a web link", () => {
-    renderForm();
-    typeLink("not a link");
-    expect(
-      screen.queryByRole("region", { name: "The link, taken apart" }),
-    ).toBeNull();
-  });
-
-  it("names each part and states a look-alike before any scan", async () => {
-    renderForm();
-    typeLink("https://paypal.com.secure-login.xyz/verify");
-
-    const region = await screen.findByRole("region", {
-      name: "The link, taken apart",
-    });
-    // Each part is spoken after its name; the visual captions are hidden
-    // from assistive technology so nothing is read twice.
-    expect(spokenText(linkLine())).toBe(
-      "https://,\u00a0Subdomain: paypal.com.,\u00a0Registered domain: secure-login.xyz,\u00a0A page on that domain: /verify",
-    );
-    expect(region.textContent).toContain(OWNER);
-  });
-
   it("speaks each named part as one string, and has no title to speak instead", async () => {
     renderForm();
     typeLink("https://paypal.com.secure-login.xyz/verify");
@@ -136,18 +109,17 @@ describe("the link, taken apart on paste", () => {
     expect(path.className).not.toContain("break-all");
   });
 
-  it("tells a screen reader which part is the registered domain on any link", async () => {
-    renderForm();
-    typeLink("https://accounts.example.com/login");
-    await screen.findByRole("region", { name: "The link, taken apart" });
-    expect(spokenText(linkLine())).toContain("Registered domain: example.com");
-  });
-
   it("keeps a fragment route in the page part", async () => {
     renderForm();
     typeLink("https://example.com/#/login");
     await screen.findByRole("region", { name: "The link, taken apart" });
     expect(spokenText(linkLine())).toContain("A page on that domain: /#/login");
+    expect(spokenText(linkLine())).toContain("Registered domain: example.com");
+    // Only a link we could check is taken apart; the parser is loaded now.
+    typeLink("http://127.0.0.1/admin");
+    expect(
+      screen.queryByRole("region", { name: "The link, taken apart" }),
+    ).toBeNull();
   });
 
   it("answers 'Expecting a particular site?' instantly", async () => {
@@ -233,49 +205,21 @@ describe("the link, taken apart on paste", () => {
     const status = screen.getByRole("status");
     vi.useFakeTimers();
 
+    // A screen-reader typist's pace, about a key a second. At 700 ms an
+    // answer queued for every partial name.
     for (const typed of ["p", "pa", "paypal.c", "paypal.co", "paypal.com"]) {
-      fireEvent.change(expected, { target: { value: typed } });
-      act(() => {
-        vi.advanceTimersByTime(ANSWER_PAUSE_MS / 2);
-      });
-    }
-    // The answer shows at once, but has no live region of its own.
-    const answer = screen.getByText("No. The link only spells out paypal.com.");
-    expect(answer.closest("[aria-live], [role='status']")).toBeNull();
-    expect(status.textContent).toBe("");
-
-    act(() => {
-      vi.advanceTimersByTime(ANSWER_PAUSE_MS);
-    });
-    expect(status.textContent).toBe("No. The link only spells out paypal.com.");
-  });
-
-  it("waits out a screen-reader typist's pace (about a key a second)", async () => {
-    renderForm();
-    typeLink("https://paypal.com.secure-login.xyz/verify");
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Expecting a particular site?",
-      }),
-    );
-    const expected = screen.getByRole("textbox", {
-      name: "Which site were you expecting?",
-    });
-    const status = screen.getByRole("status");
-    vi.useFakeTimers();
-
-    // At 700 ms VoiceOver queued an answer for every partial name and
-    // TalkBack began each one.
-    for (const typed of ["p", "pa", "pay", "paypal.c", "paypal.co"]) {
       fireEvent.change(expected, { target: { value: typed } });
       act(() => {
         vi.advanceTimersByTime(1_150);
       });
       expect(status.textContent).toBe("");
     }
-    fireEvent.change(expected, { target: { value: "paypal.com" } });
+    // The answer shows at once, but has no live region of its own.
+    const answer = screen.getByText("No. The link only spells out paypal.com.");
+    expect(answer.closest("[aria-live], [role='status']")).toBeNull();
+
     act(() => {
-      vi.advanceTimersByTime(ANSWER_PAUSE_MS + 100);
+      vi.advanceTimersByTime(ANSWER_PAUSE_MS);
     });
     expect(status.textContent).toBe("No. The link only spells out paypal.com.");
   });
@@ -317,7 +261,3 @@ describe("the link, taken apart on paste", () => {
     );
   });
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));

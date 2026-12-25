@@ -12,12 +12,7 @@ import {
   type Verdict,
 } from "@/lib/domain/types";
 
-/**
- * Results for the link-parser state tests. Built by hand, not with the
- * verdict engine: the engine imports tldts and the anatomy code statically,
- * and these files hold or fail the browser's lazy parser chunk
- * (`@/lib/client/link-parser`).
- */
+/** Fixed results for the DOM tests: Safe scores 4, Malicious 73. */
 export function storedResult(
   verdict: Extract<Verdict, "safe" | "malicious">,
   url: string,

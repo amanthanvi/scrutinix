@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
  * `data-severity` selects the fill in `app/scrutinix.css`.
  */
 
-/** The name of each check above its reading. */
 export const cellNames: Record<SignalName, string> = {
   virusTotal: "VirusTotal",
   mlEnsemble: "Link pattern",
@@ -21,11 +20,7 @@ export const cellNames: Record<SignalName, string> = {
   redirectChain: "Redirects",
 };
 
-/**
- * The mark and its reading travel together, even on a shared report.
- * The short readings fit under the check names. A clean check is never
- * a claim that the link is safe.
- */
+/** Short enough for a cell. "No flags" never claims the link is safe. */
 export const checkReadings: Record<Severity, string> = {
   malicious: "Flagged",
   suspicious: "Warning sign",

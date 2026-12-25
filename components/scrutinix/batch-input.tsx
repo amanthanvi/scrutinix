@@ -8,7 +8,6 @@ import {
 } from "@/components/scrutinix/input-panels";
 import { Button } from "@/components/ui/button";
 import { isComposing } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { warmLinkParser } from "@/hooks/use-link-anatomy";
 import { countOf } from "@/lib/domain/copy";
 import { normalizeUrlInput } from "@/lib/domain/url";
@@ -107,7 +106,6 @@ export function BatchInput({
         <>
           <Button
             ref={start}
-            type="button"
             onClick={submit}
             onKeyDown={(e) => {
               if (e.key === "Escape" && streaming) onCancel();
@@ -121,7 +119,6 @@ export function BatchInput({
           </Button>
           {streaming ? (
             <Button
-              type="button"
               onClick={() => {
                 onCancel();
                 start.current?.focus();
@@ -135,7 +132,7 @@ export function BatchInput({
         </>
       }
     >
-      <Textarea
+      <textarea
         ref={(node) => {
           field.current = node;
           if (node) onReady(node);
@@ -167,7 +164,7 @@ export function BatchInput({
         aria-describedby={
           compact ? undefined : error ? "sx-batch-error" : "sx-batch-hint"
         }
-        className="text-body resize-y font-mono leading-7"
+        className="text-body flex min-h-28 w-full resize-y rounded-md font-mono leading-7"
       />
     </BatchFrame>
   );
