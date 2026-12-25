@@ -5,7 +5,7 @@ import { SectionLink } from "@/components/scrutinix/section-link";
 
 import "@/app/globals.css";
 import "@/app/scrutinix.css";
-import { ThemeProvider } from "@/components/theme-provider";
+import { ThemeProvider } from "next-themes";
 import { ScannerVisitScope } from "@/components/scrutinix/scanner-visit";
 import { Announcer } from "@/components/ui/announcer";
 import { LazyToaster } from "@/components/ui/lazy-toaster";
@@ -13,13 +13,7 @@ import { getSiteUrl } from "@/lib/site-url";
 
 const siteUrl = getSiteUrl();
 
-/**
- * The one display face: Newsreader (SIL OFL 1.1), two static latin cuts
- * built by `scripts/build-display-fonts.sh` (400 at opsz 16 for reading
- * size, 600 at opsz 60 for display). Self-hosted and preloaded as CSS, no
- * runtime script; `--font-display` in app/globals.css reads the variable.
- * Interface text stays the system sans, links and data the system mono.
- */
+// Newsreader (SIL OFL 1.1), built by scripts/build-display-fonts.sh.
 const newsreader = localFont({
   src: [
     {
@@ -48,10 +42,7 @@ export const metadata: Metadata = {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
     ],
-    shortcut: ["/favicon.ico"],
     apple: [
       {
         url: "/apple-touch-icon.png",
@@ -69,11 +60,6 @@ export const metadata: Metadata = {
     description: "Eight separate checks, one plain verdict.",
     url: siteUrl,
     siteName: "Scrutinix",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Scrutinix — Is this link what it says it is?",
-    description: "Eight separate checks, one plain verdict.",
   },
 };
 
@@ -100,8 +86,6 @@ export default async function RootLayout({
         </SectionLink>
         <ThemeProvider
           attribute="class"
-          defaultTheme="system"
-          enableSystem
           disableTransitionOnChange
           nonce={nonce}
         >

@@ -1,23 +1,14 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
-import { ThemeProvider } from "@/components/theme-provider";
+import { expect, it } from "vitest";
 import { Announcer } from "@/components/ui/announcer";
 import { getToast, LazyToaster } from "@/components/ui/lazy-toaster";
 
-vi.stubGlobal("matchMedia", () => ({
-  matches: false,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-}));
-
 it("mounts Sonner on demand and delivers the very first toast", async () => {
   render(
-    <ThemeProvider attribute="class">
+    <>
       <Announcer />
       <LazyToaster />
-    </ThemeProvider>,
+    </>,
   );
   // The status region is in the page before any toast: one inserted with
   // its message (Sonner's) went unannounced in VoiceOver.

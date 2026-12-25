@@ -5,8 +5,6 @@
  *
  *   public/icon.svg                 vector source (also linked as an icon)
  *   public/favicon.ico              16 + 32 + 48 px PNG entries
- *   public/favicon-16x16.png
- *   public/favicon-32x32.png
  *   public/apple-touch-icon.png     180 px
  *   public/android-chrome-192x192.png
  *   public/android-chrome-512x512.png
@@ -90,8 +88,6 @@ function ico(images) {
 writeFileSync(`${publicDir}icon.svg`, `${iconSvg({ size: 512 })}\n`);
 
 for (const [file, size] of [
-  ["favicon-16x16.png", 16],
-  ["favicon-32x32.png", 32],
   ["apple-touch-icon.png", 180],
   ["android-chrome-192x192.png", 192],
   ["android-chrome-512x512.png", 512],
