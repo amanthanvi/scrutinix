@@ -6,6 +6,7 @@ import { getSignalSeverity } from "@/lib/domain/signal-severity";
 import { getSummaryQuestions } from "@/lib/domain/summary-questions";
 import {
   buildThreatAssessment,
+  CONFIDENCE_POLICY,
   getScoredSignals,
   withScoredSignals,
 } from "@/lib/domain/verdict";
@@ -292,9 +293,18 @@ describe("a plain-HTTP link with no certificate in its path", () => {
 
     const { verdict, threatInfo } = buildThreatAssessment(signals);
     // /about's arithmetic: the cell says "didn't apply", so it adds what a
-    // check that didn't apply adds.
-    expect(threatInfo?.confidence).toBe(
-      buildThreatAssessment(skipped).threatInfo?.confidence,
+    // check that didn't apply adds, not what a certificate we couldn't read
+    // does. A listed link, so Safe's 97% ceiling can't hide the difference.
+    const confidenceWith = (noHttps: boolean) => {
+      const listed = structuredClone(signals);
+      withSafeBrowsing(listed, ["MALWARE"]);
+      listed.ssl.data!.noHttps = noHttps;
+      return buildThreatAssessment(listed).threatInfo?.confidence ?? Number.NaN;
+    };
+    const { perSkippedCheck, perThinCheck, perLimitation } = CONFIDENCE_POLICY;
+    expect(confidenceWith(true) - confidenceWith(false)).toBeCloseTo(
+      perSkippedCheck - (perThinCheck - perLimitation),
+      5,
     );
     expect(verdict).toBe("safe");
     expect(threatInfo?.limitations).toEqual([]);
@@ -1444,12 +1454,47 @@ describe("confidence reasons and coverage", () => {
       "VirusTotal and DNS Profile didn't finish, which capped confidence.",
     );
 
+    // Only Safe and Unknown have a cap; a risky result just loses points.
+    const listed = structuredClone(signals);
+    withSafeBrowsing(listed, ["MALWARE"]);
+    listed.threatFeeds.data!.warnings = ["URLhaus lookup failed."];
+    const risky = buildThreatAssessment(listed);
+    expect(risky.verdict).toBe("malicious");
+    expect(risky.threatInfo?.confidenceReasons).toEqual(
+      expect.arrayContaining([
+        "VirusTotal and DNS Profile didn't finish, which lowers confidence.",
+        "Threat Feeds only partly finished, which lowers confidence.",
+      ]),
+    );
+
     signals.virusTotal = (await fixtureSignals("example.com")).virusTotal;
     signals.mlEnsemble.data!.warnings = ["The local model was unavailable."];
     reasons = buildThreatAssessment(signals).threatInfo?.confidenceReasons;
     expect(reasons).toContain(
       "Link Pattern Model returned only partial results.",
     );
+  });
+});
+
+describe("a link to a bare IP address", () => {
+  it("isn't told its DNS check was partial: zone records don't apply", async () => {
+    const signals = await fixtureSignals("example.com");
+    const before = buildThreatAssessment(signals).threatInfo;
+    withDns(signals, {
+      subjectType: "ip",
+      addresses: ["1.1.1.1"],
+      mx: [],
+      nameservers: [],
+      reverseHostnames: ["one.one.one.one"],
+      observations: [
+        "DNS zone records do not apply to literal IP targets.",
+        "Reverse DNS returned one.one.one.one.",
+      ],
+    });
+    expect(getSignalSeverity("success", signals.dns.data, "dns")).toBe("clear");
+    expect(
+      buildThreatAssessment(signals).threatInfo?.confidenceReasons,
+    ).toEqual(before?.confidenceReasons);
   });
 });
 
@@ -1470,7 +1515,41 @@ describe("Safe recommendations", () => {
       signals.threatFeeds = skippedSignal("No feeds.");
     });
 
-    for (const result of [limited, moderate]) {
+    // Confident and unscored, but the browser goes on to an address nobody
+    // opened, or the TLS probe broke.
+    const refreshed = await safeResult((signals) => {
+      signals.redirectChain.data!.content!.metaRefreshTarget =
+        "https://example.com/home";
+    });
+    const handedOff = await safeResult((signals) => {
+      signals.redirectChain.data!.hops = [
+        {
+          url: "https://example.com/",
+          status: 302,
+          location: "mailto:a@example.com",
+        },
+      ];
+    });
+    for (const result of [refreshed, handedOff]) {
+      expect(result.threatInfo).toMatchObject({
+        confidenceLabel: "high",
+        hasPositiveEvidence: false,
+      });
+    }
+    const brokenProbe = {
+      ...(await safeResult((signals) => {
+        withUnavailableSsl(signals, { probeFailed: true });
+      })),
+      metadata: { partialFailure: true },
+    };
+
+    for (const result of [
+      limited,
+      moderate,
+      refreshed,
+      handedOff,
+      brokenProbe,
+    ]) {
       expect(result.verdict).toBe("safe");
       expect(getVerdictGuidance(result).imperative).toMatch(/who sent/i);
       for (const item of result.threatInfo?.recommendations ?? []) {
@@ -1541,6 +1620,25 @@ describe("limited coverage: summary and caveat agree", () => {
     expect(summary).toMatch(LIMITED);
     expect(caveat).toBe("TLS Certificate couldn't be fully verified.");
   });
+
+  it.each([
+    ["got no answer", {}],
+    ["failed unexpectedly", { probeFailed: true }],
+  ] as const)(
+    "names a certificate it couldn't read because the probe %s",
+    async (_reason, data) => {
+      const signals = await fixtureSignals("example.com");
+      withUnavailableSsl(signals, data);
+
+      const { verdict, threatInfo, summary, caveat } = assess(signals);
+      expect(verdict).toBe("safe");
+      expect(summary).toMatch(LIMITED);
+      expect(caveat).toBe("TLS Certificate couldn't be checked.");
+      expect(threatInfo?.limitations).toEqual([
+        "TLS Certificate: The host did not complete a TLS handshake.",
+      ]);
+    },
+  );
 
   it("names a redirect chain that couldn't reach the site", async () => {
     const signals = await fixtureSignals("example.com");
@@ -1633,7 +1731,7 @@ describe("limited coverage: summary and caveat agree", () => {
     expect(summary).toMatch(/didn't respond/);
     expect(summary).not.toMatch(/some checks were limited/);
     expect(getCoverageCaveat({ verdict, signals }) ?? "").not.toMatch(
-      /couldn't reach the site/,
+      /couldn't reach the site|TLS Certificate/,
     );
   });
 });

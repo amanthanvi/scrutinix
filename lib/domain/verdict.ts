@@ -1,6 +1,7 @@
 import {
   describeCertificateProblem,
   otherSiteCertificateNote,
+  STAYS_ON_HTTP_CERTIFICATE_NOTE,
 } from "@/lib/domain/certificate";
 import { capitalize, countOf, formatAge, formatList } from "@/lib/domain/copy";
 import { getLimitedChecks } from "@/lib/domain/coverage";
@@ -22,6 +23,7 @@ import {
 import {
   FRESH_CERTIFICATE_DAYS,
   getSignalSeverity,
+  hasUnfollowedRedirect,
   LONG_REDIRECT_CHAIN_HOPS,
   MANY_FRAMES,
   NEW_DOMAIN_DAYS,
@@ -253,6 +255,7 @@ export function buildThreatAssessment(
 
   const confidenceLabel = scoreToConfidenceLabel(confidence);
   const hasPositiveEvidence = contributions.some((item) => item.score > 0);
+  const chain = signals.redirectChain.data;
   const threatInfo: ThreatInfo = {
     verdict,
     confidence: Number(confidence.toFixed(2)),
@@ -268,9 +271,13 @@ export function buildThreatAssessment(
     reasons: reasons.length ? reasons : [NOTHING_FLAGGED_SUMMARY],
     recommendations: buildRecommendations(verdict, {
       limitedCoverage,
-      // Same rule as the "Probably safe" imperative, so the first "What
-      // to do" item never repeats it.
-      provisional: confidenceLabel !== "high" || hasPositiveEvidence,
+      // Same rule as the "Probably safe" imperative (`isProvisionalSafe`),
+      // so the first "What to do" item never repeats it. A check that
+      // failed or only partly finished is `limitedCoverage`.
+      provisional:
+        confidenceLabel !== "high" ||
+        hasPositiveEvidence ||
+        Boolean(chain && hasUnfollowedRedirect(chain)),
       threat: listedThreatKind(signals),
     }),
     limitations,
@@ -832,13 +839,32 @@ function buildLimitations(signals: SignalResults, asOf: number) {
         signal.data.validationState === "warning" &&
         Array.isArray(data.observations)
       ) {
-        // Whose certificate it is isn't something the check missed.
+        // Whose certificate it is, or that the link never asks for it,
+        // isn't something the check missed.
         const site = "otherSite" in signal.data ? signal.data.otherSite : null;
         const whose = site ? otherSiteCertificateNote(site) : null;
         limitations.push(
           ...data.observations
-            .filter((item) => item !== whose)
+            .filter(
+              (item) =>
+                item !== whose && item !== STAYS_ON_HTTP_CERTIFICATE_NOTE,
+            )
             .map((item) => `${formatSignalName(signalName)}: ${item}`),
+        );
+      }
+
+      // No certificate read (a plain-HTTP link with none in its path aside).
+      if (
+        signalName === "ssl" &&
+        "validationState" in signal.data &&
+        !signal.data.available &&
+        !signal.data.noHttps &&
+        Array.isArray(data.observations)
+      ) {
+        limitations.push(
+          ...data.observations.map(
+            (item) => `${formatSignalName(signalName)}: ${item}`,
+          ),
         );
       }
 
@@ -1311,16 +1337,20 @@ function buildConfidenceReasons(
   }
 
   const shortfalls = getCoverageShortfalls(signals);
+  // Only Safe and Unknown have a ceiling for a missing list; a risky
+  // verdict just loses points for it (`CONFIDENCE_POLICY`).
+  const missingList =
+    verdict === "safe" || verdict === "unknown" ? "capped" : "lowers";
   if (shortfalls.failed.length > 0) {
     reasons.push(
       `${formatList(shortfalls.failed)} didn't finish, which ${
-        shortfalls.reputationFailed ? "capped" : "lowers"
+        shortfalls.reputationFailed ? missingList : "lowers"
       } confidence.`,
     );
   }
   if (shortfalls.partial.length > 0) {
     reasons.push(
-      `${formatList(shortfalls.partial)} only partly finished, which capped confidence.`,
+      `${formatList(shortfalls.partial)} only partly finished, which ${missingList} confidence.`,
     );
   }
   // An Unknown summary already explains why the live checks came back

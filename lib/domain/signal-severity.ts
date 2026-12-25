@@ -160,8 +160,15 @@ function getBaseSeverity(
     return hasUnfollowedRedirect(d) ? "neutral" : "clear";
   }
   if (name === "dns") {
-    const d = data as { anomalies?: string[]; observations?: string[] };
+    const d = data as {
+      subjectType?: string;
+      anomalies?: string[];
+      observations?: string[];
+    };
     if ((d.anomalies?.length ?? 0) > 0) return "suspicious";
+    // An IP address always carries notes: that zone records don't apply, and
+    // what reverse DNS said. Neither is something the check missed.
+    if (d.subjectType === "ip") return "clear";
     if ((d.observations?.length ?? 0) > 0) return "neutral";
     return "clear";
   }
