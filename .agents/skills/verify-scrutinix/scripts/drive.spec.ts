@@ -199,6 +199,12 @@ test("about and privacy", async ({ page }) => {
   }
   await expect(page.getByText("Safe", { exact: true })).toBeVisible();
   await expect(page.getByText("80–100", { exact: true })).toBeVisible();
+  // How the pattern model reads a link, without the note's figures.
+  await expect(
+    page.getByText(
+      /but not one that spells a brand or a word like login or verify.*averages the two readings/,
+    ),
+  ).toBeVisible();
   const confidenceTable = page.getByRole("columnheader", {
     name: "Percentage points",
   });
@@ -770,6 +776,17 @@ test("link taken apart on paste, then a look-alike", async ({ page }) => {
       /^No check flagged it: on their own, the checks scored it Safe, \d+ out of 100\.$/,
     ),
   ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 3,
+      name: "Why the checks have high confidence",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Confidence covers reputation only; the address still imitates paypal.com.",
+    ),
+  ).toBeVisible();
   await openHistory(page);
   await expect(
     page
@@ -840,7 +857,7 @@ test("a long destination host stays on the page", async ({ page }) => {
   const host =
     "accountverificationandsecuritycheckpointforyoursigninportalnowx.com";
   await expect(destination).toContainText(
-    `It ends on ${host}, a different site`,
+    `It ends on ${host}, a different site, after 1 redirect.`,
   );
   await expect(destination).toBeVisible();
   const overflow = await page.evaluate(() => ({

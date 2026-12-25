@@ -29,7 +29,7 @@ and `CLAUDE.md` for the component map.
 
 - P36 passed local verification on 2026-12-14. The browser tests used offline fixtures. See [the scanner measurements](#p36-keep-the-scanner-responsive-as-history-grows-2026-12-14) for the cost of the history upgrade and the timings after it.
 - Platform:
-  - Next.js `16.4.5`
+  - Next.js `16.5.3`
   - React `19.3.x`
   - Node `24.20.0 LTS` (`.nvmrc`; deploy compatibility remains `24.x`)
   - ESLint `10.x` with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
@@ -356,7 +356,7 @@ score band. No score or verdict changes.
 
 - [x] The Team Cymru hosting lookup's 2 s limit is now wall-clock time per query. Node's resolver applied it once per configured nameserver, so with four silent nameservers one query took 8 s and the scan's verdict waited for it; measured against four TEST-NET nameservers, 8,007 ms before and 2,003 ms after. A late answer (after 2 s) is dropped; hosting is evidence only, so no verdict or score changes.
 - [x] A unit test with fake timers holds it (`tests/unit/team-cymru.test.ts`).
-- [x] `npm run test:e2e` runs on four Playwright workers locally: 92 s to about 41 s for the 78 Chromium tests, ten clean runs including two three-engine runs. CI keeps one worker.
+- [x] `npm run test:e2e` runs on four Playwright workers locally: 92 s to about 41 s for the 78 Chromium tests, ten clean runs including two three-engine runs. CI kept one worker until December 2026, when tests in one file began to run side by side: CI now uses three, and one for Firefox.
 - [x] Not changed: the DNSBL resolver is built the same way and can also wait 2 s per nameserver. Its answers feed the score, so bounding it is a separate decision.
 
 ### P32 Clear the December audit advisories (2026-12-06)

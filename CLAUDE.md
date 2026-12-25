@@ -22,7 +22,7 @@ the live execution record.
 npm run check                      # Lint, types, format, tests, build and Chromium side by side (-- --fast: no build or browser)
 npm run dev                        # Dev server on :3000
 npm run build                      # Production build
-npm run lint                       # ESLint
+npm run lint                       # ESLint on files whose code or imports changed (CI: every file)
 npm run typecheck                  # tsc --noEmit
 npm run format:check               # Prettier
 npm run test:unit -- --run         # Vitest, node
@@ -137,6 +137,7 @@ scripts/
   check.mjs               # `npm run check`: Verify's checks side by side, output only for failures
   check-contrast.mjs      # WCAG token-pair guard for both themes (also run by the unit suite)
   check-pr-proof.mjs      # Proof workflow: PR body needs a Proof section quoting the current head SHA
+  lint.mjs                # `npm run lint`: skips files that passed and whose imports are unchanged
   generate-icons.mjs      # `npm run icons`: favicons/app icons from lib/brand-mark.ts (sharp; embeds provenance)
   run-e2e.mjs             # Build + start + Playwright on E2E_PORT
 
