@@ -122,9 +122,8 @@ const sections: ReadingSection[] = [
       <p className={PROSE}>
         To limit scans from a single connection, we count requests by IP
         address. When we use a shared rate limiter, it stores that address with
-        each count. The per-minute count expires after about 2 minutes and the
-        daily count after about 48 hours. Otherwise the counts stay in server
-        memory.
+        each count. The per-minute count expires after a minute and the daily
+        count after a day. Otherwise the counts stay in server memory.
       </p>
     ),
   },

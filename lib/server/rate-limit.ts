@@ -3,6 +3,7 @@ import { Redis } from "@upstash/redis";
 
 import { createApiError } from "@/lib/server/api-error";
 import { redactForLogs } from "@/lib/server/client-error";
+import { withTimeout } from "@/lib/server/http";
 import { logWarn } from "@/lib/server/logger";
 import { getRedisRestConfig } from "@/lib/server/redis-config";
 
@@ -67,6 +68,12 @@ const UPSTASH_REDIS_RETRY = {
 } as const;
 
 /**
+ * How long one window may take to answer. The library's own limit is 5 s,
+ * and it then admits the request without counting it.
+ */
+const UPSTASH_TIMEOUT_MS = 1_000;
+
+/**
  * Rate-limit identity from request headers.
  *
  * The leftmost X-Forwarded-For hop is client-supplied and untrusted when the
@@ -123,15 +130,18 @@ function getUpstashLimiters(
     token: redisToken,
     retry: UPSTASH_REDIS_RETRY,
   });
+  // Fixed windows, so the count is really gone at the reset we tell people
+  // to wait for. A sliding window still weighs the last window then: a full
+  // batch retried on time was refused, and charged, every time.
   const created = {
     minute: new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(minute, "1 m"),
+      limiter: Ratelimit.fixedWindow(minute, "1 m"),
       prefix: `${prefix}:minute`,
     }),
     day: new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(day, "1 d"),
+      limiter: Ratelimit.fixedWindow(day, "1 d"),
       prefix: `${prefix}:day`,
     }),
   };
@@ -161,21 +171,21 @@ export function describeRateLimitWait(
   return `Too many ${what} from this connection. Try again in about ${Math.ceil(seconds / 60)} minutes.`;
 }
 
+/** The result from the windows that were counted; either one can deny. */
 function toLimitResult(
-  minute: WindowOutcome,
-  day: WindowOutcome,
+  windows: { minute?: WindowOutcome; day?: WindowOutcome },
   tier: RateLimitTier,
 ): LimitResult {
-  const remaining = Math.min(minute.remaining, day.remaining);
+  const counted = [windows.minute, windows.day].filter(
+    (window) => window !== undefined,
+  );
+  const denied = counted.filter((window) => !window.success);
+  const remaining = Math.min(...counted.map((window) => window.remaining));
 
-  if (!minute.success || !day.success) {
+  if (denied.length > 0) {
     // The wait is set by the windows that denied: a spent day budget is
     // not lifted when the minute window resets.
-    const reset = Math.max(
-      ...[minute, day]
-        .filter((window) => !window.success)
-        .map((window) => window.reset),
-    );
+    const reset = Math.max(...denied.map((window) => window.reset));
     const retryAfterSeconds = Math.max(
       1,
       Math.ceil((reset - Date.now()) / 1000),
@@ -188,13 +198,40 @@ function toLimitResult(
       status: 429,
       error: createApiError(
         "rate_limited",
-        describeRateLimitWait(retryAfterSeconds, !day.success, tier),
+        describeRateLimitWait(
+          retryAfterSeconds,
+          windows.day?.success === false,
+          tier,
+        ),
         true,
       ),
     };
   }
 
-  return { success: true, remaining, reset: Math.min(minute.reset, day.reset) };
+  return {
+    success: true,
+    remaining,
+    reset: Math.min(...counted.map((window) => window.reset)),
+  };
+}
+
+/**
+ * Count one request against one window. The library adds the cost before it
+ * checks the limit, so a batch looks first: one that doesn't fit is refused
+ * without using up what is left for smaller scans.
+ */
+async function countWindow(
+  limiter: Ratelimit,
+  identifier: string,
+  cost: number,
+): Promise<WindowOutcome> {
+  if (cost > 1) {
+    const { remaining, reset } = await limiter.getRemaining(identifier);
+    if (remaining < cost) {
+      return { success: false, remaining, reset };
+    }
+  }
+  return limiter.limit(identifier, { rate: cost });
 }
 
 function thrownDetail(cause: unknown) {
@@ -252,64 +289,45 @@ export async function applyRateLimit(
       tier,
     );
 
-    // allSettled so a throw in one window cannot discard a deny from the other.
-    const [minuteSettled, daySettled] = await Promise.allSettled([
-      minuteLimiter.limit(identifier, { rate: cost }),
-      dayLimiter.limit(identifier, { rate: cost }),
-    ]);
+    let failure: unknown;
+    const count = (limiter: Ratelimit) =>
+      withTimeout(
+        countWindow(limiter, identifier, cost),
+        UPSTASH_TIMEOUT_MS,
+        "The shared rate limiter",
+      ).catch((error: unknown) => {
+        failure ??= error;
+        return undefined;
+      });
 
-    const minute =
-      minuteSettled.status === "fulfilled" ? minuteSettled.value : undefined;
-    const day =
-      daySettled.status === "fulfilled" ? daySettled.value : undefined;
-
-    if (minute && day) {
-      return toLimitResult(minute, day, tier);
+    // The minute window goes first: a request it refuses scans nothing, so
+    // it must not spend the day's budget.
+    const minute = await count(minuteLimiter);
+    if (minute && !minute.success) {
+      return toLimitResult({ minute }, tier);
     }
 
-    const rejection =
-      minuteSettled.status === "rejected"
-        ? minuteSettled.reason
-        : daySettled.status === "rejected"
-          ? daySettled.reason
-          : undefined;
+    const day = await count(dayLimiter);
+    if (minute && day) {
+      return toLimitResult({ minute, day }, tier);
+    }
+
+    // One window failed: drop the client so the next call can rebuild.
+    globalThis.__scrutinixRateLimiters = undefined;
 
     // Shared Redis already denied — never admit via process-local fallback.
-    const deniedWindow =
-      minute && !minute.success
-        ? minute
-        : day && !day.success
-          ? day
-          : undefined;
-
-    if (deniedWindow) {
-      // Sibling window failed; drop the client so the next call can rebuild.
-      globalThis.__scrutinixRateLimiters = undefined;
-      const detail = thrownDetail(rejection);
+    if (day && !day.success) {
+      const detail = thrownDetail(failure);
       logWarn("rate_limit.partial_upstash_failure", {
         reason: "upstash_error",
         ...(detail ? { detail } : {}),
         message:
           "Preserving Upstash deny despite sibling window failure; not degrading to in-memory.",
       });
-      // Neutral stand-in so toLimitResult keeps remaining/reset from the deny.
-      const passthrough: WindowOutcome = {
-        success: true,
-        remaining: Number.MAX_SAFE_INTEGER,
-        reset: Number.MAX_SAFE_INTEGER,
-      };
-      return toLimitResult(minute ?? passthrough, day ?? passthrough, tier);
+      return toLimitResult({ day }, tier);
     }
 
-    // Both threw, or the only successful window allowed — intended prod-500 fix.
-    globalThis.__scrutinixRateLimiters = undefined;
-    return degradeToInMemory(
-      identifier,
-      cost,
-      tier,
-      "upstash_error",
-      rejection,
-    );
+    return degradeToInMemory(identifier, cost, tier, "upstash_error", failure);
   } catch (error) {
     // Drop the singleton so the next request can rebuild against Redis if it
     // recovers; otherwise every subsequent call would keep a dead client.
@@ -350,6 +368,11 @@ function applyInMemoryLimit(
     now,
     cost,
   );
+  // As with Upstash: a request the minute refuses never spends the day.
+  if (!minute.success) {
+    return toLimitResult({ minute }, tier);
+  }
+
   const day = incrementWindow(
     store,
     `day:${key}`,
@@ -359,7 +382,7 @@ function applyInMemoryLimit(
     cost,
   );
 
-  return toLimitResult(minute, day, tier);
+  return toLimitResult({ minute, day }, tier);
 }
 
 function incrementWindow(
@@ -370,26 +393,22 @@ function incrementWindow(
   now: number,
   cost: number,
 ): WindowOutcome {
-  const current = store.get(key);
-  if (!current || current.resetAt <= now) {
-    const next = {
-      count: cost,
-      resetAt: now + windowMs,
-    };
-    store.set(key, next);
-    return {
-      success: next.count <= limit,
-      remaining: Math.max(0, limit - next.count),
-      reset: next.resetAt,
-    };
+  const stored = store.get(key);
+  const current =
+    stored && stored.resetAt > now
+      ? stored
+      : { count: 0, resetAt: now + windowMs };
+
+  // A refused request costs nothing, so what is left stays usable.
+  const success = current.count + cost <= limit;
+  if (success) {
+    current.count += cost;
+    store.set(key, current);
   }
 
-  current.count += cost;
-  store.set(key, current);
-
   return {
-    success: current.count <= limit,
-    remaining: Math.max(0, limit - current.count),
+    success,
+    remaining: limit - current.count,
     reset: current.resetAt,
   };
 }
