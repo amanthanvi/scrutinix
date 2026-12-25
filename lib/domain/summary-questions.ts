@@ -6,6 +6,7 @@ import {
   formatList,
 } from "@/lib/domain/copy";
 import {
+  describeElsewhereListings,
   describeSafeBrowsingThreats,
   feedDisplayNames,
   feedMatchClause,
@@ -38,19 +39,10 @@ import type {
 } from "@/lib/domain/types";
 
 /**
- * The Summary view: five plain questions people ask about a link, each
- * with a short answer, one clause on why it matters, the checks it rests
- * on, and, when checks conflict in a way a reader would notice, one
- * sentence on why. Every Summary string lives here.
- *
- * Presentation only: nothing here changes a verdict or a score. The newer
- * facts (hosting network, listing dates, certificate age) are evidence for
- * answers and disagreement sentences, never scored. The link anatomy
- * already states who owns the link and any look-alike, so no answer
- * repeats that.
- *
- * Client-safe and small: no verdict engine, no Public Suffix List. The
- * registered-domain lookup is passed in, as `link-anatomy.ts` does.
+ * The Summary view: every string of its five questions. Presentation only:
+ * nothing here changes a verdict or a score, and no answer repeats the owner
+ * or look-alike the link anatomy states. Client-safe: no verdict engine, and
+ * the Public Suffix List lookup is passed in.
  */
 
 export const summaryQuestionIds = [
@@ -88,15 +80,12 @@ const questionText: Record<SummaryQuestionId, string> = {
 const LISTS_LAG_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** What an unanswered question shows while its checks run. */
 export const PENDING_ANSWER = "Checking…";
 
 /**
- * What a pending question holds room for: a typical clean link's answer, drawn invisibly (never as text) under "Checking…", so the
- * placeholder wraps like the answer that usually replaces it, at any
- * width. Findings can run longer and still grow; short
- * "couldn't check" answers take less room and shrink. A unit
- * test keeps these near the real clean answers.
+ * A typical clean answer, drawn invisibly (never as text) under "Checking…"
+ * so later questions stay put when the real one lands. A unit test compares
+ * these with the real ones.
  */
 export const PLACEHOLDER_SHAPE: Record<SummaryQuestionId, string> = {
   reported: "Not on any list we checked.",
@@ -112,7 +101,6 @@ export function sourcesLabel(count: number): string {
   return count === 1 ? "Source" : "Sources";
 }
 
-/** The question that cites a check. */
 export function questionCiting(name: SignalName): SummaryQuestionId {
   return summaryQuestionIds.find((id) =>
     (questionSources[id] as readonly SignalName[]).includes(name),
@@ -122,7 +110,6 @@ export function questionCiting(name: SignalName): SummaryQuestionId {
 export interface SummaryQuestion {
   id: SummaryQuestionId;
   question: string;
-  /** Pending while any check it cites is still running. */
   state: "pending" | "settled";
   /** Null while pending. */
   answer: string | null;
@@ -130,7 +117,6 @@ export interface SummaryQuestion {
   detail?: string | null;
   /** What the finding means for the reader; null while pending. */
   why: string | null;
-  /** The checks it cites, in `signalNames` order. */
   sources: readonly SignalName[];
   /** Why two checks disagree, when a reader would notice; else null. */
   disagreement: string | null;
@@ -140,11 +126,8 @@ export interface SummaryQuestionInput {
   url: string;
   signals: SignalResults;
   /**
-   * Anchors "issued 2 hours ago", "listed 6 hours ago", and whether a
-   * VirusTotal analysis is still current. For a finished result, pass its
-   * check time (`evidenceTimeOf`) so every age counts from the same moment
-   * as the domain age the server stored and the band's "known threat";
-   * while a scan streams, now. Tests pass a fixed time.
+   * A finished result's check time (`evidenceTimeOf`), or the stream's start
+   * while scanning, so every age and the band's "known threat" agree.
    */
   now?: number;
   /**
@@ -258,21 +241,18 @@ interface ListReading {
 
 function readLists(signals: SignalResults): ListReading[] {
   const stateOf = (
-    status: SignalResults[ListReading["name"]]["status"],
-    hasData: boolean,
-    hit: () => boolean,
+    signal: SignalResults[ListReading["name"]],
+    hit: boolean,
   ): ListState => {
     // Failed, or never asked: a list with no API key errors the same way.
-    if (status !== "success" || !hasData) return "failed";
-    return hit() ? "hit" : "clean";
+    if (signal.status !== "success" || !signal.data) return "failed";
+    return hit ? "hit" : "clean";
   };
 
   const vt = signals.virusTotal;
   const gsb = signals.googleSafeBrowsing;
   const feeds = signals.threatFeeds;
-  let feedState = stateOf(feeds.status, Boolean(feeds.data), () =>
-    Boolean(feeds.data?.matches.length),
-  );
+  let feedState = stateOf(feeds, Boolean(feeds.data?.matches.length));
   if (feedState === "clean" && feeds.data?.sharedPlatformListingsIgnored) {
     feedState = "set-aside";
   } else if (feedState === "clean" && (feeds.data?.warnings.length ?? 0) > 0) {
@@ -284,7 +264,8 @@ function readLists(signals: SignalResults): ListReading[] {
       name: "virusTotal",
       label: "VirusTotal",
       plural: false,
-      state: stateOf(vt.status, Boolean(vt.data), () =>
+      state: stateOf(
+        vt,
         Boolean(vt.data && (vt.data.malicious > 0 || vt.data.suspicious > 0)),
       ),
     },
@@ -292,9 +273,7 @@ function readLists(signals: SignalResults): ListReading[] {
       name: "googleSafeBrowsing",
       label: "Safe Browsing",
       plural: false,
-      state: stateOf(gsb.status, Boolean(gsb.data), () =>
-        Boolean(gsb.data?.matches.length),
-      ),
+      state: stateOf(gsb, Boolean(gsb.data?.matches.length)),
     },
     {
       name: "threatFeeds",
@@ -321,17 +300,13 @@ function listPhrase(lists: readonly ListReading[]): {
 /** "7 of 70 VirusTotal engines flag it as malicious and 2 as suspicious." */
 function describeVirusTotal(d: VirusTotalData): string {
   const total = d.malicious + d.suspicious + d.harmless + d.undetected;
-  const engines = (count: number) =>
-    total >= count && total > 0
-      ? `${count} of ${countOf(total, "VirusTotal engine")}`
-      : countOf(count, "VirusTotal engine");
-  const flag = (count: number) => (count === 1 ? "flags" : "flag");
-
-  if (d.malicious > 0 && d.suspicious > 0) {
-    return `${engines(d.malicious)} ${flag(d.malicious)} it as malicious and ${d.suspicious} as suspicious.`;
-  }
-  const count = d.malicious > 0 ? d.malicious : d.suspicious;
-  return `${engines(count)} ${flag(count)} it as ${d.malicious > 0 ? "malicious" : "suspicious"}.`;
+  const count = d.malicious || d.suspicious;
+  const label = d.malicious > 0 ? "malicious" : "suspicious";
+  const also =
+    d.malicious > 0 && d.suspicious > 0
+      ? ` and ${d.suspicious} as suspicious`
+      : "";
+  return `${count} of ${countOf(total, "VirusTotal engine")} ${count === 1 ? "flags" : "flag"} it as ${label}${also}.`;
 }
 
 function listedAtOf(match: FeedMatch): number | null {
@@ -355,19 +330,8 @@ function describeFeeds(matches: readonly FeedMatch[], now: number): string[] {
         }),
     ),
   ];
-  const elsewhere = [
-    ...new Set(
-      matches
-        .filter((match) => isElsewhereOnHost(match))
-        .map((match) => feedDisplayNames[match.feed]),
-    ),
-  ];
-  return elsewhere.length > 0
-    ? [
-        ...direct,
-        `${formatList(elsewhere)} ${elsewhere.length === 1 ? "lists" : "list"} other links on this site.`,
-      ]
-    : direct;
+  const elsewhere = describeElsewhereListings(matches);
+  return elsewhere ? [...direct, `${elsewhere}.`] : direct;
 }
 
 const UNCHECKED_LIST_WHY =
@@ -408,19 +372,19 @@ function answerReported({ signals, lists, now }: Context): Answer {
       "Some threat feeds couldn't be checked.",
   ];
 
+  const cleanPhrase = listPhrase(clean);
+  const noMatch =
+    clean.length > 0 &&
+    `${cleanPhrase.text} ${cleanPhrase.plural ? "have" : "has"} no match.`;
+
   if (hits.length > 0) {
-    const cleanPhrase = listPhrase(clean);
     const onlyElsewhere =
       hits.length === 1 &&
       hits[0]?.name === "threatFeeds" &&
       (feeds?.matches ?? []).every(isElsewhereOnHost);
     return {
       answer: sentences([...findings, setAside, ...unanswered]),
-      detail:
-        clean.length > 0
-          ? `${cleanPhrase.text} ${cleanPhrase.plural ? "have" : "has"} no match.`
-          : null,
-      // Aged by the evidence clock, as the band's "known threat" is.
+      detail: noMatch || null,
       why: hasConfirmedReputationHit(signals, now)
         ? "Direct threat reports are a reason to stay away."
         : onlyElsewhere
@@ -443,14 +407,8 @@ function answerReported({ signals, lists, now }: Context): Answer {
     };
   }
 
-  const cleanPhrase = listPhrase(clean);
   return {
-    answer: sentences([
-      clean.length > 0 &&
-        `${cleanPhrase.text} ${cleanPhrase.plural ? "have" : "has"} no match.`,
-      setAside,
-      ...unanswered,
-    ]),
+    answer: sentences([noMatch, setAside, ...unanswered]),
     why:
       setAside && !unanswered.some(Boolean)
         ? SHARED_HOST_WHY
@@ -478,9 +436,6 @@ function answerDestination({
   registeredDomainOf,
 }: Context): Answer {
   const signal = signals.redirectChain;
-  if (signal.status === "skipped") {
-    return { answer: "We didn't open this link.", why: UNSEEN_PAGE };
-  }
   if (signal.status !== "success" || !signal.data) {
     return {
       answer: "We couldn't follow the link to see where it leads.",
@@ -642,8 +597,7 @@ function labelWord(label: ClassificationFinding["label"]): string {
 }
 
 /**
- * The link pattern model and structure checks, by name, as CLAUDE.md
- * requires. Each member is described from its own reading, and agreement
+ * The link pattern model and structure checks, by name. Each member is described from its own reading, and agreement
  * is claimed only when the readings match: the combined reading (what the
  * engine scores) can differ from either, so it is a separate sentence
  * whenever it isn't already implied.
@@ -652,7 +606,6 @@ function describePattern(signals: SignalResults): {
   text: string;
   /** Either member, or the combined reading, flags it. */
   flags: boolean;
-  ran: boolean;
   /** Who flagged it by their own reading, as a sentence subject; null when neither did. */
   flaggedBy: { subject: string; plural: boolean } | null;
 } {
@@ -661,7 +614,6 @@ function describePattern(signals: SignalResults): {
     return {
       text: "The link pattern model and structure checks couldn't run.",
       flags: false,
-      ran: false,
       flaggedBy: null,
     };
   }
@@ -684,7 +636,6 @@ function describePattern(signals: SignalResults): {
         ? `The structure checks find the link ${labelWord(structure)}; the link pattern model didn't run.`
         : "The structure checks didn't flag it; the link pattern model didn't run.",
       flags: structureFlags || consensusLabel !== "benign",
-      ran: true,
       flaggedBy,
     };
   }
@@ -714,7 +665,6 @@ function describePattern(signals: SignalResults): {
   return {
     text: sentences([readings, !combinedImplied && combined]),
     flags: modelFlags || structureFlags || consensusLabel !== "benign",
-    ran: true,
     flaggedBy,
   };
 }
@@ -777,7 +727,7 @@ function answerConcern({ signals }: Context): Answer {
         : "A fairly new domain is a mild warning sign.";
   } else if (pattern.flags) {
     why = "A pattern match is a hint, not proof.";
-  } else if (!pattern.ran && !registrationKnown) {
+  } else if (signals.mlEnsemble.status !== "success" && !registrationKnown) {
     why = "Without these, the answer rests on the other checks.";
   } else {
     why = "Age and wording are hints; they can't clear a link on their own.";
@@ -801,7 +751,6 @@ const FRESH_SETUP =
 function answerHttps({ url, signals, now }: Context): Answer {
   const redirect = signals.redirectChain.data;
   if (startsOnPlainHttp(url)) {
-    // Plain HTTP that moves to HTTPS: only the first request is exposed.
     if (!redirect?.finalUrl.toLowerCase().startsWith("https://")) {
       // A certificate read here is stated: one where the chain passed
       // through HTTPS; one the site offers on 443 while the chain stays on
@@ -857,13 +806,6 @@ function answerCertificate(
   now: number,
 ): { state: string; issued: string | null; why: string } {
   const signal = signals.ssl;
-  if (signal.status === "skipped") {
-    return {
-      state: "We didn't check a certificate for this link.",
-      issued: null,
-      why: ONLY_THE_CONNECTION,
-    };
-  }
   if (signal.status !== "success" || !signal.data || !signal.data.available) {
     return {
       state: "We couldn't check the certificate.",
@@ -930,12 +872,6 @@ function answerCertificate(
 
 function answerOther({ signals, now }: Context): Answer {
   const signal = signals.dns;
-  if (signal.status === "skipped") {
-    return {
-      answer: "DNS lookups don't apply to this link.",
-      why: "The other checks carry the answer here.",
-    };
-  }
   if (signal.status !== "success" || !signal.data) {
     return {
       answer: "We couldn't look up its DNS records.",
@@ -990,7 +926,6 @@ function answerOther({ signals, now }: Context): Answer {
 
   // Only a confirmed report: a single engine or a listing elsewhere on
   // the host can sit under a Safe verdict, and this must not contradict it.
-  // Aged by the evidence clock, as the band's "known threat" is.
   const reportsStand = hasConfirmedReputationHit(signals, now);
 
   let why: string;
@@ -1022,14 +957,11 @@ function disagreementFor(
   context: Context,
 ): string | null {
   const { signals, lists, now } = context;
-  const listsAnswered = lists.every((list) => isSettled(signals, list.name));
   const noHits =
-    listsAnswered &&
     lists.every((list) => list.state !== "hit") &&
     lists.some((list) => list.state === "clean" || list.state === "partial");
   const everyListPassed = lists.every((list) => list.state === "clean");
-  const ageDays = isSettled(signals, "whois") ? domainAgeDays(signals) : null;
-  // Days, not weeks: blocklists lag a new site by a day or two.
+  const ageDays = domainAgeDays(signals);
   const listsLagNewSite =
     noHits && ageDays !== null && ageDays < LISTS_LAG_DAYS;
 

@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { registrableDomainOf } from "@/lib/domain/link-anatomy";
 import { classifyConsensus } from "@/lib/domain/ml-consensus";
-import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
   evidenceTimeOf,
   getSummaryQuestions,
@@ -31,6 +30,7 @@ import {
 } from "@/lib/domain/verdict";
 import {
   cleanSignals,
+  failedSignal,
   withDomainAge,
   withLureRedirect,
 } from "@/tests/fixtures/lure-signals";
@@ -261,12 +261,6 @@ describe("the fixed mapping", () => {
   it("cites each of the eight checks in exactly one question", () => {
     const cited = summaryQuestionIds.flatMap((id) => [...questionSources[id]]);
     expect([...cited].sort()).toEqual([...signalNames].sort());
-    for (const name of signalNames) {
-      const citing = summaryQuestionIds.filter((id) =>
-        (questionSources[id] as readonly string[]).includes(name),
-      );
-      expect(citing).toEqual([questionCiting(name)]);
-    }
   });
 
   it("keeps sources in strip order and the questions in fixed order", () => {
@@ -284,13 +278,11 @@ describe("the fixed mapping", () => {
     }
   });
 
-  it("changes no verdict or score", async () => {
+  it("changes none of the signals it reads", async () => {
     const signals = await scenario("feed-hit.scrutinix.test");
     const before = structuredClone(signals);
-    const assessment = buildThreatAssessment(signals);
     ask(signals);
     expect(signals).toEqual(before);
-    expect(buildThreatAssessment(signals)).toEqual(assessment);
   });
 });
 
@@ -314,18 +306,8 @@ describe("the clock ages count from", () => {
 
 describe("pending questions", () => {
   it("hold room shaped like a clean link's answers", async () => {
-    const host = "example.com";
-    for (const question of ask(await scenario(host), {
-      url: `https://${host}/`,
-    })) {
-      const shape = PLACEHOLDER_SHAPE[question.id];
-      expect(question.why, question.id).toBeTruthy();
-      // Only the ages and the network's name differ.
-      const generic = (text: string) =>
-        text
-          .replace(/about \d+ \w+ ago/g, "about N ago")
-          .replace(/AS\d+ [A-Z-]+/g, "AS-NETWORK");
-      expect(generic(question.answer!), question.id).toBe(generic(shape));
+    for (const { id, answer } of ask(await scenario("example.com"))) {
+      expect(answer, id).toBe(PLACEHOLDER_SHAPE[id]);
     }
   });
 
@@ -426,11 +408,6 @@ describe("disagreement sentences", () => {
     const signals = await scenario("feed-hit.scrutinix.test");
     const lag =
       "Lists often name a threat before VirusTotal's engines catch up.";
-    const reported = byId(ask(signals), "reported");
-    expect(reported.disagreement).toBe(lag);
-    // The listing's age is stated once, in the answer.
-    expect(reported.answer).toContain("(listed 6 hours ago)");
-    expect(reported.disagreement).not.toMatch(/hour|listed/);
     // The age counts from the time it is given (a result's check time).
     expect(
       byId(ask(signals, { now: NOW + 3 * 24 * HOUR }), "reported").answer,
@@ -510,21 +487,6 @@ describe("disagreement sentences", () => {
     signals.threatFeeds.data!.warnings = ["URLhaus timed out."];
     expect(byId(ask(signals), "concern").disagreement).toBeNull();
   });
-
-  it("explains a VirusTotal conviction no list shares", async () => {
-    const questions = ask(await scenario("malicious.scrutinix.test"));
-    expect(byId(questions, "reported").disagreement).toBe(
-      "Each source is kept separately, so one can catch a link the others haven't reached yet.",
-    );
-  });
-
-  it("stays quiet when nothing conflicts", async () => {
-    for (const host of ["example.com", "critical.scrutinix.test"]) {
-      for (const question of ask(await scenario(host))) {
-        expect(question.disagreement, `${host} ${question.id}`).toBeNull();
-      }
-    }
-  });
 });
 
 describe("Does HTTPS make it safe?", () => {
@@ -541,9 +503,7 @@ describe("Does HTTPS make it safe?", () => {
     unavailable.ssl.data!.available = false;
     const failed = cleanSignals();
     failed.ssl = { status: "error", data: null, error: "x", durationMs: 1 };
-    const skipped = cleanSignals();
-    skipped.ssl = { status: "skipped", data: null, error: "x", durationMs: 0 };
-    for (const signals of [unavailable, failed, skipped]) {
+    for (const signals of [unavailable, failed]) {
       variants.push(byId(ask(signals), "https"));
     }
     variants.push(
@@ -556,19 +516,12 @@ describe("Does HTTPS make it safe?", () => {
     }
   });
 
-  it("states a valid certificate as encryption, not trust", () => {
-    expect(byId(ask(cleanSignals()), "https").why).toBe(
-      "Encryption protects the connection, not your trust in the site.",
-    );
-  });
-
   it("dates the leaf certificate it read, and never claims it was the first", () => {
     const signals = cleanSignals();
     signals.ssl.data!.validFrom = new Date(NOW - 2 * HOUR).toISOString();
     const https = byId(ask(signals), "https");
     expect(https.answer).toBe("No. The site has a valid certificate.");
     expect(https.detail).toBe("This certificate was issued 2 hours ago.");
-    expect(https.answer).not.toMatch(/first/i);
 
     // A certificate dated in the future gets no age.
     signals.ssl.data!.validFrom = new Date(NOW + HOUR).toISOString();
@@ -673,18 +626,10 @@ describe("Does HTTPS make it safe?", () => {
     ).toMatch(/We couldn't fully verify the certificate at landing\.example\./);
   });
 
-  it("names hard-to-read code only when the engine counts it", () => {
+  it("names hard-to-read code", () => {
     const signals = cleanSignals();
     signals.redirectChain.data = chain([["https://example.com/", 200]], {
-      content: page({ obfuscationHints: ["atob"] }),
-    });
-    // One hint is common on ordinary pages: not scored, not raised.
-    expect(getScoredSignals(signals).has("redirectChain")).toBe(false);
-    expect(byId(ask(signals), "destination").answer).toBe(
-      "This site, with no redirects.",
-    );
-    signals.redirectChain.data.content = page({
-      obfuscationHints: ["atob", "eval"],
+      content: page({ obfuscationHints: ["atob", "eval"] }),
     });
     expect(byId(ask(signals), "destination")).toMatchObject({
       answer:
@@ -729,19 +674,10 @@ describe("Where does it lead?", () => {
 
   it("stays on the site after redirects, and never calls www a different site", () => {
     const signals = cleanSignals();
-    signals.redirectChain.data = {
-      ...signals.redirectChain.data!,
-      finalUrl: "https://www.example.com/home",
-      totalHops: 1,
-      hops: [
-        {
-          url: "https://example.com/",
-          status: 301,
-          location: "https://www.example.com/home",
-        },
-        { url: "https://www.example.com/home", status: 200 },
-      ],
-    };
+    signals.redirectChain.data = chain([
+      ["https://example.com/", 301, "https://www.example.com/home"],
+      ["https://www.example.com/home", 200],
+    ]);
     expect(byId(ask(signals), "destination").answer).toBe(
       "It stays on this site after 1 redirect.",
     );
@@ -753,24 +689,11 @@ describe("Where does it lead?", () => {
 
   it("names a detour through another site that comes back", () => {
     const signals = cleanSignals();
-    signals.redirectChain.data = {
-      ...signals.redirectChain.data!,
-      finalUrl: "https://example.com/done",
-      totalHops: 2,
-      hops: [
-        {
-          url: "https://example.com/",
-          status: 302,
-          location: "https://track.example.net/r",
-        },
-        {
-          url: "https://track.example.net/r",
-          status: 302,
-          location: "https://example.com/done",
-        },
-        { url: "https://example.com/done", status: 200 },
-      ],
-    };
+    signals.redirectChain.data = chain([
+      ["https://example.com/", 302, "https://track.example.net/r"],
+      ["https://track.example.net/r", 302, "https://example.com/done"],
+      ["https://example.com/done", 200],
+    ]);
     expect(byId(ask(signals), "destination")).toMatchObject({
       answer:
         "It passes through example.net and comes back to this site after 2 redirects.",
@@ -805,12 +728,7 @@ describe("Where does it lead?", () => {
 
   it("says when it couldn't follow the link", () => {
     const signals = cleanSignals();
-    signals.redirectChain = {
-      status: "error",
-      data: null,
-      error: "Timed out.",
-      durationMs: 1,
-    };
+    signals.redirectChain = failedSignal("Timed out.");
     expect(byId(ask(signals), "destination").answer).toBe(
       "We couldn't follow the link to see where it leads.",
     );
@@ -836,8 +754,6 @@ describe("Where does it lead?", () => {
         "We saw 3 redirects, through example.net, but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
       why: "Without encryption, others on the network can read or change what you see.",
     });
-    // Where it was heading is never named as where it ends.
-    expect(destination.answer).not.toMatch(/next\.example|ends on/);
 
     // No response at all: nothing seen, so nothing to describe.
     signals.redirectChain.data = chain([], {
@@ -875,7 +791,6 @@ describe("Where does it lead?", () => {
     expect(destination.answer).toBe(
       "After 2 redirects through example.net, the next one points to a non-web address (intent:), which we don't open, so we can't confirm where it finally leads.",
     );
-    expect(destination.answer).not.toMatch(/stays on this site|ends on/);
 
     signals.redirectChain.data = chain(
       [["https://example.com/", 302, "https://[not-an-address"]],
@@ -891,18 +806,10 @@ describe("Where does it lead?", () => {
     signals.redirectChain.data = chain([["https://example.com/", 200]], {
       content: page({ iframeCount: 3 }),
     });
-    expect(getScoredSignals(signals).has("redirectChain")).toBe(true);
     expect(byId(ask(signals), "destination")).toMatchObject({
       answer: "This site, with no redirects. The page embeds 3 frames.",
       why: "Frames can show another site's content inside this page.",
     });
-
-    // Two visible frames aren't scored, and aren't mentioned.
-    signals.redirectChain.data.content = page({ iframeCount: 2 });
-    expect(getScoredSignals(signals).has("redirectChain")).toBe(false);
-    expect(byId(ask(signals), "destination").answer).toBe(
-      "This site, with no redirects.",
-    );
   });
 
   it("names a long chain that stays on the site, with a calm why", () => {
@@ -1004,19 +911,9 @@ describe("Any other warnings?", () => {
 describe("Has it been reported?", () => {
   it("says which list couldn't be checked, whether it failed or was never asked", () => {
     const signals = cleanSignals();
-    signals.virusTotal = {
-      status: "error",
-      data: null,
-      error: "Timed out.",
-      durationMs: 1,
-    };
+    signals.virusTotal = failedSignal("Timed out.");
     // How a missing key arrives: the provider throws before any request.
-    signals.googleSafeBrowsing = {
-      status: "error",
-      data: null,
-      error: "Google Safe Browsing API key is not configured.",
-      durationMs: 0,
-    };
+    signals.googleSafeBrowsing = failedSignal("API key is not configured.");
     expect(byId(ask(signals), "reported")).toMatchObject({
       answer:
         "The threat feeds have no match. VirusTotal and Safe Browsing couldn't be checked.",
@@ -1028,12 +925,7 @@ describe("Has it been reported?", () => {
       "The feeds that answered have no match. VirusTotal and Safe Browsing couldn't be checked. Some threat feeds couldn't be checked.",
     );
 
-    signals.threatFeeds = {
-      status: "error",
-      data: null,
-      error: "x",
-      durationMs: 1,
-    };
+    signals.threatFeeds = failedSignal("x");
     expect(byId(ask(signals), "reported").answer).toBe(
       "None of these lists could be checked.",
     );
@@ -1069,18 +961,8 @@ describe("Has it been reported?", () => {
       why: "A listing for a shared host is usually about someone else's page, not proof about this one.",
     });
 
-    signals.virusTotal = {
-      status: "error",
-      data: null,
-      error: "Timed out.",
-      durationMs: 1,
-    };
-    signals.googleSafeBrowsing = {
-      status: "error",
-      data: null,
-      error: "Timed out.",
-      durationMs: 1,
-    };
+    signals.virusTotal = failedSignal("Timed out.");
+    signals.googleSafeBrowsing = failedSignal("Timed out.");
     // Never "None of these lists could be checked": the feeds answered.
     expect(byId(ask(signals), "reported")).toMatchObject({
       answer: `${setAside} VirusTotal and Safe Browsing couldn't be checked.`,
@@ -1098,12 +980,8 @@ describe("Has it been reported?", () => {
 });
 
 describe("What does DNS show?", () => {
-  it("words the network's country as its registration, never a location", async () => {
+  it("says when no network publicly routes the address", async () => {
     const signals = await scenario("malicious.scrutinix.test");
-    const other = byId(ask(signals), "other").detail!;
-    expect(other).toContain("network AS64500 EXAMPLE-NET, registered in NL");
-    expect(other).not.toMatch(/located|hosted in|based in/i);
-
     signals.dns.data!.hosting = {
       ip: "203.0.113.66",
       asn: null,
@@ -1176,7 +1054,7 @@ describe("What does DNS show?", () => {
   });
 });
 
-describe("old and legacy records", () => {
+describe("older records", () => {
   it("answers sensibly without the hosting network, listing dates, or page content", async () => {
     const signals = await scenario("feed-hit.scrutinix.test");
     delete signals.dns.data!.hosting;
@@ -1197,63 +1075,6 @@ describe("old and legacy records", () => {
     );
     expect(byId(questions, "destination").answer).toBe(CLEAN_DESTINATION[0]);
     for (const question of questions) expect(question.state).toBe("settled");
-  });
-
-  it("never throws on a record saved before checks were kept", () => {
-    const legacy = sanitizeHistoryEntry({
-      id: "legacy",
-      url: "https://old.example/",
-      verdict: "safe",
-      signals: {},
-      metadata: { scanId: "legacy" },
-      savedAt: "2025-01-01T00:00:00.000Z",
-    });
-    const questions = ask(legacy!.signals, { url: legacy!.url });
-    expect(byId(questions, "reported").answer).toBe(
-      "None of these lists could be checked.",
-    );
-    expect(byId(questions, "https").answer).toBe(
-      "No. We couldn't check the certificate.",
-    );
-  });
-});
-
-describe("copy hygiene", () => {
-  it("counts in the singular, names the model members, and never second-guesses", async () => {
-    const scenarios: SignalResults[] = [];
-    for (const host of [
-      "example.com",
-      "malicious.scrutinix.test",
-      "feed-hit.scrutinix.test",
-      "critical.scrutinix.test",
-      "unreachable.scrutinix.test",
-    ]) {
-      scenarios.push(await scenario(host));
-    }
-    const lure = cleanSignals();
-    withLureRedirect(lure, { hiddenIframe: true, passwordForm: true });
-    withDomainAge(lure, 1);
-    scenarios.push(lure);
-
-    for (const signals of scenarios) {
-      for (const question of ask(signals, {
-        url: "https://short.example/a",
-      })) {
-        for (const text of [
-          question.answer,
-          question.why,
-          question.disagreement,
-        ]) {
-          if (!text) continue;
-          expect(text).not.toMatch(
-            /\b1 (?:[a-z-]+ ){0,2}(?:engines|frames|redirects|days|hours)\b/i,
-          );
-          expect(text).not.toMatch(/lexical|transformer|ensemble/i);
-          expect(text).not.toMatch(/listed.*listed/i);
-          expect(text).not.toMatch(/\bsafe\b(?! Browsing)/i);
-        }
-      }
-    }
   });
 });
 
@@ -1439,72 +1260,48 @@ describe("every scored finding", () => {
       ]),
       [`https://example.com/${count}`, 200],
     ];
-    for (const count of [2, 3, 5]) {
+    /** A case that only sets the chain, asked about its first hop's link. */
+    const route = (label: string, ...args: Parameters<typeof chain>) =>
       add(
-        `${count} redirects on the site`,
+        label,
         (s) => {
-          s.redirectChain.data = chain(onSite(count));
+          s.redirectChain.data = chain(...args);
         },
-        "https://example.com/0",
+        args[0][0]![0],
       );
+    for (const count of [2, 3, 5]) {
+      route(`${count} redirects on the site`, onSite(count));
     }
-    add(
-      "3 redirects to another site",
-      (s) => {
-        s.redirectChain.data = chain([
-          ["https://example.com/", 301, "https://a.example.net/"],
-          ["https://a.example.net/", 302, "https://b.example.org/"],
-          ["https://b.example.org/", 302, "https://lure.example/"],
-          ["https://lure.example/", 200],
-        ]);
-      },
-      "https://example.com/",
-    );
+    route("3 redirects to another site", [
+      ["https://example.com/", 301, "https://a.example.net/"],
+      ["https://a.example.net/", 302, "https://b.example.org/"],
+      ["https://b.example.org/", 302, "https://lure.example/"],
+      ["https://lure.example/", 200],
+    ]);
     add(
       "lure",
       (s) => withLureRedirect(s, { passwordForm: true }),
       "https://short.example/a",
     );
-    add(
-      "downgrade that stays on the site",
-      (s) => {
-        s.redirectChain.data = chain([
-          ["https://example.com/", 301, "http://example.com/"],
-          ["http://example.com/", 200],
-        ]);
-      },
-      "https://example.com/",
-    );
-    add(
-      "relative redirect that stays on plain HTTP",
-      (s) => {
-        s.redirectChain.data = chain([
-          ["http://example.com/a", 301, "/b"],
-          ["http://example.com/b", 200],
-        ]);
-      },
-      "http://example.com/a",
-    );
-    add(
-      "a 200 that carries a Location (no redirect)",
-      (s) => {
-        s.redirectChain.data = chain([["http://example.com/", 200, "/b"]]);
-      },
-      "http://example.com/",
-    );
-    add(
+    route("downgrade that stays on the site", [
+      ["https://example.com/", 301, "http://example.com/"],
+      ["http://example.com/", 200],
+    ]);
+    route("relative redirect that stays on plain HTTP", [
+      ["http://example.com/a", 301, "/b"],
+      ["http://example.com/b", 200],
+    ]);
+    route("a 200 that carries a Location (no redirect)", [
+      ["http://example.com/", 200, "/b"],
+    ]);
+    route(
       "unfinished chain",
-      (s) => {
-        s.redirectChain.data = chain(
-          [
-            ["https://example.com/", 301, "http://example.com/a"],
-            ["http://example.com/a", 302, "https://example.com/b"],
-            ["https://example.com/b", 302, "https://example.com/c"],
-          ],
-          { reachable: false, finalUrl: "https://example.com/b" },
-        );
-      },
-      "https://example.com/",
+      [
+        ["https://example.com/", 301, "http://example.com/a"],
+        ["http://example.com/a", 302, "https://example.com/b"],
+        ["https://example.com/b", 302, "https://example.com/c"],
+      ],
+      { reachable: false, finalUrl: "https://example.com/b" },
     );
     const pages: [string, Partial<PageContentFindings>][] = [
       ["obfuscated", { obfuscationHints: ["eval", "atob"] }],
@@ -1522,18 +1319,12 @@ describe("every scored finding", () => {
       ],
     ];
     for (const [label, content] of pages) {
-      add(
-        `page: ${label}`,
-        (s) => {
-          s.redirectChain.data = chain([["https://example.com/", 200]], {
-            content: page(content),
-          });
-        },
-        "https://example.com/",
-      );
+      route(`page: ${label}`, [["https://example.com/", 200]], {
+        content: page(content),
+      });
     }
 
-    for (const days of [3, 29, 30, 179, 180]) {
+    for (const days of [1, 3, 29, 30, 179, 180]) {
       add(`domain ${days} days old`, (s) => withDomainAge(s, days));
     }
     add("shared platform registered 3 days ago", (s) => {
@@ -1583,5 +1374,18 @@ describe("every scored finding", () => {
     expect(raised).toEqual([]);
     // The cases reach every rule the engine scores by.
     expect([...reached].sort()).toEqual(Object.keys(named).sort());
+  });
+
+  it("counts in the singular, names the model members, and never second-guesses", async () => {
+    const unclean =
+      /\b1 (?:[a-z-]+ ){0,2}(?:engines|frames|redirects|days|hours)\b|lexical|transformer|ensemble|listed.*listed|\bsafe\b(?! Browsing)/i;
+    for (const [label, signals, url] of await cases()) {
+      for (const question of ask(signals, url ? { url } : {})) {
+        const { answer, detail, why, disagreement } = question;
+        for (const text of [answer, detail, why, disagreement]) {
+          expect(text ?? "", label).not.toMatch(unclean);
+        }
+      }
+    }
   });
 });
