@@ -76,26 +76,57 @@ async function main() {
   const env = {
     ...process.env,
     NO_COLOR: "1",
-    // The build above serves the browser tests, on a port of their own so
-    // that several worktrees can check at once.
+    // The build above serves the browser tests.
     SKIP_BUILD: "1",
-    E2E_PORT: process.env.E2E_PORT || String(await freePort()),
   };
   const children = new Set();
-  for (const signal of ["SIGINT", "SIGTERM"]) {
-    process.on(signal, () => {
-      for (const child of children) child.kill(signal);
-      process.exit(signal === "SIGINT" ? 130 : 143);
+  let stoppedWith = 0;
+  // Each check runs in a process group of its own, so that stopping it also
+  // stops the servers and browsers it started.
+  const stop = (child, signal) => {
+    try {
+      if (process.platform === "win32") child.kill(signal);
+      else process.kill(-child.pid, signal);
+    } catch {
+      // Already gone.
+    }
+  };
+  for (const [signal, code] of [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ]) {
+    process.once(signal, () => {
+      stoppedWith = code;
+      for (const child of children) stop(child, signal);
+      setTimeout(() => {
+        for (const child of children) stop(child, "SIGKILL");
+      }, 5_000).unref();
     });
   }
+  // `npm run` names its own script, which also starts where npm is npm.cmd.
+  const npm = process.env.npm_execpath
+    ? [process.execPath, process.env.npm_execpath]
+    : ["npm"];
 
-  const run = ({ name, args = [] }) =>
-    new Promise((resolve) => {
+  const run = async ({ name, args = [] }) => {
+    // Chosen as the tests start, so other worktrees can check at once.
+    const port =
+      name === "test:e2e" && !process.env.E2E_PORT
+        ? { E2E_PORT: String(await freePort()) }
+        : {};
+    if (stoppedWith) return false;
+    return new Promise((resolve) => {
       const started = performance.now();
-      const child = spawn("npm", ["run", "--silent", name, "--", ...args], {
-        env,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      const [command, ...first] = npm;
+      const child = spawn(
+        command,
+        [...first, "run", "--silent", name, "--", ...args],
+        {
+          env: { ...env, ...port },
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+        },
+      );
       children.add(child);
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
@@ -103,6 +134,7 @@ async function main() {
       child.on("error", (error) => (output += error.message));
       child.on("close", (code) => {
         children.delete(child);
+        if (stoppedWith) return resolve(false);
         const log = path.join(logs, `${name.replace(":", "-")}.log`);
         writeFileSync(log, output);
         const seconds = ((performance.now() - started) / 1_000).toFixed(1);
@@ -116,6 +148,7 @@ async function main() {
         resolve(code === 0);
       });
     });
+  };
 
   // Other worktrees may be building. A machine with more work than cores
   // gets two checks at a time, so that slow tests don't time out.
@@ -126,6 +159,7 @@ async function main() {
     jobs,
     run,
   });
+  if (stoppedWith) process.exit(stoppedWith);
   const named = (outcome) =>
     [...outcomes].filter(([, was]) => was === outcome).map(([name]) => name);
   const failed = named("failed");

@@ -19,7 +19,7 @@ the live execution record.
 ## Commands
 
 ```bash
-npm run check                      # Every check below but Lighthouse, side by side (-- --fast: no build or browser)
+npm run check                      # Lint, types, format, tests, build and Chromium side by side (-- --fast: no build or browser)
 npm run dev                        # Dev server on :3000
 npm run build                      # Production build
 npm run lint                       # ESLint

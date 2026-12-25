@@ -114,6 +114,9 @@ const testRunner = spawn(
   },
 );
 
+// Cancelled, or the server died: don't leave Playwright and its browsers.
+process.once("exit", () => testRunner.kill("SIGTERM"));
+
 const testExitCode = await new Promise((resolve) => {
   testRunner.once("exit", (code) => {
     resolve(code ?? 1);
