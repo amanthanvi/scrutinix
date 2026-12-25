@@ -193,7 +193,9 @@ describe("the one-time link warning", () => {
     expect(said()).toBe(
       `One link found in your message. ${ONE_TIME} Review it before scanning.`,
     );
+    // Cleared, none of it holds any more.
     fireEvent.click(screen.getByRole("button", { name: "Clear link" }));
+    expect(said()).toBe("");
     paste(`example.org\n\n${link}`);
     expect(said()).toBe(
       "Links pasted into Batch. Line 3 may contain a one-time link. A scan could use it up. Review the list before starting.",

@@ -345,7 +345,11 @@ function useCreateAnalyzerRuntime(
           description: notice.note,
           ...(action ? { action } : {}),
         });
-        if (action) closeRescanNotice.current = () => toast.dismiss(id);
+        if (action) {
+          // The new notice replaces an older one, so none is left behind.
+          closeRescanNotice.current?.();
+          closeRescanNotice.current = () => toast.dismiss(id);
+        }
       };
 
       try {
