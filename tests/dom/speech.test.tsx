@@ -33,10 +33,6 @@ import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
  * Android) and VoiceOver (Safari) actually said in round one.
  */
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -125,8 +121,8 @@ describe("the scan mode tabs", () => {
       screen.getByRole("textbox", { name: "URL to analyze" }),
     ).toBeTruthy();
 
-    // Enter (or Space, or a click) chooses it.
-    fireEvent.keyDown(batch, { key: "Enter" });
+    // A click chooses it; the browser turns Enter and Space into one.
+    fireEvent.click(batch);
     expect(batch.getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByLabelText(/^scan result: safe$/i)).toBeNull();
   });
@@ -563,7 +559,3 @@ describe("history", () => {
     await waitFor(() => expect(status.textContent).toBe("History restored."));
   });
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));

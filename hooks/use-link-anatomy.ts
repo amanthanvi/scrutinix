@@ -5,10 +5,6 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type * as LinkParserModule from "@/lib/client/link-parser";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 
-/**
- * The loaded parser chunk: tldts' `parse` and the anatomy and
- * expected-site logic that takes it (`lib/client/link-parser.ts`).
- */
 export type LinkParser = typeof LinkParserModule;
 
 /**
@@ -22,9 +18,8 @@ export type LinkParserStatus = "pending" | "ready" | "failed";
 /** One retry after a short pause covers a dropped request or a deploy race. */
 const RETRY_DELAY_MS = 1_000;
 
-// tldts carries the Public Suffix List (~40 KB gzipped). Load it only once
-// a link is typed, a scan starts or a result shows, never with the page.
-let parsePromise: Promise<LinkParser> | null = null;
+// tldts carries the Public Suffix List (~40 KB gzipped): keep it lazy.
+let parsePromise: Promise<LinkParser | null> | null = null;
 let loadedParser: LinkParser | null = null;
 let loadFailed = false;
 const listeners = new Set<() => void>();
@@ -45,8 +40,10 @@ function importParser(): Promise<LinkParser> {
  * link field gaining focus) tries again instead of reusing a dead one.
  * The status stays "failed" while it does: a shown "Unconfirmed" never
  * flickers back to a held band, and changes only if a load succeeds.
+ * It gives null when the retry fails too, so a caller can say the address
+ * wasn't checked.
  */
-export function preloadLinkParser(): Promise<LinkParser> {
+export function loadLinkParser(): Promise<LinkParser | null> {
   if (!parsePromise) {
     parsePromise = importParser()
       .catch(
@@ -64,10 +61,10 @@ export function preloadLinkParser(): Promise<LinkParser> {
           setLoadState(false);
           return parser;
         },
-        (error: unknown) => {
+        () => {
           parsePromise = null;
           setLoadState(true);
-          throw error;
+          return null;
         },
       );
   }
@@ -76,23 +73,10 @@ export function preloadLinkParser(): Promise<LinkParser> {
 
 /** Fire-and-forget preload that never raises an unhandled rejection. */
 export function warmLinkParser(): void {
-  preloadLinkParser().catch(() => {});
+  void loadLinkParser();
 }
 
-/**
- * The parser for a one-off task over many links (CSV export): waits for a
- * load in progress, tries again after a failure, and gives null only if it
- * still can't load, so the caller says the address wasn't checked.
- */
-export function loadLinkParser(): Promise<LinkParser | null> {
-  return preloadLinkParser().catch(() => null);
-}
-
-/**
- * The parser if it has loaded, else null (still loading, or failed). For
- * synchronous work over many links (history filtering) that re-runs when
- * `useLinkParserStatus` changes.
- */
+/** For synchronous reads that re-run when `useLinkParserStatus` changes. */
 export function getLoadedLinkParser(): LinkParser | null {
   return loadedParser;
 }
@@ -125,14 +109,8 @@ export function useLinkParserStatus(): LinkParserStatus {
 }
 
 export interface LinkAnatomyState {
-  /** Null unless `status` is "ready", and for links that aren't http(s). */
+  /** Null never means "not a look-alike": see LinkParserStatus. */
   anatomy: LinkAnatomy | null;
-  /**
-   * "ready" when `anatomy` is final. Anything waiting on it (a Safe
-   * verdict's word, the verdict announcement) holds while "pending", and
-   * says it couldn't check the address when "failed", never that the link
-   * is not a look-alike.
-   */
   status: LinkParserStatus;
 }
 

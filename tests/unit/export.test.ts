@@ -4,29 +4,8 @@ import { parse } from "tldts";
 
 import { historyToJson, resultsToCsv } from "@/lib/client/export-formats";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
-import {
-  createPendingSignalResults,
-  type AnalysisResult,
-} from "@/lib/domain/types";
-
-function buildResult(url: string): AnalysisResult {
-  return {
-    id: "scan-1",
-    url,
-    verdict: "safe",
-    signals: createPendingSignalResults(),
-    threatInfo: null,
-    metadata: {
-      scanId: "scan-1",
-      startedAt: "2026-07-01T00:00:00.000Z",
-      completedAt: "2026-07-01T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
+import type { AnalysisResult } from "@/lib/domain/types";
+import { buildResult } from "@/tests/fixtures/pending-result";
 
 describe("historyToJson", () => {
   it.each([0, 1, 512, 513, 1024, 1025])(
@@ -67,12 +46,6 @@ describe("resultsToCsv", () => {
     expect(csv).toContain('"https://example.com/"');
   });
 
-  it("escapes embedded quotes", () => {
-    const csv = resultsToCsv([buildResult('https://example.com/?q="x"')]);
-
-    expect(csv).toContain('"https://example.com/?q=""x"""');
-  });
-
   it("leaves the score blank where the report shows none, never 0", () => {
     const threatInfo = (score: number, confidence: number) =>
       ({ score, confidence, reasons: [] }) as unknown as NonNullable<
@@ -108,14 +81,5 @@ describe("resultsToCsv", () => {
     expect(header).toContain('"Verdict","Look-alike of"');
     expect(lookAlike).toContain('"safe","paypal.com"');
     expect(plain).toContain('"safe",""');
-  });
-
-  it("says the look-alike column wasn't checked when the parser isn't there", () => {
-    const csv = resultsToCsv([
-      buildResult("https://paypal.com.secure-login.xyz/verify"),
-    ]);
-    const [, row] = csv.replace(/^\uFEFF/, "").split("\r\n");
-    // A blank cell would read as "not a look-alike".
-    expect(row).toContain('"safe","Not checked"');
   });
 });

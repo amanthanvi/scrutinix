@@ -382,7 +382,6 @@ export function SingleInput({
           />
           {url ? (
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               aria-label="Clear link"
@@ -396,7 +395,6 @@ export function SingleInput({
             </Button>
           ) : canPaste ? (
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               aria-label="Paste"
@@ -415,7 +413,6 @@ export function SingleInput({
         <Button
           ref={analyzeRef}
           id="sx-analyze"
-          type="button"
           aria-label="Analyze URL"
           aria-describedby={showHelp ? "sx-scan-notice" : undefined}
           onClick={() => {

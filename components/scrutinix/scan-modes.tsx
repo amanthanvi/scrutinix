@@ -56,11 +56,6 @@ export function ScanModes({
             onKeyDown={(event) => {
               if (event.altKey || event.metaKey || event.ctrlKey) return;
               const key = event.key;
-              if (key === "Enter" || key === " ") {
-                event.preventDefault();
-                onChoose(mode);
-                return;
-              }
               let target: Tab;
               if (key === "Home") target = "single";
               else if (key === "End") target = "batch";

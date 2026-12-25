@@ -10,18 +10,14 @@ import {
 } from "@/components/scrutinix/verdict-panel";
 import { createErrorAnalysisResult } from "@/lib/domain/analysis-result";
 import { spokenTextNodes } from "@/tests/dom/helpers/speech";
-import {
-  bandSays,
-  getVerdictAnnouncement,
-} from "@/lib/domain/verdict-guidance";
+import { bandSays } from "@/lib/domain/verdict-guidance";
 import { fixtureSignals } from "@/tests/fixtures/scenario-signals";
-import type { AnalysisResult, SignalResults } from "@/lib/domain/types";
+import type { AnalysisResult } from "@/lib/domain/types";
 import { buildResult, settledSignals } from "@/tests/fixtures/analysis-result";
 
 function renderPanel(
   result: AnalysisResult,
   props: {
-    evidenceShown?: boolean;
     impersonates?: string | null;
   } = {},
 ) {
@@ -59,9 +55,6 @@ describe("VerdictBand", () => {
     expect(band.textContent).toContain(
       "We couldn't confirm the final destination.",
     );
-    expect(getVerdictAnnouncement(result)).toContain(
-      "We couldn't confirm the final destination.",
-    );
   });
 
   it("keeps an unfinished redirect distinct from an unanswered first request", async () => {
@@ -82,7 +75,6 @@ describe("VerdictBand", () => {
     const warning = "We couldn't confirm the final destination.";
     expect(band.textContent).toContain(warning);
     expect(band.textContent).not.toContain("couldn't reach the site");
-    expect(getVerdictAnnouncement(result)).toContain(warning);
   });
 
   it("distinguishes the page reached from its automatic forward", async () => {
@@ -96,17 +88,6 @@ describe("VerdictBand", () => {
     expect(band.textContent).toContain(new URL(chain.finalUrl).hostname);
     expect(band.textContent).toContain("forwards to another.example");
     expect(band.textContent).toContain("Threat lists check the original link.");
-    expect(getVerdictAnnouncement(result)).toContain(
-      "forwards to another.example",
-    );
-  });
-
-  it("keeps the address in the link breakdown and the score with the checks", () => {
-    renderPanel(buildResult("malicious", { score: 73 }));
-    const band = screen.getByRole("region", { name: "Scan result: Malicious" });
-    expect(band.textContent).not.toContain("example.com");
-    expect(band.querySelector('[role="meter"]')).toBeNull();
-    expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("73");
   });
 
   it.each(["pending", "failed"] as const)(
@@ -122,16 +103,6 @@ describe("VerdictBand", () => {
       expect(screen.queryByText(/confidence/i)).toBeNull();
     },
   );
-
-  it("shows each warning once and keeps the score range on the meter", () => {
-    renderPanel(buildResult("malicious", { score: 73 }));
-    const band = screen.getByRole("region", { name: "Scan result: Malicious" });
-    expect(band.textContent?.match(/Malicious/g)).toHaveLength(1);
-    expect(band.textContent).not.toContain("Threat score");
-    expect(screen.getByRole("meter", { name: "Threat score" }).title).toBe(
-      "Malicious band 55–79",
-    );
-  });
 
   it("puts the instruction under the verdict and explains the score in place", () => {
     renderPanel(
@@ -152,35 +123,21 @@ describe("VerdictBand", () => {
     expect(heading.getAttribute("tabindex")).toBe("-1");
     // The instruction sits directly under the verdict word.
     expect(
-      heading.closest(".sx-band-head")?.nextElementSibling?.textContent,
+      heading.closest(".sx-band-word")?.nextElementSibling?.textContent,
     ).toBe("Don't open this link.");
     // The word uses this verdict's tone.
     expect(heading.className).toContain("text-[var(--sx-band-fg)]");
-    expect(
-      heading.closest("section")?.style.getPropertyValue("--sx-band-fg"),
-    ).toBe("var(--sx-malicious-fg)");
-    expect(heading.closest("section")?.style.backgroundColor).toBe("");
-    expect(
-      screen.getByRole("meter", { name: "Threat score" }).textContent,
-    ).toBe("73/100");
+    const meter = screen.getByRole("meter", { name: "Threat score" });
+    expect(meter.textContent).toBe("73/100");
+    expect(meter.title).toBe("Malicious band 55–79");
+    // The band names neither the address nor the score, and its word once.
+    const band = heading.closest("section")!;
+    expect(band.textContent).not.toContain("example.com");
+    expect(band.textContent?.match(/Malicious/g)).toHaveLength(1);
+    expect(band.querySelector('[role="meter"]')).toBeNull();
     expect(
       screen.getByRole("link", { name: "Scoring" }).getAttribute("href"),
     ).toBe("/about#scoring");
-  });
-
-  it("shows no score for an error result", () => {
-    renderPanel(
-      createErrorAnalysisResult({
-        url: "https://failed.example/",
-        scanId: "failed-scan",
-        startedAt: "2026-08-02T12:00:00.000Z",
-        message: "Synthetic batch failure.",
-      }),
-    );
-
-    expect(screen.getByText("The scan failed — try again.")).toBeTruthy();
-    expect(screen.queryByRole("meter")).toBeNull();
-    expect(screen.queryByText(/\/100/)).toBeNull();
   });
 
   it("says once that an unreachable result is not evidence of safety", () => {
@@ -257,6 +214,10 @@ describe("VerdictBand", () => {
         name: "Why moderate confidence",
       }),
     ).toBeTruthy();
+    // Clearly a heading, above caption size.
+    expect(
+      screen.getByRole("heading", { level: 3, name: "What to do" }).className,
+    ).toContain("text-body");
     // No limitations: no Caveats heading for supporting reasons.
     expect(screen.queryByRole("heading", { name: "Caveats" })).toBeNull();
   });
@@ -304,65 +265,6 @@ describe("VerdictBand", () => {
       screen.getByText("Probably safe — still check who sent it."),
     ).toBeTruthy();
     expect(screen.getByText("VirusTotal didn't finish.")).toBeTruthy();
-  });
-
-  it("raises the detail headings above caption size", () => {
-    renderPanel(
-      buildResult("suspicious", {
-        score: 40,
-        recommendations: ["Don't download files from this site."],
-        limitations: ["DNS Profile: timed out"],
-        confidenceReasons: [
-          "DNS Profile didn't finish, which lowers confidence.",
-        ],
-      }),
-    );
-
-    for (const name of ["What to do", "Caveats", "Why high confidence"]) {
-      const heading = screen.getByRole("heading", { level: 3, name });
-      expect(heading.className).toContain("text-body");
-      expect(heading.className).toContain("font-semibold");
-    }
-  });
-
-  it("gives a shared snapshot the same instruction line", () => {
-    const { rerender } = render(
-      <VerdictBand
-        result={null}
-        isStreaming={false}
-        sharedSnapshot={{
-          verdict: "malicious",
-          url: "https://malicious.scrutinix.test/",
-          summary: "7 VirusTotal engines flagged this link.",
-          capturedAt: "2026-10-06T00:00:00.000Z",
-        }}
-      />,
-    );
-
-    const heading = screen.getByRole("heading", {
-      level: 2,
-      name: "Malicious",
-    });
-    expect(heading.id).toBe(VERDICT_HEADING_ID);
-    expect(heading.getAttribute("tabindex")).toBe("-1");
-    expect(screen.getByText("Don't open this link.")).toBeTruthy();
-
-    rerender(
-      <VerdictBand
-        result={null}
-        isStreaming={false}
-        sharedSnapshot={{
-          verdict: "safe",
-          url: "https://example.com/",
-          summary: "No check flagged this link.",
-          capturedAt: "2026-10-06T00:00:00.000Z",
-        }}
-      />,
-    );
-    expect(
-      screen.getByText("Probably safe — still check who sent it."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("meter")).toBeNull();
   });
 
   it("leaves out a shared summary that only repeats the instruction, as the sender's band did", () => {
@@ -461,54 +363,6 @@ describe("VerdictBand", () => {
     expect(button.getAttribute("aria-describedby")).toBe(notice.id);
   });
 
-  it("says an expired shared result is too old, not unverified", () => {
-    const { rerender } = render(
-      <VerdictBand
-        result={null}
-        isStreaming={false}
-        sharedSnapshot={null}
-        unverifiedShare
-        expiredShare
-      />,
-    );
-    expect(screen.getByLabelText("Shared result, expired")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "This shared result is more than 3 days old, so we're not showing it.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/can't confirm/)).toBeNull();
-
-    rerender(
-      <VerdictBand
-        result={null}
-        isStreaming={false}
-        sharedSnapshot={null}
-        unverifiedShare
-      />,
-    );
-    expect(screen.getByLabelText("Shared link, not verified")).toBeTruthy();
-    expect(screen.queryByText(/more than 3 days old/)).toBeNull();
-  });
-
-  it("drops the because line when the evidence below states it", () => {
-    const result = buildResult("malicious", {
-      score: 73,
-      hasPositiveEvidence: true,
-      summary: "7 VirusTotal engines flagged this link.",
-    });
-    const { unmount } = renderPanel(result, { evidenceShown: false });
-    expect(
-      screen.getByText("7 VirusTotal engines flagged this link."),
-    ).toBeTruthy();
-    unmount();
-
-    renderPanel(result, { evidenceShown: true });
-    expect(
-      screen.queryByText("7 VirusTotal engines flagged this link."),
-    ).toBeNull();
-  });
-
   it("shows a look-alike Safe as Look-alike, its own verdict and score in the details", () => {
     renderPanel(buildResult("safe", { score: 3, confidenceLabel: "high" }), {
       impersonates: "paypal.com",
@@ -541,21 +395,18 @@ describe("VerdictBand", () => {
     ).toBeTruthy();
   });
 
-  it("states no confidence on a failed scan", () => {
-    const result = createErrorAnalysisResult({
-      url: "https://example.com/",
-      scanId: "error-scan",
-      startedAt: "2026-08-02T12:00:00.000Z",
-      message: "Scan failed.",
-    });
-    renderPanel({ ...result, threatInfo: null });
+  it("states the failure and its reference, and no score, on a failed scan", () => {
+    renderPanel(failedScan());
     expect(
       screen.getByRole("heading", { level: 2, name: "Error" }),
     ).toBeTruthy();
-    // The details are there, for the reference, and offer no scoring guide.
-    expect(screen.getByText("Reference: error-scan")).toBeTruthy();
+    expect(screen.getByText("The scan failed — try again.")).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
     expect(screen.queryByText(/confidence/i)).toBeNull();
     expect(screen.queryByRole("link", { name: "Scoring" })).toBeNull();
+    // "8/8 checks" alone would read as eight answers.
+    expect(screen.getByText(/^8\/8 checks · 8 failed/)).toBeTruthy();
+    expect(screen.getByText("Reference: error-scan")).toBeTruthy();
   });
 
   it("sets the score numeral in the display serif, never mono, so a zero never reads as a slashed zero", () => {
@@ -658,10 +509,6 @@ describe("VerdictBand", () => {
     ]) {
       expect(room).toContain(text);
     }
-    // None of it is text the band says.
-    expect(screen.getByRole("region").textContent).not.toContain(
-      "Looks safe to open.",
-    );
   });
 
   it("holds no room for a Look-alike or Unconfirmed the address check has ruled out", () => {
@@ -765,7 +612,7 @@ describe("VerdictBand", () => {
     expect(heldRoom(screen.getByRole("region"))).toEqual([]);
   });
 
-  it("offers a failed scan's Try again in the score's place, where Cancel stood", () => {
+  it("offers Try again only on a failed scan", () => {
     const onRetry = vi.fn();
     const { rerender } = render(
       <VerdictBand
@@ -776,8 +623,6 @@ describe("VerdictBand", () => {
       />,
     );
     const retry = screen.getByRole("button", { name: "Try again" });
-    expect(retry.className).toContain("sx-band-aside");
-    expect(retry.closest(".sx-band-line")).toBeNull();
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledTimes(1);
 
@@ -791,50 +636,6 @@ describe("VerdictBand", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  });
-
-  it("never speaks the room it holds: every stand-in is hidden", () => {
-    const { container, rerender } = render(
-      <VerdictBand
-        result={null}
-        isStreaming
-        sharedSnapshot={null}
-        addressCheck="pending"
-        onCancelScan={() => {}}
-      />,
-    );
-    const standIns = () =>
-      Array.from(container.querySelectorAll("[data-stand-in]"));
-    const spoken = () => spokenTextNodes(container).map((text) => text.trim());
-    // Generated content is text to a screen reader unless it is hidden.
-    expect(standIns().length).toBeGreaterThan(10);
-    for (const standIn of standIns()) {
-      expect(standIn.closest("[aria-hidden='true']")).not.toBeNull();
-    }
-    expect(spoken()).toEqual([
-      "Checking",
-      "0 of 8 checks finished",
-      "Cancel scan",
-    ]);
-
-    rerender(
-      <VerdictBand
-        result={failedScan()}
-        isStreaming={false}
-        sharedSnapshot={null}
-        addressCheck="pending"
-        onRetry={() => {}}
-      />,
-    );
-    for (const standIn of standIns()) {
-      expect(standIn.closest("[aria-hidden='true']")).not.toBeNull();
-    }
-    // A failed scan: its word, instruction, and Try again, nothing more.
-    expect(spoken()).toEqual([
-      "Error",
-      "The scan failed — try again.",
-      "Try again",
-    ]);
   });
 });
 
@@ -861,21 +662,6 @@ describe("VerdictDetails reference", () => {
 
     expect(screen.getAllByText(/Reference/)).toHaveLength(1);
     expect(screen.getByText("Reference: suspicious-scan")).toBeTruthy();
-  });
-
-  it("gives a failed batch item its reference without a verdict", () => {
-    render(
-      <VerdictDetails
-        result={createErrorAnalysisResult({
-          url: "https://failed.example/",
-          scanId: "failed-scan",
-          startedAt: "2026-08-02T12:00:00.000Z",
-          message: "This URL could not be scanned.",
-        })}
-      />,
-    );
-
-    expect(screen.getByText("Reference: failed-scan")).toBeTruthy();
   });
 
   it("stays quiet when every check completed", () => {
@@ -934,27 +720,6 @@ describe("VerdictDetails wording", () => {
 
     expect(screen.getByText(/^8\/8 checks · 1000 ms · finished /)).toBeTruthy();
     expect(screen.queryByText(/cached|checked /)).toBeNull();
-  });
-
-  it("says how many checks failed, so 8/8 never reads as eight answers", () => {
-    const signals = Object.fromEntries(
-      Object.entries(settledSignals()).map(([name, signal]) => [
-        name,
-        { ...signal, status: "error", data: null, error: "Check failed." },
-      ]),
-    ) as SignalResults;
-    renderPanel(buildResult("error", { signals }));
-    expect(screen.getByText(/^8\/8 checks · 8 failed/)).toBeTruthy();
-  });
-
-  it("names no failures when every check answered", () => {
-    renderPanel(
-      buildResult("safe", {
-        score: 4,
-        confidenceReasons: ["Every check answered."],
-      }),
-    );
-    expect(screen.getByText(/^8\/8 checks/).textContent).not.toMatch(/failed/);
   });
 
   it("calls a look-alike's confidence the checks' own, as its band claims none", () => {

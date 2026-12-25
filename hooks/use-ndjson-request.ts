@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { readNdjsonStream } from "@/lib/client/ndjson";
-import { streamFailureApiError } from "@/lib/client/stream-error";
-import { PublicError } from "@/lib/domain/public-error";
+import { PublicError, isPublicError } from "@/lib/domain/public-error";
 import { loadResultValidators } from "@/lib/client/result-validators";
 import type { ApiError } from "@/lib/domain/types";
 
@@ -23,7 +22,6 @@ interface NdjsonRequestHandlers {
     validators: typeof import("@/lib/domain/runtime-safety"),
   ) => "continue" | "terminal";
   onError: (error: ApiError) => void;
-  onAborted: () => void;
 }
 
 /**
@@ -53,7 +51,6 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      const isActive = () => abortRef.current === controller;
 
       try {
         // Focus normally starts this download. If it fails, stop before
@@ -72,14 +69,12 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
         if (!response.ok) {
           const payload = await response.json().catch(() => null);
           controller.signal.throwIfAborted();
-          if (isActive()) {
-            handlers.onError(
-              validators.sanitizeApiErrorResponse(
-                payload,
-                `${requestLabel} failed with status ${response.status}.`,
-              ),
-            );
-          }
+          handlers.onError(
+            validators.sanitizeApiErrorResponse(
+              payload,
+              `${requestLabel} failed with status ${response.status}.`,
+            ),
+          );
           return;
         }
 
@@ -93,19 +88,14 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
           });
         }
       } catch (error) {
-        if (!isActive()) return;
-
-        if (
-          controller.signal.aborted ||
-          (error instanceof DOMException && error.name === "AbortError")
-        ) {
-          handlers.onAborted();
-          return;
-        }
-
-        handlers.onError(streamFailureApiError(error, STOPPED));
+        if (controller.signal.aborted) return;
+        // Only a PublicError's own words are shown.
+        const { code, message, retryable } = isPublicError(error)
+          ? error
+          : { code: "unexpected_error", message: STOPPED, retryable: true };
+        handlers.onError({ code, message, retryable });
       } finally {
-        if (isActive()) abortRef.current = null;
+        if (abortRef.current === controller) abortRef.current = null;
       }
     },
     [endpoint, requestLabel],

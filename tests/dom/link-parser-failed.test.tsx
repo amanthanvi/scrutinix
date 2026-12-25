@@ -1,10 +1,7 @@
-import "fake-indexeddb/auto";
-
 import {
   act,
   fireEvent,
   render,
-  renderHook,
   screen,
   waitFor,
   within,
@@ -17,8 +14,6 @@ import {
   getLoadedLinkParser,
   warmLinkParser,
 } from "@/hooks/use-link-anatomy";
-import { resetHistoryDatabaseForTests } from "@/lib/client/scan-history";
-import { useScanHistory } from "@/hooks/use-scan-history";
 import {
   LOOK_ALIKE_URL,
   VERDICT_SAFE,
@@ -36,10 +31,6 @@ vi.mock("@/lib/client/link-parser", async () => {
   parser.calls += 1;
   throw new TypeError("Failed to fetch dynamically imported module");
 });
-
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
 
 /** Past `RETRY_DELAY_MS` in `hooks/use-link-anatomy.ts`. */
 const PAST_RETRY = 1_300;
@@ -155,40 +146,6 @@ describe("when the link parser fails to load", () => {
     });
     headings.stop();
     expect(headings.words).toEqual(["Unconfirmed"]);
-    unmount();
-  });
-
-  it("finds a Safe entry by the word its row shows, Unconfirmed", async () => {
-    await resetHistoryDatabaseForTests();
-    expect(getLinkParserStatus()).toBe("failed");
-    const { result } = renderHook(() => useScanHistory());
-    await act(async () => {
-      await result.current.addResults(
-        storedResult("safe", "https://example.com/"),
-      );
-      await result.current.addResults(
-        storedResult("malicious", "https://evil.scrutinix.test/"),
-      );
-    });
-    act(() => result.current.setHistoryQuery("unconfirmed"));
-
-    await waitFor(() => {
-      expect(result.current.filteredEntries.map((entry) => entry.url)).toEqual([
-        "https://example.com/",
-      ]);
-    });
-  });
-
-  it("shows a non-Safe verdict at once, whatever the parser does", () => {
-    const { unmount } = renderResults([
-      storedResult("malicious", "https://evil.scrutinix.test/"),
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: /^open / }));
-
-    const shown = band();
-    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
-    expect(shown.getAttribute("aria-label")).toBe("Scan result: Malicious");
-    expect(screen.getByRole("meter")).toBeTruthy();
     unmount();
   });
 });

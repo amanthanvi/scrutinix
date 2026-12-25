@@ -8,7 +8,6 @@ type NoticeOptions = {
   description?: ReactNode;
   action?: { label: ReactNode; onClick: () => void };
   duration?: number;
-  closeButton?: boolean;
 };
 type NoticeId = string | number;
 let notices = 0;
@@ -44,10 +43,11 @@ const load = () => (loaded ??= loadToaster());
 // Publish the component when its chunk arrives. Suspending on the first
 // notification delays both the toast and its announcement by up to 300 ms.
 let toaster: ReactNode = null;
-let mounted = false;
 const listeners = new Set<() => void>();
-let ready: Promise<void> | undefined;
-let markReady: (() => void) | undefined;
+let markReady = () => {};
+const ready = new Promise<void>((resolve) => {
+  markReady = resolve;
+});
 
 /**
  * A notification is spoken by the page's own status region (`announce`):
@@ -70,15 +70,12 @@ function spoken(show: (title: ReactNode, options?: NoticeOptions) => NoticeId) {
 
 // Wait for Sonner's subscription before publishing the first notification.
 export async function getToast() {
-  ready ??= new Promise<void>((resolve) => {
-    markReady = resolve;
-  });
   const { default: Toaster, toast } = await load();
   if (!toaster) {
     toaster = <Toaster />;
     listeners.forEach((listener) => listener());
   }
-  if (!mounted) await ready;
+  await ready;
   return Object.assign(spoken(toast), {
     success: spoken(toast.success),
     error: spoken(toast.error),
@@ -87,8 +84,7 @@ export async function getToast() {
 }
 
 export function toasterReady() {
-  mounted = true;
-  markReady?.();
+  markReady();
 }
 
 function subscribe(listener: () => void) {
@@ -99,19 +95,11 @@ function subscribe(listener: () => void) {
 }
 
 export function LazyToaster() {
-  const notificationRegion = useSyncExternalStore(
+  return useSyncExternalStore(
     subscribe,
     () => toaster,
     () => null,
   );
-  useEffect(
-    () => () => {
-      mounted = false;
-      ready = undefined;
-    },
-    [],
-  );
-  return notificationRegion;
 }
 
 // Keep critical copy/share fallbacks usable even when the optional chunk fails.

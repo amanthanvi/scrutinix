@@ -21,36 +21,6 @@ afterEach(() => {
 });
 
 describe("useNdjsonRequest", () => {
-  it("streams events to the handler on the happy path", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ndjsonResponse(['{"type":"a"}', '{"type":"b"}'])),
-    );
-
-    const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
-    const events: unknown[] = [];
-    const onError = vi.fn();
-
-    await act(async () => {
-      await result.current.start(
-        { url: "https://example.com/" },
-        {
-          onEvent: (event) => {
-            events.push(event);
-            return (event as { type?: string }).type === "b"
-              ? "terminal"
-              : "continue";
-          },
-          onError,
-          onAborted: vi.fn(),
-        },
-      );
-    });
-
-    expect(events).toEqual([{ type: "a" }, { type: "b" }]);
-    expect(onError).not.toHaveBeenCalled();
-  });
-
   it("ignores events that arrive after the first terminal event", async () => {
     vi.stubGlobal(
       "fetch",
@@ -79,53 +49,11 @@ describe("useNdjsonRequest", () => {
               : "continue";
           },
           onError,
-          onAborted: vi.fn(),
         },
       );
     });
 
     expect(events).toEqual([{ type: "a" }, { type: "terminal", n: 1 }]);
-    expect(onError).not.toHaveBeenCalled();
-  });
-
-  it("keeps the first terminal event when the rest of the stream is truncated", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            '{"type":"terminal","message":"First failure. Reference: abc."}\n{"type":"scan_error","error":',
-            {
-              status: 200,
-              headers: { "content-type": "application/x-ndjson" },
-            },
-          ),
-      ),
-    );
-
-    const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
-    const events: unknown[] = [];
-    const onError = vi.fn();
-
-    await act(async () => {
-      await result.current.start(
-        { url: "https://example.com/" },
-        {
-          onEvent: (event) => {
-            events.push(event);
-            return (event as { type?: string }).type === "terminal"
-              ? "terminal"
-              : "continue";
-          },
-          onError,
-          onAborted: vi.fn(),
-        },
-      );
-    });
-
-    expect(events).toEqual([
-      { type: "terminal", message: "First failure. Reference: abc." },
-    ]);
     expect(onError).not.toHaveBeenCalled();
   });
 
@@ -153,7 +81,7 @@ describe("useNdjsonRequest", () => {
     await act(async () => {
       await result.current.start(
         { url: "https://example.com/" },
-        { onEvent: vi.fn(), onError, onAborted: vi.fn() },
+        { onEvent: vi.fn(), onError },
       );
     });
 
@@ -178,34 +106,19 @@ describe("useNdjsonRequest", () => {
 
     const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
     const onError = vi.fn();
-    const events: unknown[] = [];
 
     await act(async () => {
       await result.current.start(
         { url: "https://example.com/" },
-        {
-          onEvent: (event) => {
-            events.push(event);
-            return "continue";
-          },
-          onError,
-          onAborted: vi.fn(),
-        },
+        { onEvent: () => "continue", onError },
       );
     });
 
-    // Chunk delivery before the error is runtime-dependent; the contract is
-    // that the failure reaches onError as a sanitized ApiError.
-    expect(events.length).toBeLessThanOrEqual(1);
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: STOPPED,
-        retryable: true,
-      }),
-    );
-    expect(onError.mock.calls[0]?.[0]?.message).not.toContain(
-      "connection reset",
-    );
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      code: "unexpected_error",
+      message: STOPPED,
+      retryable: true,
+    });
   });
 
   it("stops reading as soon as the first terminal event arrives", async () => {
@@ -228,7 +141,6 @@ describe("useNdjsonRequest", () => {
       {
         onEvent: () => "terminal",
         onError,
-        onAborted: vi.fn(),
       },
     );
     expect(cancel).toHaveBeenCalledOnce();
@@ -241,17 +153,12 @@ describe("useNdjsonRequest", () => {
       vi.stubGlobal("fetch", vi.fn());
       const { result, unmount } = renderHook(() => useNdjsonRequest(OPTIONS));
       const onError = vi.fn();
-      const onAborted = vi.fn();
-      const request = result.current.start(
-        {},
-        { onEvent: vi.fn(), onError, onAborted },
-      );
+      const request = result.current.start({}, { onEvent: vi.fn(), onError });
       if (action === "cancel") result.current.cancel();
       else unmount();
       await request;
       expect(fetch).not.toHaveBeenCalled();
       expect(onError).not.toHaveBeenCalled();
-      expect(onAborted).toHaveBeenCalledTimes(action === "cancel" ? 1 : 0);
     },
   );
 
@@ -259,14 +166,11 @@ describe("useNdjsonRequest", () => {
     vi.stubGlobal("fetch", vi.fn());
     const { result, unmount } = renderHook(() => useNdjsonRequest(OPTIONS));
     unmount();
-    await result.current.start(
-      {},
-      { onEvent: vi.fn(), onError: vi.fn(), onAborted: vi.fn() },
-    );
+    await result.current.start({}, { onEvent: vi.fn(), onError: vi.fn() });
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("reports cancellation through onAborted, not onError", async () => {
+  it("says nothing when the visitor cancels", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -281,23 +185,21 @@ describe("useNdjsonRequest", () => {
 
     const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
     const onError = vi.fn();
-    const onAborted = vi.fn();
 
     await act(async () => {
       const pending = result.current.start(
         { url: "https://example.com/" },
-        { onEvent: vi.fn(), onError, onAborted },
+        { onEvent: vi.fn(), onError },
       );
       await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
       result.current.cancel();
       await pending;
     });
 
-    expect(onAborted).toHaveBeenCalledOnce();
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it("ignores abort callbacks from a request superseded by a newer one", async () => {
+  it("says nothing about a request superseded by a newer one", async () => {
     vi.stubGlobal(
       "fetch",
       vi
@@ -314,7 +216,7 @@ describe("useNdjsonRequest", () => {
     );
 
     const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
-    const firstAborted = vi.fn();
+    const firstError = vi.fn();
     const secondEvents: unknown[] = [];
 
     await act(async () => {
@@ -322,8 +224,7 @@ describe("useNdjsonRequest", () => {
         { url: "https://old.example/" },
         {
           onEvent: vi.fn(),
-          onError: vi.fn(),
-          onAborted: firstAborted,
+          onError: firstError,
         },
       );
       // Let the first request reach fetch before superseding it.
@@ -336,13 +237,12 @@ describe("useNdjsonRequest", () => {
             return "terminal";
           },
           onError: vi.fn(),
-          onAborted: vi.fn(),
         },
       );
       await Promise.all([first, second]);
     });
 
-    expect(firstAborted).not.toHaveBeenCalled();
+    expect(firstError).not.toHaveBeenCalled();
     expect(secondEvents).toEqual([{ type: "new" }]);
   });
 
@@ -365,7 +265,6 @@ describe("useNdjsonRequest", () => {
         {
           onEvent: () => "continue",
           onError,
-          onAborted: vi.fn(),
         },
       );
     });

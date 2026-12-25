@@ -12,14 +12,8 @@ import { announce, retract } from "@/components/ui/announcer";
 const ANNOUNCE_AFTER_MS = 500;
 
 /**
- * The share sheet sent something with no link Scrutinix could fill in
- * (`POST /share` redirects to `/?nolink=1`): one quiet line under the form
- * (`note`, `NO_LINK_NOTE` from the page) says so, from the first paint,
- * until the person types or pastes (Single or Batch), scans, or taps
- * Analyze on an empty field (whose own error then says it). Nothing is
- * filled in and nothing scans. Screen readers hear it once, politely,
- * through the page's status region (`announce`), and meet the line itself
- * in reading order, since a screen reader's own reading of the new page
+ * Shown at `/?nolink=1` until the visitor moves on. Announced once and also
+ * left in reading order, since a screen reader's own reading of the new page
  * can talk over the announcement.
  */
 export function NoLinkNote({ note }: { note: string }) {

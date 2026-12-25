@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 
 import {
+  DD,
+  DT,
   PROSE,
   PublicPageShell,
+  TERMS,
   type ReadingSection,
 } from "@/components/scrutinix/public-page-shell";
 import { SHARE_MAX_AGE_WORDS } from "@/lib/domain/signal-signature";
@@ -58,20 +61,22 @@ const sections: ReadingSection[] = [
           redirects. It also looks up DNS records. Each outside service handles
           the information it receives under its own privacy policy.
         </p>
-        <dl className="sx-terms sx-recipients">
-          <dt>Full link</dt>
-          <dd>
+        <dl className={TERMS}>
+          <dt className={DT}>Full link</dt>
+          <dd className={DD}>
             VirusTotal, Google Safe Browsing and the abuse.ch URLhaus feed.
           </dd>
-          <dt>Hostname</dt>
-          <dd>The abuse.ch ThreatFox and URLhaus feeds.</dd>
-          <dt>Registered domain</dt>
-          <dd>
+          <dt className={DT}>Hostname</dt>
+          <dd className={DD}>The abuse.ch ThreatFox and URLhaus feeds.</dd>
+          <dt className={DT}>Registered domain</dt>
+          <dd className={DD}>
             The Spamhaus and SURBL blocklists, plus rdap.org, which forwards the
             registration lookup to the domain&apos;s registry.
           </dd>
-          <dt>Server IP address</dt>
-          <dd>Team Cymru receives only the address to identify the network.</dd>
+          <dt className={DT}>Server IP address</dt>
+          <dd className={DD}>
+            Team Cymru receives only the address to identify the network.
+          </dd>
         </dl>
         <p className={PROSE}>
           We download the OpenPhish list and match links on our server.

@@ -36,11 +36,7 @@ import {
 } from "@/components/scrutinix/verdict-panel";
 import { ANNOUNCEMENT_MS } from "@/components/ui/announcer";
 import { Button } from "@/components/ui/button";
-import {
-  getLoadedLinkParser,
-  useLinkAnatomy,
-  warmLinkParser,
-} from "@/hooks/use-link-anatomy";
+import { getLoadedLinkParser, useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { downloadTextFile } from "@/lib/client/export";
 import {
   SIGNAL_COUNT,
@@ -48,7 +44,6 @@ import {
   signalNames,
   type AnalysisResult,
   type SignalName,
-  type SignalResults,
   type SignalSignature,
 } from "@/lib/domain/types";
 import { CHECK_FAILURE, countOf } from "@/lib/domain/copy";
@@ -83,30 +78,6 @@ const BatchTable = retryableChunk(
     </p>
   ),
 );
-
-function RuntimeSignalRow<N extends SignalName>({
-  evidenceTime,
-  index,
-  name,
-  scored,
-  signals,
-}: {
-  evidenceTime: number | undefined;
-  index: number;
-  name: N;
-  scored: boolean;
-  signals: SignalResults;
-}) {
-  return (
-    <SignalRow
-      name={name}
-      result={signals[name]}
-      index={index}
-      scored={scored}
-      evidenceTime={evidenceTime}
-    />
-  );
-}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -188,9 +159,6 @@ const Results = memo(function Results({
     activeTab === "single" && !serverAnatomy ? linkUrl : null,
   );
   const anatomy = serverAnatomy ?? parsed.anatomy;
-  // Whether `impersonates` is final. A Safe band holds while "pending" and
-  // reads "Unconfirmed" if the parser "failed": absent anatomy never means
-  // "not a look-alike".
   const addressCheck = serverAnatomy ? "ready" : parsed.status;
   const impersonates = anatomy?.impersonates ?? null;
 
@@ -203,17 +171,9 @@ const Results = memo(function Results({
       ? submittedSite.site
       : null;
 
-  // Batch rows can be opened as results: have the parser ready by then.
-  const hasBatchItems = batch.state.items.length > 0;
-  useEffect(() => {
-    if (hasBatchItems) warmLinkParser();
-  }, [hasBatchItems]);
-
   // A stored result (history, batch "Open") replaced the view: move focus
-  // to its verdict so keyboard and screen-reader users land on the answer,
-  // and blank the live region for a beat so the same text (reopening the
-  // same entry) is a real change and gets spoken again. The region itself
-  // stays mounted: a freshly inserted live region is announced unreliably.
+  // to its verdict, and blank the live region for a beat so the same text
+  // (reopening the same entry) is a real change and gets spoken again.
   const [announcedRequest, setAnnouncedRequest] = useState(0);
   // Hold a Safe verdict's announcement until the link's anatomy is settled,
   // so a look-alike is spoken with its hedge, never first as "Safe". A
@@ -249,15 +209,10 @@ const Results = memo(function Results({
   // Re-scan removes the button that started it. Keep keyboard focus on the
   // band's heading: it reads "Checking" while the scan runs, and the same
   // node becomes the verdict when the result lands.
-  const [bandFocusRequest, setBandFocusRequest] = useState(0);
-  useEffect(() => {
-    if (bandFocusRequest === 0) return;
-    document.getElementById(VERDICT_HEADING_ID)?.focus({ preventScroll: true });
-  }, [bandFocusRequest]);
   /** Any control that starts a scan of the shown link and then unmounts. */
   const rescanFromBand = (url: string) => {
-    setBandFocusRequest((previous) => previous + 1);
-    void rescanUrl(url);
+    flushSync(() => void rescanUrl(url));
+    document.getElementById(VERDICT_HEADING_ID)?.focus({ preventScroll: true });
   };
 
   const { cancelScan } = scan;
@@ -325,20 +280,12 @@ const Results = memo(function Results({
   // A strip cell leads to its evidence: in Summary, the question citing
   // its check; in Full, its row, opened. Focus moves there.
   const signalListRef = useRef<HTMLUListElement>(null);
-  const [revealRequest, setRevealRequest] = useState<{
-    name: SignalName;
-    at: number;
-  } | null>(null);
-  useEffect(() => {
-    if (!revealRequest) return;
+  const activateSignal = (name: SignalName) => {
     const row = signalListRef.current?.querySelector<HTMLElement>(
-      `li[data-signal="${revealRequest.name}"]`,
+      `li[data-signal="${name}"]`,
     );
     const target =
-      row ??
-      document.getElementById(
-        questionHeadingId(questionCiting(revealRequest.name)),
-      );
+      row ?? document.getElementById(questionHeadingId(questionCiting(name)));
     if (!target) return;
     const details = row?.querySelector("details");
     if (details) details.open = true;
@@ -349,11 +296,6 @@ const Results = memo(function Results({
       block: "nearest",
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
-    setRevealRequest(null);
-  }, [revealRequest]);
-
-  const activateSignal = (name: SignalName) => {
-    setRevealRequest({ name, at: Date.now() });
   };
 
   // A cancelled or failed stream can still hold partial readings. They
@@ -399,9 +341,6 @@ const Results = memo(function Results({
             : null,
         })
       : null;
-  // A shared link with nothing else on screen: its band (verified snapshot
-  // or the neutral "check it yourself") and Scrutinix's own anatomy.
-  const showShared = !active && !scan.state.isStreaming && shared !== null;
 
   const signature = hasSignalActivity
     ? getSignalSignature(signals, scored)
@@ -431,26 +370,24 @@ const Results = memo(function Results({
       <div className="mt-2 min-h-11" aria-hidden="true" />
     ) : null;
 
+  // A displayed result outranks progress, matching the verdict band: an
+  // opened saved result is announced even while a scan streams behind it.
+  let status = "";
+  if (activeTab === "batch") status = batchStatus(batch.state);
+  else if (active && !folded)
+    status = getVerdictAnnouncement({
+      ...active,
+      mismatch,
+      impersonates,
+      addressUnchecked: addressCheck === "failed",
+      registeredDomain: anatomy?.registeredDomain ?? null,
+    });
+  else if (!active && scan.state.isStreaming)
+    status = `Checking the link: ${SIGNAL_COUNT} checks running.`;
+
   return (
     <section aria-label="Results" className="flex flex-col">
-      <LiveStatus
-        text={
-          reannouncing || (activeTab === "single" && folded)
-            ? ""
-            : getLiveStatus({
-                activeTab,
-                active,
-                scanStreaming: scan.state.isStreaming,
-                batchStreaming: batch.state.isStreaming,
-                batchDone: batch.state.results.length,
-                batchTotal: batch.state.items.length,
-                impersonates,
-                mismatch,
-                addressUnchecked: addressCheck === "failed",
-                registeredDomain: anatomy?.registeredDomain ?? null,
-              })
-        }
-      />
+      <LiveStatus text={reannouncing ? "" : status} />
 
       {activeTab === "batch" ? (
         <BatchTable
@@ -534,7 +471,6 @@ const Results = memo(function Results({
                   aria-hidden={!active}
                 >
                   <Button
-                    type="button"
                     size="sm"
                     id="sx-download"
                     showTooltip
@@ -552,7 +488,6 @@ const Results = memo(function Results({
                     <FileDown />
                   </Button>
                   <Button
-                    type="button"
                     size="sm"
                     showTooltip
                     aria-label="Share"
@@ -562,7 +497,6 @@ const Results = memo(function Results({
                   </Button>
                   {active?.verdict !== "error" ? (
                     <Button
-                      type="button"
                       size="sm"
                       showTooltip
                       aria-label="Re-scan"
@@ -608,18 +542,14 @@ const Results = memo(function Results({
               // A plain block under its own heading: the pasted link's
               // breakdown is the region named "The link, taken apart".
               <div className="sx-link-breakdown">
-                <h3
-                  id="sx-link-anatomy-heading"
-                  tabIndex={-1}
-                  className="sr-only scroll-mt-5"
-                >
+                <h3 id="sx-link-anatomy-heading" className="sr-only">
                   The link, taken apart
                 </h3>
                 <LinkAnatomyView url={linkUrl} anatomy={anatomy} />
               </div>
             ) : null}
 
-            {showShared && sharedSnapshot?.signature ? (
+            {!active && !scan.state.isStreaming && sharedSnapshot?.signature ? (
               <Checks
                 signature={sharedSnapshot.signature}
                 open={checksOpen}
@@ -677,9 +607,6 @@ const Results = memo(function Results({
                   )}
                 </div>
 
-                {/* The strip heads the evidence as its index: each numbered
-                  cell leads to the question citing it (or its row in Full,
-                  and on an Error result, whose rows hold no evidence). */}
                 <div className="sx-strip-index">
                   <SignalStrip
                     signals={signals}
@@ -737,10 +664,10 @@ const Results = memo(function Results({
                     className="divide-y divide-[var(--sx-border)] border-b border-[var(--sx-border)]"
                   >
                     {signalNames.map((signalName, index) => (
-                      <RuntimeSignalRow
+                      <SignalRow
                         key={signalName}
                         name={signalName}
-                        signals={signals}
+                        result={signals[signalName]}
                         scored={scored.has(signalName)}
                         index={index}
                         evidenceTime={evidenceTime}
@@ -833,7 +760,7 @@ function ReportSource({
     <div className="sx-report-source text-meta flex flex-wrap items-center justify-between gap-x-4 text-[var(--sx-text-muted)]">
       <button
         type="button"
-        className="sx-link inline-flex min-h-11 items-center gap-2"
+        className="sx-edit-link"
         onClick={() => {
           if (batchIndex !== undefined) return onBack(batchIndex);
           // The entry could have aged off the page or been cleared while
@@ -845,7 +772,7 @@ function ReportSource({
           )?.focus();
         }}
       >
-        <ArrowLeft className="size-4 shrink-0" />
+        <ArrowLeft />
         {batchIndex !== undefined ? "Back to batch results" : "Back to history"}
       </button>
       <span className="tabular-nums">
@@ -899,56 +826,19 @@ function LiveStatus({ text }: { text: string }) {
   );
 }
 
-/**
- * Polite live-region text: that the scan (or batch) started, then the
- * shown verdict (or how the batch ended). Progress in between is the
- * band's visible count, not a message per finished check.
- */
-function getLiveStatus({
-  activeTab,
-  active,
-  scanStreaming,
-  batchStreaming,
-  batchDone,
-  batchTotal,
-  impersonates,
-  mismatch,
-  addressUnchecked,
-  registeredDomain,
+/** That a batch started and how it ended. Its progress is on screen. */
+function batchStatus({
+  items,
+  results,
+  isStreaming,
 }: {
-  activeTab: "single" | "batch";
-  active: AnalysisResult | null;
-  scanStreaming: boolean;
-  batchStreaming: boolean;
-  batchDone: number;
-  batchTotal: number;
-  impersonates: string | null;
-  mismatch: string | null;
-  addressUnchecked: boolean;
-  registeredDomain: string | null;
+  items: unknown[];
+  results: unknown[];
+  isStreaming: boolean;
 }): string {
-  if (activeTab === "batch") {
-    if (batchStreaming) return `Checking ${countOf(batchTotal, "link")}.`;
-    if (batchTotal === 0) return "";
-    // Error, rate limit, or cancel: nothing completed the rest.
-    return batchDone < batchTotal
-      ? `Batch stopped: ${batchDone} of ${batchTotal} links scanned.`
-      : `Batch complete: ${batchDone} of ${batchTotal} links scanned.`;
-  }
-
-  // A displayed result outranks progress, matching the verdict band: an
-  // opened saved result is announced even while a scan streams behind it.
-  if (scanStreaming && !active) {
-    return `Checking the link: ${SIGNAL_COUNT} checks running.`;
-  }
-
-  return active
-    ? getVerdictAnnouncement({
-        ...active,
-        mismatch,
-        impersonates,
-        addressUnchecked,
-        registeredDomain,
-      })
-    : "";
+  if (isStreaming) return `Checking ${countOf(items.length, "link")}.`;
+  if (items.length === 0) return "";
+  // Error, rate limit, or cancel: nothing completed the rest.
+  const outcome = results.length < items.length ? "stopped" : "complete";
+  return `Batch ${outcome}: ${results.length} of ${items.length} links scanned.`;
 }

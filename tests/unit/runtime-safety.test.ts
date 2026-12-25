@@ -7,10 +7,8 @@ import {
   sanitizeBatchEvent,
   sanitizeHistoryEntry,
 } from "@/lib/domain/runtime-safety";
-import {
-  createPendingSignalResults,
-  type AnalysisResult,
-} from "@/lib/domain/types";
+import { createPendingSignalResults } from "@/lib/domain/types";
+import { buildResult } from "@/tests/fixtures/pending-result";
 
 describe("runtime boundary sanitizers", () => {
   it("sanitizes analysis results through the runtime schema", () => {
@@ -286,7 +284,7 @@ describe("runtime boundary sanitizers", () => {
 
     expect(entry).toMatchObject({
       url: "https://example.com/legacy",
-      savedAt: "2026-04-01T00:00:01.000Z",
+      savedAt: "2026-07-01T00:00:01.000Z",
     });
 
     expect(sanitizeHistoryEntry("not-an-entry")).toBeNull();
@@ -324,22 +322,3 @@ describe("runtime boundary sanitizers", () => {
     });
   });
 });
-
-function buildResult(url: string): AnalysisResult {
-  return {
-    id: "scan-1",
-    url,
-    verdict: "safe",
-    signals: createPendingSignalResults(),
-    threatInfo: null,
-    metadata: {
-      scanId: "scan-1",
-      startedAt: "2026-04-01T00:00:00.000Z",
-      completedAt: "2026-04-01T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}

@@ -9,7 +9,6 @@ import type { AnalysisResult } from "@/lib/domain/types";
  * (`loadLinkParser`), so the anatomy code isn't copied into those panels.
  */
 
-/** The parts of the parser chunk the CSV uses. */
 type CsvParser = Pick<typeof LinkParserModule, "parse" | "splitLinkAnatomy">;
 
 /**
@@ -26,14 +25,9 @@ function escapeCsvCell(value: unknown): string {
 }
 
 /**
- * `parser` (the Public Suffix List parser, when loaded) fills "Look-alike
- * of": the site a link's address imitates. The stored verdict and score
- * stay as data; a reader of the sheet still sees that a "safe" row's
- * address is a look-alike. Without the parser the column says so, since
- * a blank cell would read as "not a look-alike".
+ * "Look-alike of" needs the loaded `parser`. Without it the column says so,
+ * since a blank cell would read as "not a look-alike".
  */
-const NOT_CHECKED = "Not checked";
-
 export function resultsToCsv(
   results: AnalysisResult[],
   parser: CsvParser | null = null,
@@ -55,7 +49,7 @@ export function resultsToCsv(
       parser
         ? (parser.splitLinkAnatomy(parser.parse, result.url)?.impersonates ??
           "")
-        : NOT_CHECKED,
+        : "Not checked",
       // Blank, as the report shows none: a 0 would rank an unreachable or
       // failed link beside one the checks scored 0.
       result.verdict === "unknown" ? "" : result.threatInfo?.score,

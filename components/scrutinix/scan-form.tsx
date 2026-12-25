@@ -12,9 +12,7 @@ import {
   listWarning,
   SingleInput,
 } from "@/components/scrutinix/input-panels";
-import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { ScanModes } from "@/components/scrutinix/scan-modes";
-import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { warmResultValidators } from "@/lib/client/result-validators";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
@@ -38,12 +36,11 @@ const BatchInput = retryableChunk(
         </Button>
       }
     >
-      <Textarea
+      <textarea
         rows={4}
-        tabIndex={-1}
         disabled
         placeholder="Loading batch editor…"
-        className="text-body resize-y font-mono leading-7"
+        className="text-body flex min-h-28 w-full cursor-not-allowed resize-y rounded-md font-mono leading-7 opacity-50"
       />
     </BatchFrame>
   ),
@@ -119,36 +116,22 @@ export function ScanForm({
   // page moves focus away from Analyze. Only while the link still waits
   // untouched: once the visitor edits it, scans, or switches to Batch, an
   // arrival not yet said never is, and one already said is taken back.
-  const arrival = useLinkAnatomy(prefillAnatomy ? null : prefill);
-  const original = prefillAnatomy ?? arrival.anatomy;
-  // What was said, exactly: a parser that recovers later changes
-  // `arrivalMessage`, but only the words said can be taken back.
-  const arrivalSaid = useRef<string | null>(null);
+  const arrivalSaid = useRef(false);
   const filledIn = prefill
     ? `Link filled in: ${new URL(prefill).hostname}.`
     : "";
   const arrivalWaits =
-    filledIn !== "" &&
-    activeTab === "single" &&
-    singleUrl === prefill &&
-    !shownUrl;
-  const owner = original?.impersonates
-    ? ` ${ownershipSentence(original.registeredDomain, original.impersonates)}`
+    activeTab === "single" && singleUrl === prefill && !shownUrl;
+  const owner = prefillAnatomy?.impersonates
+    ? ` ${ownershipSentence(prefillAnatomy.registeredDomain, prefillAnatomy.impersonates)}`
     : "";
   const arrivalMessage = `${filledIn}${owner} ${PRESS_ANALYZE}`;
   useEffect(() => {
-    if (!filledIn || arrivalSaid.current !== null) return;
-    if (!arrivalWaits) {
-      arrivalSaid.current = "";
-      return;
-    }
-    if (!original && arrival.status === "pending") return;
-    arrivalSaid.current = arrivalMessage;
-    announce(arrivalMessage);
-  }, [filledIn, arrivalWaits, original, arrival.status, arrivalMessage]);
-  useEffect(() => {
-    if (!arrivalWaits && arrivalSaid.current) retract(arrivalSaid.current);
-  }, [arrivalWaits]);
+    if (!filledIn) return;
+    if (!arrivalWaits) retract(arrivalMessage);
+    else if (!arrivalSaid.current) announce(arrivalMessage);
+    arrivalSaid.current = true;
+  }, [filledIn, arrivalWaits, arrivalMessage]);
 
   // The link in the field, taken apart before a scan: only while it is a
   // valid web link that isn't already the one on screen.
@@ -220,7 +203,7 @@ export function ScanForm({
                 setFormError(null);
                 updateSingleUrl(value);
               }}
-              error={activeTab === "single" ? formError : null}
+              error={formError}
               streaming={scan.state.isStreaming}
               offerExample={!shownUrl && !singleUrl && !formError}
               // A shared link's band (verified or not) counts as a result on

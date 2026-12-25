@@ -12,13 +12,7 @@ import { getLoadedLinkParser, useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import type { LinkAnatomy } from "@/lib/domain/link-anatomy";
 import { cn } from "@/lib/utils";
 
-/**
- * The link in the field, taken apart before any scan: which site it
- * belongs to, with each part named, and a look-alike stated plainly. It
- * appears as soon as the field holds a valid web link and steps aside once
- * that link's result (or scan) is on screen, where the result's own
- * anatomy says the same thing.
- */
+/** The link in the field, taken apart before any scan. */
 export function InputAnatomy({
   url,
   initial,
@@ -35,16 +29,8 @@ export function InputAnatomy({
     const section = preview.current;
     const owner = section?.querySelector(".sx-anat-owner .sx-anat-text > span");
     const home = section?.closest(".sx-home");
-    const coast = home?.nextElementSibling;
-    if (
-      !section ||
-      !owner ||
-      !home ||
-      !(coast instanceof HTMLElement) ||
-      !coast.matches(".sx-coast") ||
-      typeof ResizeObserver === "undefined"
-    )
-      return;
+    const coast = document.querySelector<HTMLElement>(".sx-coast");
+    if (!section || !owner || !home || !coast) return;
     const update = () => {
       const bounds = owner.getBoundingClientRect();
       const shore = coast.getBoundingClientRect();
@@ -127,11 +113,6 @@ function sayOnce(said: { current: string }, text: string) {
   said.current = text;
 }
 
-/**
- * "Expecting a particular site?": one optional field, answered instantly
- * in the browser ("Matches paypal.com." / "This link belongs to
- * secure-login.xyz, not paypal.com.").
- */
 function ExpectedSite({ anatomy }: { anatomy: LinkAnatomy }) {
   const { comparison: draft, setComparison } = useAnalyzerRuntime().form;
   const { open, value: expected } = draft;
@@ -157,9 +138,6 @@ function ExpectedSite({ anatomy }: { anatomy: LinkAnatomy }) {
     open && parser
       ? parser.compareExpectedSite(parser.parse, anatomy, expected)
       : null;
-  // The answer shows as you type; it is spoken once typing pauses, on
-  // Enter, or on leaving the field, not for every partial name
-  // ("paypal.c", "paypal.co", …), and not twice in a row.
   const answer = comparison?.sentence ?? "";
   const said = useRef(answer);
   const close = () => {
@@ -219,12 +197,7 @@ function ExpectedSite({ anatomy }: { anatomy: LinkAnatomy }) {
           aria-describedby={answerId}
           className="h-12 max-w-sm min-w-0"
         />
-        <Button
-          type="button"
-          size="icon"
-          onClick={close}
-          aria-label="Close site comparison"
-        >
+        <Button size="icon" onClick={close} aria-label="Close site comparison">
           <Close />
         </Button>
       </div>

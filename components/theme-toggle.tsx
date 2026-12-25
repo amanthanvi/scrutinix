@@ -22,7 +22,6 @@ export function ThemeToggle() {
 
   return (
     <Button
-      type="button"
       variant="ghost"
       size="icon"
       onClick={mounted ? () => setTheme(isDark ? "light" : "dark") : undefined}

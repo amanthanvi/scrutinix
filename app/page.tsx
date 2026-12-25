@@ -32,12 +32,6 @@ function paramOf(
   return typeof value === "string" && value ? value : null;
 }
 
-/**
- * A shared result link Scrutinix signed previews as that result: its
- * title, instruction, and a per-result image (verdict, registered domain,
- * eight cells) for `SHARE_MAX_AGE` after the check. Anything unsigned or
- * older keeps the site defaults.
- */
 export async function generateMetadata({
   searchParams,
 }: {
@@ -59,10 +53,8 @@ export default async function HomePage({
   searchParams: SearchParams;
 }) {
   const params = await searchParams;
-  // Verified here, so the browser only ever receives a snapshot Scrutinix
-  // signed. The Public Suffix List is already on the server too: the shared
-  // link's anatomy goes down with it so a look-alike hedges from the first
-  // paint.
+  // Verified here, so the browser only receives a snapshot Scrutinix signed,
+  // with the link's anatomy so a look-alike hedges from the first paint.
   const shared = resolveSharedView(
     paramOf(params, "shared"),
     paramOf(params, "sig"),
@@ -73,17 +65,13 @@ export default async function HomePage({
     Date.now(),
   );
 
-  // `?url=` (a bookmarklet, the iOS Shortcut, another site, or the share
-  // target's redirect) fills in the Single field and waits for a tap on
-  // Analyze; nothing scans on its own. A shared result outranks it.
+  // A shared result outranks `?url=`, and nothing scans on its own.
   const prefill = shared
     ? null
     : resolvePrefill(paramOf(params, PREFILL_PARAM));
   // Show the owner with the link, before hydration and the browser's
   // Public Suffix List download. This does not start a scan.
   const prefillAnatomy = prefill ? splitLinkAnatomy(parse, prefill) : null;
-  // The share target found no link to fill in (`/?nolink=1`): say so under
-  // the form. Anything the page did open on outranks it.
   const noLink = !shared && !prefill && paramOf(params, NO_LINK_PARAM) === "1";
 
   return (
@@ -97,10 +85,7 @@ export default async function HomePage({
           className="sx-home sx-gutter mx-auto w-full max-w-[71rem] flex-1"
         >
           {shared ? (
-            // Recipient-first: whoever opened a shared link sees it (the
-            // band, its anatomy, the strip when verified) before anything
-            // asks them for a link of their own. A fresh scan of that
-            // link replaces the band in place.
+            // The recipient sees the shared link before the form.
             <>
               <h1 className="sr-only">A link shared with you</h1>
               <ScrutinixErrorBoundary>
@@ -151,7 +136,6 @@ export default async function HomePage({
           </div>
         </main>
 
-        {/* The illustration occupies its own space, never the controls. */}
         {!shared ? <div className="sx-coast" aria-hidden="true" /> : null}
         <AppFooter />
       </div>

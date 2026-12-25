@@ -17,12 +17,6 @@ import {
 import type { Severity } from "@/lib/domain/signal-severity";
 import type { SignalSignature } from "@/lib/domain/schemas";
 
-/** How many cells sit side by side at this width (matches `.sx-strip`). */
-function stripColumns(): 2 | 4 {
-  if (window.matchMedia?.("(min-width: 40rem)").matches) return 4;
-  return 2;
-}
-
 /**
  * A cell's number, 1-8 in `signalNames` order: the Summary cites it. Kept
  * here, not with the server-safe atoms, so the header's mark never pulls
@@ -73,17 +67,10 @@ interface SignalStripProps {
    * to its row: `"status-row"`.
    */
   leadsTo?: "question" | "row" | "status-row";
-  /** Move focus to the question or row for this signal. */
   onActivate: (name: SignalName) => void;
 }
 
-/**
- * The live strip. It is the streaming progress (cells fill in place, never
- * reflowing) and the evidence index: each cell is a named control that
- * moves to the Summary question citing its check, or opens its row in
- * Full. Arrow keys, Home, and End move between cells; only one cell is in
- * the tab order (roving tabindex).
- */
+/** Streaming progress and the evidence's index, as one roving tab stop. */
 export function SignalStrip({
   signals,
   signature,
@@ -94,12 +81,6 @@ export function SignalStrip({
   const [focusIndex, setFocusIndex] = useState(0);
   const cellRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const moveFocus = (index: number) => {
-    const next = (index + signalNames.length) % signalNames.length;
-    setFocusIndex(next);
-    cellRefs.current[next]?.focus();
-  };
-
   const onKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -108,23 +89,22 @@ export function SignalStrip({
     // wrapping at the ends. Up and Down follow the layout: on phones the
     // cells run down two columns, so they step in order too; wider, they
     // move a row and stop at the edge.
-    const columns = stripColumns();
-    const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
-    const step = forward ? 1 : -1;
-    let target: number;
-    if (event.key === "Home") target = 0;
-    else if (event.key === "End") target = signalNames.length - 1;
-    else if (event.key === "ArrowRight" || event.key === "ArrowLeft")
-      target = index + step;
-    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      target = index + step * (columns === 2 ? 1 : columns);
-      if (columns !== 2 && (target < 0 || target >= signalNames.length)) {
-        event.preventDefault();
-        return;
-      }
-    } else return;
+    const count = signalNames.length;
+    const previous = (index + count - 1) % count;
+    const next = (index + 1) % count;
+    const wide = window.matchMedia?.("(min-width: 40rem)").matches;
+    const targets: Record<string, number> = {
+      Home: 0,
+      End: count - 1,
+      ArrowLeft: previous,
+      ArrowRight: next,
+      ArrowUp: wide ? index - 4 : previous,
+      ArrowDown: wide ? index + 4 : next,
+    };
+    const target = targets[event.key];
+    if (target === undefined) return;
     event.preventDefault();
-    moveFocus(target);
+    cellRefs.current[target]?.focus();
   };
 
   // One hint per mode, each with its own id, kept out of the toolbar (it
@@ -183,7 +163,6 @@ export function SignalStrip({
   );
 }
 
-/** What a cell leads to, said once as the toolbar's description. */
 const STRIP_HINTS = {
   question: "Each check moves to the question it answers below.",
   row: "Each check opens its evidence below.",

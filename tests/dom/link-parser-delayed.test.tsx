@@ -32,10 +32,6 @@ vi.mock("@/lib/client/link-parser", async (importOriginal) => {
   return importOriginal();
 });
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
-
 // In order: the parser is cached at module level once released.
 describe("while the link parser is still loading", () => {
   it("shows a non-Safe verdict at once", async () => {

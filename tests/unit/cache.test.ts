@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ResultCache, type RemoteCacheStore } from "@/lib/server/cache";
-import {
-  createPendingSignalResults,
-  type AnalysisResult,
-} from "@/lib/domain/types";
+import { buildResult } from "@/tests/fixtures/pending-result";
 
 const NO_REMOTE = () => null;
 
@@ -168,24 +165,3 @@ describe("ResultCache", () => {
     vi.useRealTimers();
   });
 });
-
-function buildResult(url: string): AnalysisResult {
-  return {
-    id: "scan-1",
-    url,
-    verdict: "safe",
-    signals: createPendingSignalResults(),
-    threatInfo: null,
-    metadata: {
-      scanId: "scan-1",
-      startedAt: "2026-03-06T00:00:00.000Z",
-      completedAt: "2026-03-06T00:00:01.000Z",
-      // A fresh scan stamps both; the remote layer's sanitizer would fill it.
-      checkedAt: "2026-03-06T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}

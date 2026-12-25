@@ -1,9 +1,13 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import {
+  copiedText,
   gotoApp,
   holdScanStream,
+  paste,
+  recordScans,
   releaseScanLines,
+  stubClipboard,
   submitSingleScan,
   test,
   openEditor,
@@ -11,32 +15,13 @@ import {
   openScoring,
 } from "./helpers";
 
-function paste(target: Locator, value: string) {
-  return target.evaluate((node, text) => {
-    const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", {
-      value: { getData: () => text },
-    });
-    return !node.dispatchEvent(event);
-  }, value);
-}
-
 test("a pasted message stays local, even through Batch and Back from Privacy", async ({
   page,
 }) => {
   const message =
     "Here's the message I received.\nhttps://paypal.com.safe.scrutinix.test/reset-password#/verify\nCan you check it?";
-  await page.addInitScript((text) => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: async () => text },
-    });
-  }, message);
-  const requests: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).pathname.startsWith("/api/analyze"))
-      requests.push(r.postData() ?? "");
-  });
+  await stubClipboard(page, message);
+  const requests = recordScans(page);
   await gotoApp(page);
   const field = page.locator("#sx-url-input");
   const check = page.getByRole("button", { name: "Analyze URL" });
@@ -271,21 +256,8 @@ test("the check toolbar stops at row edges on desktop", async ({ page }) => {
 test("a different expected domain stays local to its report through Back and Re-scan", async ({
   page,
 }) => {
-  const requests: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).pathname.startsWith("/api/analyze"))
-      requests.push(r.postData() ?? "");
-  });
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          document.body.dataset.copied = text;
-        },
-      },
-    });
-  });
+  const requests = recordScans(page);
+  await stubClipboard(page);
   await gotoApp(page);
   const url = "https://safe.scrutinix.test/expected";
   const field = page.locator("#sx-url-input");
@@ -336,9 +308,7 @@ test("a different expected domain stays local to its report through Back and Re-
   expect(JSON.parse(exported).verdict).toBe("safe");
   expect(exported).not.toMatch(/expected\.example|private-note/);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const body = page.locator("body");
-  await expect(body).toHaveAttribute("data-copied", /shared=/);
-  const link = (await body.getAttribute("data-copied"))!;
+  const link = await copiedText(page);
   const recipient = await page.context().newPage();
   try {
     await recipient.goto(link);

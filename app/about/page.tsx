@@ -4,10 +4,12 @@ import { Fragment } from "react";
 
 import { SectionLink } from "@/components/scrutinix/section-link";
 import {
-  LIST_MEASURE,
+  DD,
+  DT,
   PROSE,
   PROSE_MEASURE,
   PublicPageShell,
+  TERMS,
   type ReadingSection,
 } from "@/components/scrutinix/public-page-shell";
 import {
@@ -38,9 +40,6 @@ const cellLegend = (
   meaning: checkReadings[severity],
 }));
 
-const DT = "font-semibold text-[var(--sx-text)]";
-const DD = "text-[var(--sx-text-muted)]";
-const TERMS = `${LIST_MEASURE} sx-terms grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-2 wrap-break-word sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-5`;
 const BULLETS = `${PROSE_MEASURE} flex list-disc flex-col gap-3 pl-5 text-[var(--sx-text-muted)] marker:text-[var(--sx-text-soft)]`;
 
 interface LedgerGroup {

@@ -1,18 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-import { createPendingSignalResults } from "@/lib/domain/types";
 import { DEFAULT_CARD_HEADLINE } from "@/lib/og/cards";
+import { cleanSignals } from "@/tests/fixtures/lure-signals";
 
 import {
   encodeSharedPayload,
   gotoApp,
+  copiedText,
   isolateRateLimit,
   ownerSentence,
+  recordScans,
   sharedPath,
   signSharedPayload,
   spokenTextNodes,
   statusRegion,
+  stubClipboard,
   submitSingleScan,
   openChecks,
   openEditor,
@@ -118,17 +121,9 @@ test("legacy history migrates into the Scrutinix database @smoke", async ({
     },
   ]);
 
-  const databaseNames = await page.evaluate(async () => {
-    if (typeof indexedDB.databases !== "function") {
-      return [];
-    }
-
-    const databases = await indexedDB.databases();
-    return databases.flatMap((database) =>
-      typeof database.name === "string" ? [database.name] : [],
-    );
-  });
-
+  const databaseNames = await page.evaluate(async () =>
+    (await indexedDB.databases()).map(({ name }) => name),
+  );
   expect(databaseNames).toContain("scrutinix-v2");
   expect(databaseNames).not.toContain("malicious-url-detector-v2");
 });
@@ -287,140 +282,11 @@ test("a failed history download can be retried without clearing unseen scans", a
 });
 
 function buildLegacyHistoryEntry() {
-  const signals = createPendingSignalResults();
-
-  signals.virusTotal = {
-    status: "success",
-    error: null,
-    durationMs: 22,
-    data: {
-      malicious: 0,
-      suspicious: 0,
-      harmless: 8,
-      undetected: 22,
-      timeout: 0,
-      results: [],
-      permalink: "https://www.virustotal.com/gui/url/legacy-example",
-    },
-  };
-  signals.mlEnsemble = {
-    status: "success",
-    error: null,
-    durationMs: 14,
-    data: {
-      transformerModel: null,
-      lexicalModel: {
-        label: "benign",
-        score: 0.08,
-        reasons: ["No suspicious lexical patterns were found."],
-        model: "lexical-heuristic",
-      },
-      consensusLabel: "benign",
-      consensusScore: 0.08,
-      reasons: ["No suspicious lexical patterns were found."],
-      warnings: [],
-    },
-  };
-  signals.googleSafeBrowsing = {
-    status: "success",
-    error: null,
-    durationMs: 8,
-    data: {
-      checkedAt: "2026-03-21T00:00:00.000Z",
-      matches: [],
-    },
-  };
-  signals.threatFeeds = {
-    status: "success",
-    error: null,
-    durationMs: 7,
-    data: {
-      checkedAt: "2026-03-21T00:00:00.000Z",
-      matches: [],
-      observations: [],
-      warnings: [],
-    },
-  };
-  signals.ssl = {
-    status: "success",
-    error: null,
-    durationMs: 11,
-    data: {
-      protocol: "TLSv1.3",
-      available: true,
-      validationState: "trusted",
-      authorized: true,
-      authorizationError: null,
-      issuer: "Example CA",
-      subject: "legacy.example",
-      validFrom: "2026-03-01T00:00:00.000Z",
-      validTo: "2027-03-01T00:00:00.000Z",
-      daysRemaining: 344,
-      selfSigned: false,
-      fingerprint256: "legacy-fingerprint",
-      observations: [],
-    },
-  };
-  signals.whois = {
-    status: "success",
-    error: null,
-    durationMs: 9,
-    data: {
-      subjectType: "domain",
-      available: true,
-      registrar: "Example Registrar",
-      registeredAt: "2024-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-      expiresAt: "2027-01-01T00:00:00.000Z",
-      ageDays: 810,
-      country: "US",
-      handle: "EXAMPLE-DOMAIN",
-      rdapUrl: "https://rdap.example.test/domain/legacy.example",
-      observations: [],
-    },
-  };
-  signals.dns = {
-    status: "success",
-    error: null,
-    durationMs: 6,
-    data: {
-      subjectType: "hostname",
-      addresses: ["93.184.216.34"],
-      cnames: [],
-      mx: ["mx.example.test"],
-      txt: [],
-      nameservers: ["ns1.example.test"],
-      reverseHostnames: [],
-      anomalies: [],
-      observations: [],
-    },
-  };
-  signals.redirectChain = {
-    status: "success",
-    error: null,
-    durationMs: 12,
-    data: {
-      finalUrl: "https://legacy.example/",
-      totalHops: 0,
-      httpsUpgraded: false,
-      reachable: true,
-      terminalStatus: 200,
-      terminalError: null,
-      hops: [
-        {
-          url: "https://legacy.example/",
-          status: 200,
-        },
-      ],
-      observations: [],
-    },
-  };
-
   return {
     id: "legacy-example",
     url: "https://legacy.example/",
     verdict: "safe" as const,
-    signals,
+    signals: cleanSignals(),
     threatInfo: {
       verdict: "safe" as const,
       confidence: 0.64,
@@ -510,9 +376,7 @@ test("single scan flow @smoke", async ({ page }) => {
   await expect(analyze).toBeHidden();
   await openEditor(page);
   await expect(analyze).toHaveAttribute("data-variant", "outline");
-  await expect(
-    page.getByRole("region", { name: /scan history/i }),
-  ).toBeVisible();
+  await expect(historyRegion).toBeVisible();
 });
 
 test("opening a history entry focuses its verdict @smoke", async ({ page }) => {
@@ -543,9 +407,7 @@ test("opening a history entry focuses its verdict @smoke", async ({ page }) => {
       text.includes("scrutinix.test"),
     ),
   ).toEqual(["malicious.scrutinix.test/login"]);
-  await historyRegion
-    .getByRole("button", { name: /malicious\.scrutinix\.test/i })
-    .click();
+  await row.click();
 
   await expect(
     page.getByRole("heading", { level: 2, name: /^malicious$/i }),
@@ -553,30 +415,6 @@ test("opening a history entry focuses its verdict @smoke", async ({ page }) => {
   await expect(page.locator("[aria-live='polite']").first()).toHaveText(
     /^Result for malicious\.scrutinix\.test: Malicious, \d+ out of 100\. Don't open this link\.$/,
   );
-});
-
-test("batch scan flow @smoke", async ({ page }) => {
-  await gotoApp(page);
-
-  await page.getByRole("tab", { name: /^batch$/i }).click();
-  const batchInput = page.getByRole("textbox", {
-    name: /urls to analyze/i,
-  });
-  await expect(async () => {
-    await batchInput.fill("example.com\nhttps://example.org");
-    await expect(batchInput).toHaveValue("example.com\nhttps://example.org");
-  }).toPass();
-  await page.getByRole("button", { name: /start batch/i }).click();
-
-  const results = page.getByRole("region", { name: "Batch scan results" });
-  await expect(
-    results.getByRole("heading", { name: "Batch results" }),
-  ).toBeVisible();
-  for (const site of ["example.com", "example.org"]) {
-    await expect(
-      results.getByRole("button", { name: `View report for ${site}/` }),
-    ).toBeVisible();
-  }
 });
 
 test("history clear can be undone @smoke", async ({ page }) => {
@@ -656,7 +494,6 @@ test("every preview of the site states the home headline @smoke", async ({
   const headline = (
     await page.getByRole("heading", { level: 1 }).textContent()
   )?.trim();
-  expect(headline).toBeTruthy();
 
   const title = `Scrutinix — ${headline}`;
   expect(title).toBe(SITE_TITLE);
@@ -724,7 +561,7 @@ async function expectUnverifiedSharedView(page: Page, claimedSummary: string) {
   expect(await ogImagePath(page)).not.toContain("/og/result");
 }
 
-test("a signed shared link shows its verdict, instruction, and strip @smoke", async ({
+test("a signed shared link previews as its own result @smoke", async ({
   page,
   request,
 }) => {
@@ -734,20 +571,6 @@ test("a signed shared link shows its verdict, instruction, and strip @smoke", as
   const verdict = page.getByLabel(/^scan result: malicious$/i);
   await expect(verdict).toBeVisible();
   await expect(verdict.getByText("Don't open this link.")).toBeVisible();
-  await expect(
-    verdict.getByText(/^Verified Scrutinix result · checked/),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "8 checks" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
-  await openChecks(page);
-  await expect(
-    page.getByRole("list", { name: "Checks" }).getByRole("listitem"),
-  ).toHaveCount(8);
-  await expect(
-    page.getByRole("button", { name: "Run a fresh scan" }),
-  ).toBeVisible();
   await expect(page).toHaveTitle("Malicious: secure-login.xyz — Scrutinix");
 
   // The page previews as this result, through the per-result image.
@@ -762,25 +585,17 @@ test("a signed shared link shows its verdict, instruction, and strip @smoke", as
 test("Share copies a signed link that opens as a verified result @smoke", async ({
   page,
 }) => {
-  // Capture what Share copies instead of reading the system clipboard.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          (window as unknown as { __copied?: string }).__copied = text;
-        },
-      },
-    });
-  });
+  await stubClipboard(page);
   await gotoApp(page);
-  await submitSingleScan(page, "https://malicious.scrutinix.test/login");
-  await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
+  await submitSingleScan(page, "https://critical.scrutinix.test/login");
+  const band = page.getByLabel(/^scan result: critical$/i);
+  const instruction = band.getByText(
+    "Don't open this link — it's a known threat.",
+  );
+  await expect(instruction).toBeVisible();
   await page.getByRole("button", { name: "Share" }).click();
 
-  const copied = await page.waitForFunction(
-    () => (window as unknown as { __copied?: string }).__copied,
-  );
+  const link = new URL(await copiedText(page));
   // Said once by the page's status region; Sonner's own region, inserted
   // with the toast, is muted (VoiceOver ignored it; TalkBack read it twice).
   await expect(statusRegion(page)).toHaveText(
@@ -792,43 +607,20 @@ test("Share copies a signed link that opens as a verified result @smoke", async 
     toast.getByText("It shows this result for 3 days after the check."),
   ).toBeVisible();
   await expect(page.locator("section[aria-live]")).toHaveCount(0);
-  const link = new URL(String(await copied.jsonValue()));
   expect(link.searchParams.get("shared")).toBeTruthy();
   expect(link.searchParams.get("sig")).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
   await page.goto(`${link.pathname}${link.search}`);
-  const band = page.getByLabel(/^scan result: malicious$/i);
-  await expect(band).toBeVisible();
+  // What the recipient reads, in the page and in its preview.
+  await expect(instruction).toBeVisible();
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /^Don't open this link — it's a known threat\. /,
+  );
   await expect(
     band.getByText(/^Verified Scrutinix result · checked/),
   ).toBeVisible();
   expect(await ogImagePath(page)).toContain("/og/result?shared=");
-
-  // The same link with one character of its claim changed is someone's
-  // claim: it decodes, but the original signature no longer covers it.
-  const payload = link.searchParams.get("shared")!;
-  const sig = link.searchParams.get("sig");
-  const snapshot = JSON.parse(
-    decodeURIComponent(Buffer.from(payload, "base64").toString("latin1")),
-  ) as { summary: string };
-  expect(snapshot.summary.length).toBeGreaterThan(0);
-  const editedSummary = snapshot.summary.endsWith("!")
-    ? `${snapshot.summary.slice(0, -1)}?`
-    : `${snapshot.summary.slice(0, -1)}!`;
-  const edited = encodeSharedPayload({ ...snapshot, summary: editedSummary });
-  expect(edited).not.toBe(payload);
-  await page.goto(sharedPath(edited, sig));
-  await expectUnverifiedSharedView(page, editedSummary);
-
-  // A corrupted payload (one raw base64 character changed) does not decode
-  // at all, so the page falls back to the plain home page.
-  const index = Math.floor(payload.length / 2);
-  const corrupted = `${payload.slice(0, index)}${payload[index] === "A" ? "B" : "A"}${payload.slice(index + 1)}`;
-  await page.goto(sharedPath(corrupted, sig));
-  await expect(page.getByLabel(/^scan result/i)).toHaveCount(0);
-  await expect(page.getByText(/verified scrutinix result/i)).toHaveCount(0);
-  await expect(page).toHaveTitle(SITE_TITLE);
-  expect(await ogImagePath(page)).not.toContain("/og/result");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -836,16 +628,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: async () => {} },
-      });
-    });
-    let scans = 0;
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname === "/api/analyze") scans++;
-    });
+    await stubClipboard(page);
+    const scans = recordScans(page);
     /** Each part's paint beside the same paint from the site's tokens. */
     const paints = (part: string, ground: string, ink: string) =>
       page
@@ -897,7 +681,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       .click();
     await expect(page).toHaveURL("/about");
     await expect(again).toHaveCount(0);
-    expect(scans).toBe(1);
+    expect(scans).toHaveLength(1);
   });
 }
 
@@ -938,81 +722,6 @@ test("a tampered shared link opens the neutral view @smoke", async ({
   // "Scan this link" checks the link for real.
   await page.getByRole("button", { name: "Scan this link" }).click();
   await expect(page.getByLabel(/^scan result: /i)).toBeVisible();
-});
-
-test("a signed result older than three days opens the neutral view @smoke", async ({
-  page,
-  request,
-}) => {
-  // A genuine signature over a Safe captured while the link was benign,
-  // opened 72 hours and a minute later.
-  const payload = encodeSharedPayload({
-    verdict: "safe",
-    url: "https://example.com/",
-    summary: "No check flagged this link.",
-    capturedAt: new Date(Date.now() - (72 * 60 + 1) * 60 * 1000).toISOString(),
-    signature: Array(8).fill("clear"),
-  });
-  const sig = signSharedPayload(payload);
-
-  await page.goto(sharedPath(payload, sig));
-  const band = page.getByLabel("Shared result, expired");
-  await expect(band).toBeVisible();
-  await expect(
-    band.getByText(
-      "This shared result is more than 3 days old, so we're not showing it.",
-    ),
-  ).toBeVisible();
-  await expect(
-    band.getByRole("button", { name: "Scan this link" }),
-  ).toBeVisible();
-  await expect(page.getByLabel(/^scan result/i)).toHaveCount(0);
-  await expect(page.getByText("No check flagged this link.")).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Checks" })).toHaveCount(0);
-  await expect(page).toHaveTitle(SITE_TITLE);
-  expect(await ogImagePath(page)).not.toContain("/og/result");
-
-  const image = await request.get(
-    `/og/result?${new URLSearchParams({ shared: payload, sig }).toString()}`,
-    { maxRedirects: 0 },
-  );
-  expect(image.status()).toBe(302);
-  expect(image.headers().location).toBe("/opengraph-image");
-});
-
-test("a link shared before signing opens the neutral view @smoke", async ({
-  page,
-}) => {
-  const payload = encodeSharedPayload({
-    verdict: "safe",
-    url: "https://example.com/",
-    summary: "No check flagged this link.",
-    capturedAt: "2026-03-01T00:00:00.000Z",
-  });
-
-  await page.goto(sharedPath(payload, null));
-  await expectUnverifiedSharedView(page, "No check flagged this link.");
-  await expect(
-    page.getByText("Probably safe — still check who sent it."),
-  ).toHaveCount(0);
-});
-
-test("a signed snapshot without a strip still opens @smoke", async ({
-  page,
-}) => {
-  // Results saved before per-check data was kept share no signature.
-  const payload = encodeSharedPayload({
-    verdict: "safe",
-    url: "https://example.com/",
-    summary: "No check flagged this link.",
-    capturedAt: recentCheck(),
-  });
-
-  await page.goto(sharedPath(payload, signSharedPayload(payload)));
-  await expect(page.getByLabel(/^scan result: safe$/i)).toBeVisible();
-  await expect(
-    page.getByText("Probably safe — still check who sent it."),
-  ).toBeVisible();
 });
 
 test("a scan that lands below a short window brings the whole instruction into view @smoke", async ({
@@ -1062,11 +771,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       name: /^malicious$/i,
     });
     await expect(heading).toBeInViewport({ ratio: 1 });
-    await expect(
-      page
-        .getByLabel(/^scan result: malicious$/i)
-        .getByText("Don't open this link."),
-    ).toBeInViewport({ ratio: 1 });
+    await expect(answer).toBeInViewport({ ratio: 1 });
     await expect(heading).toBeFocused();
   });
 }

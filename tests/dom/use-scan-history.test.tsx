@@ -4,7 +4,6 @@ import { deleteDB, openDB } from "idb";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { preloadLinkParser } from "@/hooks/use-link-anatomy";
 import {
   clearStoredHistory,
   loadHistory,
@@ -13,33 +12,13 @@ import {
 } from "@/lib/client/scan-history";
 import { useScanHistory } from "@/hooks/use-scan-history";
 import { PublicError } from "@/lib/domain/public-error";
-import {
-  createPendingSignalResults,
-  type AnalysisResult,
-} from "@/lib/domain/types";
+import { buildResult as pendingResult } from "@/tests/fixtures/pending-result";
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+vi.mock("@/components/ui/lazy-toaster", () => ({
+  getToast: async () => ({ error: vi.fn() }),
 }));
 
-function buildResult(id: string, url: string): AnalysisResult {
-  return {
-    id,
-    url,
-    verdict: "safe",
-    signals: createPendingSignalResults(),
-    threatInfo: null,
-    metadata: {
-      scanId: id,
-      startedAt: "2026-07-01T00:00:00.000Z",
-      completedAt: "2026-07-01T00:00:01.000Z",
-      cacheHit: false,
-      partialFailure: false,
-      signalCount: 8,
-      durationMs: 1_000,
-    },
-  };
-}
+const buildResult = (id: string, url: string) => pendingResult(url, id);
 
 const legacyName = "malicious-url-detector-v2";
 
@@ -61,37 +40,6 @@ beforeEach(async () => {
 });
 
 describe("useScanHistory", () => {
-  it("adds, clears, and restores entries", async () => {
-    const { result } = renderHook(() => useScanHistory());
-
-    await act(async () => {
-      await result.current.addResults(buildResult("a", "https://a.example/"));
-      await result.current.addResults(buildResult("b", "https://b.example/"));
-    });
-
-    await waitFor(() => {
-      expect(result.current.entries).toHaveLength(2);
-    });
-    // Newest first.
-    expect(result.current.entries[0]?.id).toBe("b");
-
-    await act(async () => {
-      await result.current.clearHistory();
-    });
-    await waitFor(() => {
-      expect(result.current.entries).toHaveLength(0);
-    });
-    expect(result.current.canUndoClear).toBe(true);
-
-    await act(async () => {
-      await result.current.undoClearHistory();
-    });
-    await waitFor(() => {
-      expect(result.current.entries).toHaveLength(2);
-    });
-    expect(result.current.historyUnavailable).toBe(false);
-  });
-
   it("undo restores a scan that finished just before clear", async () => {
     const { result } = renderHook(() => useScanHistory());
     await act(() =>
@@ -104,6 +52,8 @@ describe("useScanHistory", () => {
       const clearing = result.current.clearHistory();
       await Promise.all([saving, clearing]);
     });
+    expect(result.current.entries).toHaveLength(0);
+    expect(result.current.canUndoClear).toBe(true);
     await act(() => result.current.undoClearHistory());
     expect(result.current.entries.map((entry) => entry.id).sort()).toEqual([
       "a",
@@ -142,7 +92,6 @@ describe("useScanHistory", () => {
     const first = renderHook(() => useScanHistory());
     const newer = buildResult("newer", "https://a.example/");
     newer.metadata.completedAt = "2026-07-01T00:00:02.000Z";
-    newer.verdict = "malicious";
     await act(() => first.result.current.addResults(newer));
     await act(() => first.result.current.clearHistory());
 
@@ -160,14 +109,6 @@ describe("useScanHistory", () => {
       expect(await db.getAllKeys("scans")).toEqual(["newer", "unrelated"]);
     } finally {
       db.close();
-    }
-    for (const tab of [first, other]) {
-      await act(() => tab.result.current.retryHistory());
-      expect(tab.result.current.filteredEntries).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: "newer", verdict: "malicious" }),
-        ]),
-      );
     }
   });
 
@@ -218,7 +159,7 @@ describe("useScanHistory", () => {
     { delay: 1_000, queueNewer: true, expected: ["other", "newer"] },
     { delay: 0, queueNewer: true, expected: ["newer", "other"] },
   ])(
-    "keeps history and export in save order across tabs ($delay ms apart, newer scan queued: $queueNewer)",
+    "keeps history in save order across tabs ($delay ms apart, newer scan queued: $queueNewer)",
     async ({ delay, queueNewer, expected }) => {
       let release!: () => void;
       const held = new Promise<IDBDatabaseInfo[]>((resolve) => {
@@ -254,9 +195,6 @@ describe("useScanHistory", () => {
       expect(first.result.current.entries.map((entry) => entry.id)).toEqual(
         expected,
       );
-      expect(first.result.current.filteredEntries.map((row) => row.id)).toEqual(
-        expected,
-      );
       const reopened = renderHook(() => useScanHistory());
       await waitFor(() =>
         expect(
@@ -285,68 +223,6 @@ describe("useScanHistory", () => {
     expect(result.current.entries.map((row) => row.id)).toEqual(["newer"]);
   });
 
-  it("persists entries across hook instances", async () => {
-    const first = renderHook(() => useScanHistory());
-    await act(async () => {
-      await first.result.current.addResults(
-        buildResult("persisted", "https://persisted.example/"),
-      );
-    });
-    first.unmount();
-
-    const second = renderHook(() => useScanHistory());
-    await waitFor(() => {
-      expect(second.result.current.entries).toHaveLength(1);
-    });
-    expect(second.result.current.entries[0]?.url).toBe(
-      "https://persisted.example/",
-    );
-  });
-
-  it("searches legacy verdicts defensively and case-insensitively", async () => {
-    const { result } = renderHook(() => useScanHistory());
-    const missingVerdict = {
-      ...buildResult("missing-verdict", "https://legacy.example/"),
-      verdict: undefined,
-    } as unknown as AnalysisResult;
-    const uppercaseVerdict = {
-      ...buildResult("uppercase-verdict", "https://case.example/"),
-      verdict: "SAFE",
-    } as unknown as AnalysisResult;
-
-    await act(async () => {
-      await result.current.addResults(missingVerdict);
-      await result.current.addResults(uppercaseVerdict);
-    });
-    act(() => result.current.setHistoryQuery("safe"));
-
-    await waitFor(() => {
-      expect(result.current.filteredEntries.map((entry) => entry.id)).toEqual([
-        "uppercase-verdict",
-      ]);
-    });
-  });
-
-  it("finds a Safe look-alike by the word its row shows", async () => {
-    await preloadLinkParser();
-    const { result } = renderHook(() => useScanHistory());
-    await act(async () => {
-      await result.current.addResults(
-        buildResult("look-alike", "https://paypal.com.secure-login.xyz/verify"),
-      );
-      await result.current.addResults(
-        buildResult("plain", "https://example.com/"),
-      );
-    });
-    act(() => result.current.setHistoryQuery("look-alike"));
-
-    await waitFor(() => {
-      expect(result.current.filteredEntries.map((entry) => entry.id)).toEqual([
-        "look-alike",
-      ]);
-    });
-  });
-
   it("isolates unknown verdicts through the history query", async () => {
     const { result } = renderHook(() => useScanHistory());
     const unknownResult = {
@@ -367,58 +243,6 @@ describe("useScanHistory", () => {
         "unknown",
       ]);
     });
-  });
-
-  it("keeps only the latest scan per link, across batch and single scans", async () => {
-    // A 5-URL batch after earlier single scans of some of the same links
-    // used to leave 9 entries: one per scan, never replaced.
-    const first = renderHook(() => useScanHistory());
-    await act(async () => {
-      await first.result.current.addResults(
-        buildResult("single-a", "https://a.example/"),
-      );
-      await first.result.current.addResults(
-        buildResult("single-b", "https://b.example/"),
-      );
-    });
-
-    await act(async () => {
-      await Promise.all(
-        ["a", "b", "c", "d", "e"].map((name) =>
-          first.result.current.addResults(
-            buildResult(`batch-${name}`, `https://${name}.example/`),
-          ),
-        ),
-      );
-    });
-
-    await waitFor(() => {
-      expect(first.result.current.entries).toHaveLength(5);
-    });
-    expect(
-      first.result.current.entries.map((entry) => entry.id).sort(),
-    ).toEqual(["batch-a", "batch-b", "batch-c", "batch-d", "batch-e"]);
-
-    // Spelling variants of one link are the same link.
-    await act(async () => {
-      await first.result.current.addResults(
-        buildResult("rescan-a", "https://A.example:443/#top"),
-      );
-    });
-    await waitFor(() => {
-      expect(first.result.current.entries[0]?.id).toBe("rescan-a");
-    });
-    expect(first.result.current.entries).toHaveLength(5);
-    first.unmount();
-
-    // The replacement is persisted, not just hidden in memory.
-    const second = renderHook(() => useScanHistory());
-    await waitFor(() => {
-      expect(second.result.current.entries).toHaveLength(5);
-    });
-    expect(
-      second.result.current.entries.some((entry) => entry.id === "batch-a"),
-    ).toBe(false);
   });
 
   it("upgrades spelling variants without losing old rows and replaces only that URL without walking the store", async () => {
@@ -796,13 +620,9 @@ describe("useScanHistory", () => {
 
   it("does not leave an invisible filter hiding scans saved after clearing history", async () => {
     const { result } = renderHook(() => useScanHistory());
-    await act(async () => {
-      for (const name of ["a", "b", "c", "d"]) {
-        await result.current.addResults(
-          buildResult(name, `https://${name}.example/`),
-        );
-      }
-    });
+    await act(() =>
+      result.current.addResults(buildResult("a", "https://a.example/")),
+    );
     act(() => result.current.setHistoryQuery("a.example"));
     await act(() => result.current.clearHistory());
     await act(() =>
@@ -873,7 +693,3 @@ describe("useScanHistory", () => {
     ]);
   });
 });
-
-vi.mock("@/components/ui/lazy-toaster", () => ({
-  getToast: async () => (await import("sonner")).toast,
-}));

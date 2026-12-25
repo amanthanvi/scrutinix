@@ -25,11 +25,6 @@ interface SignalRowProps<N extends SignalName> {
   evidenceTime?: number;
 }
 
-/**
- * One `<li>` of the evidence list; the parent renders the `<ul>`. The row
- * marker is the strip's own cell, so a row and its strip cell read as the
- * same thing.
- */
 export function SignalRow<N extends SignalName>({
   name,
   result,
@@ -62,8 +57,6 @@ export function SignalRow<N extends SignalName>({
       ? { transitionDelay: `${index * 40}ms` }
       : undefined;
 
-  // The Summary's rail: the check (its cell, number, and name) in the
-  // left column from 64rem, the finding beside it.
   const summaryRow = (
     <>
       <SignalCell

@@ -65,7 +65,6 @@ export function ResultExports(props: ExportProps) {
         {(["csv", "json"] as const).map((type) => (
           <Button
             key={type}
-            type="button"
             size="sm"
             aria-label={`Export ${source} ${type.toUpperCase()}`}
             onClick={() => void save(type)}
