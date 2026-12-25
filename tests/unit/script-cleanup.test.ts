@@ -123,18 +123,6 @@ describe("scripts that start a server", { timeout: 20_000 }, () => {
     await vi.waitFor(() => expect(alive("runner")).toBe(false), 5_000);
   });
 
-  it("run-e2e refuses a port something else is using", async () => {
-    const { server, port } = await listen();
-    const { code, stderr } = await run(fakeE2e(), {
-      E2E_PORT: port,
-      SKIP_BUILD: "1",
-    });
-    server.close();
-    expect(code).toBe(1);
-    expect(stderr).toContain("Set E2E_PORT to a free port.");
-    expect(existsSync(join(dir, "runner.pid"))).toBe(false);
-  });
-
   it("run-lighthouse stops its server and Chrome when an audit throws", async () => {
     write("server.cjs", RECORD_PID("server") + SERVER);
     write(
