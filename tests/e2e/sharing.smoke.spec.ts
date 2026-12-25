@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  dropRoutes,
   encodeSharedPayload,
   isolateRateLimit,
   ownerSentence,
@@ -11,6 +12,8 @@ import {
   openEditor,
   openScoring,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 const LINK = "https://malicious.scrutinix.test/login";
 
@@ -156,7 +159,11 @@ test("a prefilled link names its owner before the parser arrives, until edited",
   const link = "https://paypal.com.safe.scrutinix.test/login";
   const anatomy = page.getByRole("region", { name: "The link, taken apart" });
   try {
-    await page.goto(`/?url=${encodeURIComponent(link)}`);
+    // Not `load`: the page can ask for the parser before that event, which
+    // then waits for the held chunk while the chunk waits for this line.
+    await page.goto(`/?url=${encodeURIComponent(link)}`, {
+      waitUntil: "domcontentloaded",
+    });
     const field = await urlField(page);
     await expect.poll(() => parserRequested).toBe(true);
     await expect(ownerSentence(anatomy)).toContainText(
