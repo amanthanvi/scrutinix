@@ -147,25 +147,23 @@ function Band({
         {/* First, so a selection from the word to the last line never
             crosses it. */}
         {room ? <BandRoom outcomes={room} /> : null}
-        <div className="sx-band-head">
-          <div className="sx-slot sx-band-word">
-            {room ? (
-              <StandIns
-                texts={wordsOf(room)}
-                className="sx-band-heading font-serif font-semibold"
-              />
-            ) : null}
-            <h2
-              id={VERDICT_HEADING_ID}
-              tabIndex={-1}
-              className={cn(
-                "sx-band-heading font-serif font-semibold",
-                headingClassName,
-              )}
-            >
-              {heading}
-            </h2>
-          </div>
+        <div className="sx-slot sx-band-word [grid-area:1/1]">
+          {room ? (
+            <StandIns
+              texts={wordsOf(room)}
+              className="sx-band-heading font-serif font-semibold"
+            />
+          ) : null}
+          <h2
+            id={VERDICT_HEADING_ID}
+            tabIndex={-1}
+            className={cn(
+              "sx-band-heading font-serif font-semibold",
+              headingClassName,
+            )}
+          >
+            {heading}
+          </h2>
         </div>
         <p className="sx-band-imperative">{imperative}</p>
         {aside}
@@ -638,7 +636,7 @@ export function VerdictBand({
       }
     >
       {mismatch && (result.verdict !== "safe" || impersonates) ? (
-        <p className="sx-destination">
+        <p className="sx-band-line sx-destination">
           {expectedSiteNote(mismatch)} Your comparison stays in this tab.
         </p>
       ) : null}

@@ -206,7 +206,7 @@ describe("VerdictBand", () => {
     expect(heading.getAttribute("tabindex")).toBe("-1");
     // The instruction sits directly under the verdict word.
     expect(
-      heading.closest(".sx-band-head")?.nextElementSibling?.textContent,
+      heading.closest(".sx-band-word")?.nextElementSibling?.textContent,
     ).toBe("Don't open this link.");
     // The word uses this verdict's tone.
     expect(heading.className).toContain("text-[var(--sx-band-fg)]");

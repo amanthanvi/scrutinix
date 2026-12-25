@@ -850,7 +850,7 @@ function ReportSource({
     <div className="sx-report-source text-meta flex flex-wrap items-center justify-between gap-x-4 text-[var(--sx-text-muted)]">
       <button
         type="button"
-        className="sx-link inline-flex min-h-11 items-center gap-2"
+        className="sx-edit-link"
         onClick={() => {
           if (batchIndex !== undefined) return onBack(batchIndex);
           // The entry could have aged off the page or been cleared while
@@ -862,7 +862,7 @@ function ReportSource({
           )?.focus();
         }}
       >
-        <ArrowLeft className="size-4 shrink-0" />
+        <ArrowLeft />
         {batchIndex !== undefined ? "Back to batch results" : "Back to history"}
       </button>
       <span className="tabular-nums">

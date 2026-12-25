@@ -1,5 +1,5 @@
 /*
- * Scrutinix — motion and effect utilities (sx-*). Tokens live in
+ * Scrutinix: component layout and CSS-only motion (sx-*). Tokens live in
  * globals.css. Motion is CSS-only, under 300ms, ease-out from an
  * already-visible default, and collapses under prefers-reduced-motion.
  */
@@ -8,8 +8,6 @@
   /* The page inside stops at 100svh. A taller floor would show a pale strip
      under its footer once a phone's toolbar collapses. */
   min-height: 100svh;
-  background: var(--sx-bg);
-  color: var(--sx-text);
 }
 
 /* The open scanner has the full sky. Reports keep a low horizon. */
@@ -204,25 +202,17 @@
     )
     + .sx-coast {
     height: calc(var(--coast-size) * 0.85);
+
+    @media (min-width: 70rem) {
+      --coast-size: min(34vw, 100vw - 51rem, 48svh, 40rem);
+      height: calc(var(--coast-size) * 0.58);
+    }
   }
 }
 
 @media (min-width: 70rem) {
   .sx-page {
     --sky-height: clamp(18rem, 45svh, 38rem);
-  }
-
-  .sx-home:has(.sx-field-help):not(
-      :has(
-        .sx-history > :not(:empty),
-        .sx-address-preview,
-        .sx-no-link,
-        .sx-public-explanation:not([hidden])
-      )
-    )
-    + .sx-coast {
-    --coast-size: min(34vw, 100vw - 51rem, 48svh, 40rem);
-    height: calc(var(--coast-size) * 0.58);
   }
 }
 
@@ -309,7 +299,6 @@
   gap: 1.5rem;
 }
 
-/* One choice of mode, one field and one submit action. */
 .sx-modes,
 .sx-view {
   display: inline-grid;
@@ -368,7 +357,6 @@
 
 .dark .sx-input-row,
 .dark .sx-composer {
-  background: var(--sx-surface);
   box-shadow: inset 0 0 0 1px var(--sx-control);
 }
 
@@ -379,11 +367,6 @@
 .sx-composer textarea {
   border: none;
   padding: 0.625rem 0.875rem;
-}
-
-.sx-composer:has(textarea:focus-visible) {
-  outline: 2px solid var(--sx-focus-ring);
-  outline-offset: 2px;
 }
 
 .sx-composer:has([aria-invalid="true"]) {
@@ -506,7 +489,6 @@
 }
 
 .sx-field :is(.sx-paste, .sx-clear) {
-  font-size: var(--text-meta);
   color: var(--sx-accent);
 }
 
@@ -514,6 +496,7 @@
   outline: 2px solid var(--sx-danger-border);
 }
 
+.sx-composer:has(textarea:focus-visible),
 .sx-input-row:has(input:focus-visible) {
   outline: 2px solid var(--sx-focus-ring);
   outline-offset: 2px;
@@ -642,7 +625,6 @@
   flex-wrap: wrap;
   gap: 0.625rem 2.5rem;
   font: 500 var(--text-meta)/1.4 var(--font-sans);
-  letter-spacing: 0;
   color: var(--sx-text-muted);
 }
 
@@ -689,10 +671,6 @@
   .sx-field input {
     padding-inline: 0.625rem;
     font-size: 1rem;
-  }
-
-  .sx-field .sx-paste {
-    padding-inline: 0.5rem;
   }
 
   .sx-field-help {
@@ -770,7 +748,6 @@
   transform: scaleX(1);
 }
 
-/* Caution: warning hatch over the track. */
 .sx-cell[data-severity="suspicious"]::before {
   background: repeating-linear-gradient(
     -45deg,
@@ -801,7 +778,6 @@
   transition: none;
 }
 
-/* Found nothing: a short centred dash, never a block. */
 .sx-cell[data-severity="clear"]::after {
   content: "";
   position: absolute;
@@ -809,7 +785,6 @@
   border-radius: 1px;
   background: var(--sx-cell-clear);
   transform-origin: left center;
-  transform: scaleX(1);
 }
 
 /*
@@ -824,7 +799,6 @@
   border-radius: 1px;
   background: var(--sx-cell-limited);
   transform-origin: center;
-  transform: scaleX(1);
 }
 
 /* A check landing while the scan runs: its mark grows in, as a fill does.
@@ -887,11 +861,6 @@
     background: CanvasText;
   }
 
-  .sx-cell[data-severity="clear"]::before,
-  .sx-cell[data-severity="neutral"]::before {
-    background: transparent;
-  }
-
   .sx-cell[data-severity="clear"]::after,
   .sx-cell[data-severity="neutral"]::after {
     background: CanvasText;
@@ -914,7 +883,6 @@
     background: Canvas;
     box-shadow: none;
     outline: 1px dashed GrayText;
-    outline-offset: -1px;
   }
 
   /* Bound the verdict when backgrounds disappear. */
@@ -973,14 +941,6 @@
 
 .sx-report-source {
   margin-block: -0.5rem 0.5rem;
-}
-
-.sx-report-source button {
-  text-decoration: none;
-}
-
-.sx-report-source button:hover {
-  text-decoration: underline;
 }
 
 .sx-home:has(#sx-verdict-heading, .sx-batch-results) > .sx-hero-title {
@@ -1139,7 +1099,6 @@
 
 .sx-tools .sx-button {
   padding-inline: 0.625rem;
-  font-size: var(--text-meta);
   min-width: 2.75rem;
 }
 
@@ -1227,7 +1186,6 @@
 
 .sx-cell-bar {
   height: 0.75rem;
-  width: 100%;
   align-self: start;
   margin-top: calc((1.25 * var(--text-caption) - 0.75rem) / 2);
   border-radius: 2px;
@@ -1302,8 +1260,7 @@
   text-underline-offset: 3px;
 }
 
-/* Section titles on a result (Evidence, History, Batch) in the serif, and
-   the quiet rail heading over the link. */
+.sx-ledger-title,
 .sx-section-title {
   font-family: var(--font-display);
   font-size: 1.375rem;
@@ -1337,10 +1294,6 @@
   }
 }
 
-.sx-question {
-  transition: background-color 160ms var(--sx-ease);
-}
-
 /* The column gutters stay fixed as the reader enlarges text. */
 .sx-gutter {
   padding-inline: 16px;
@@ -1365,14 +1318,6 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   text-align: center;
-}
-.sx-band-head {
-  grid-area: 1 / 1;
-}
-.sx-band-imperative {
-  grid-area: 2 / 1;
-  width: 100%;
-  margin-inline: auto;
 }
 .sx-band-aside,
 .sx-band-tail {
@@ -1408,9 +1353,7 @@
   min-width: 0;
 }
 
-/*
- * Align a shorter word to the bottom of the slot, near the instruction.
- */
+/* A shorter word sits at the bottom, near the instruction. */
 .sx-band-word > h2 {
   align-self: end;
 }
@@ -1419,7 +1362,6 @@
    never text to select, find, or hear. */
 .sx-stand-in {
   visibility: hidden;
-  pointer-events: none;
   user-select: none;
 }
 
@@ -1430,7 +1372,6 @@
 /* Leave room for “Unconfirmed” at normal text size. The rem floor
    lets the word grow and wrap when the reader enlarges the text. */
 .sx-band-heading {
-  outline-offset: 4px;
   font-size: clamp(2rem, 16cqi, var(--text-verdict));
   line-height: var(--text-verdict--line-height);
   letter-spacing: var(--text-verdict--letter-spacing);
@@ -1446,7 +1387,10 @@
 }
 
 .sx-band-imperative {
+  grid-area: 2 / 1;
+  width: 100%;
   max-width: 40rem;
+  margin-inline: auto;
   font-size: clamp(1.1875rem, 3cqi, 1.5rem);
   font-weight: 500;
   line-height: 1.45;
@@ -1456,13 +1400,6 @@
 }
 
 /* The submitted link and the eventual destination can be different. */
-.sx-destination {
-  color: var(--sx-band-ink);
-  font-size: var(--text-meta);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
 .sx-destination bdi {
   color: var(--sx-text);
   font-weight: 600;
@@ -1686,10 +1623,9 @@
 }
 
 /*
- * Inline, a caption that wraps fills its part's width, so the next part's
- * caption would start right beside it and read as one sentence ("A label
- * anyone can Registered domain"). Each caption but the last keeps a gap at
- * its end; the brackets above still span the whole part.
+ * Inline, a wrapped caption fills its part, so it would run into the next
+ * one. Each caption but the last keeps a gap at its end; the brackets
+ * still span the whole part.
  */
 @media (min-width: 40rem) {
   .sx-anat:not(.sx-anat-stacked)
@@ -2033,6 +1969,7 @@
   grid-template-columns: minmax(0, 1fr) 2.75rem;
   align-items: start;
   padding-block: 1rem;
+  transition: background-color 160ms var(--sx-ease);
 }
 
 .sx-question h4 {
@@ -2047,7 +1984,6 @@
 
 .sx-question button {
   display: block;
-  color: inherit;
   width: 100%;
   min-height: 2.75rem;
   margin-block: -0.5625rem;
@@ -2063,7 +1999,6 @@
   height: 2.75rem;
   padding: 0.8125rem;
   color: var(--sx-text-muted);
-  pointer-events: auto;
 }
 
 .sx-question button[aria-expanded="true"] svg {
@@ -2320,7 +2255,6 @@
 }
 
 .sx-reading-body h2 {
-  color: var(--sx-text);
   font-size: 1.875rem;
 }
 
@@ -2502,21 +2436,10 @@
   max-width: 46rem;
   font-size: var(--text-body);
   line-height: 1.45;
-  overflow-wrap: break-word;
 }
 
 .sx-ledger :is(caption, thead, tbody) {
   display: block;
-}
-
-.sx-ledger-title {
-  font-family: var(--font-display);
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-  font-synthesis: none;
-  color: var(--sx-text);
 }
 
 .sx-ledger tr {
@@ -2707,16 +2630,11 @@
   border-bottom: 1px solid var(--sx-border);
 }
 
-.sx-public :where(details) + :where(details) {
-  border-top: 0;
-}
-
 .sx-public :where(details > summary) {
   display: flex;
   min-height: 2.75rem;
   align-items: center;
   gap: 0.625rem;
-  cursor: pointer;
   list-style: none;
   font-weight: 500;
   color: var(--sx-text);
@@ -2756,7 +2674,6 @@
  * ------------------------------------------------------------------- */
 
 .sx-disclosure > summary {
-  cursor: pointer;
   list-style: none;
 }
 
@@ -2886,8 +2803,6 @@
 .scrutinix-theme textarea:focus-visible,
 .scrutinix-theme a:focus-visible,
 .scrutinix-theme summary:focus-visible,
-.scrutinix-theme [role="tab"]:focus-visible,
-.scrutinix-theme [role="switch"]:focus-visible,
 .scrutinix-theme [tabindex]:focus-visible {
   outline: 2px solid var(--sx-focus-ring);
   outline-offset: 2px;
@@ -2942,7 +2857,6 @@
     transition-property: opacity;
   }
 
-  /* The verdict is drawn in place, like its rule. */
   .sx-band-arrive {
     transition: none;
   }
@@ -2954,7 +2868,6 @@
   }
 
   .sx-cell::before,
-  .sx-band,
   .sx-question,
   .sx-public details > summary::before,
   .sx-chevron,

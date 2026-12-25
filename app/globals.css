@@ -6,10 +6,9 @@
  * hierarchy. Blue marks actions and selection. Gold marks the registered domain.
  * Verdict hues are reserved for the evidence and the result.
  *
- *   --sx-<v>          graphic (signal cells): >= 3:1 on ground
  *   --sx-<v>-fg       text: >= 4.5:1 on the ground and band
- *   --sx-<v>-surface  the low-chroma verdict band; ink stays AA on it
- *   --sx-<v>-edge     the hairline inside the band (above its confidence)
+ *   --sx-<v>-surface  fill for /about's score bands and the error panel
+ *   --sx-<v>-edge     the rule above a verified share's note
  *   --sx-<v>-ink      secondary text on the band, tinted from its hue
  *
  * The eight-cell strip has its own ramp (--sx-cell-*). "Found nothing" is
@@ -95,13 +94,8 @@
   --sx-danger-fg: oklch(0.505 0.16 20);
   --sx-danger-border: oklch(0.505 0.16 20);
 
-  /*
-   * Eight-cell strip ramp. Hue never carries a state alone: flagged is a
-   * solid block, caution is hatched, found-nothing is a short centred dash,
-   * a partial answer is a centred short block, failed is an outline,
-   * didn't-apply is dashed, and still-running is the empty track (with
-   * text alongside). Every mark keeps 3:1 against the track it sits on.
-   */
+  /* The strip's ramp. app/scrutinix.css draws a shape for each state, and
+     every mark keeps 3:1 against its track. */
   --sx-cell-flagged: oklch(0.56 0.2 27);
   --sx-cell-caution: oklch(0.62 0.15 58);
   --sx-cell-failed: oklch(0.55 0.012 262);
@@ -210,7 +204,7 @@
   --radius-lg: calc(var(--radius) * 1.5);
   --radius-xl: calc(var(--radius) * 2);
 
-  /* Newsreader carries the question, the verdict and the domain. */
+  /* Newsreader carries the question, the verdict and the owner sentence. */
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.25rem;
   --text-meta: 0.9375rem;
