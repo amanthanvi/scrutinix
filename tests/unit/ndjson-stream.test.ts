@@ -27,7 +27,7 @@ describe("readNdjsonStream", () => {
     });
 
     await expect(readNdjsonStream(response, () => {})).rejects.toThrow(
-      /too many malformed lines/,
+      "The results arrived damaged. Try again.",
     );
   });
 
@@ -69,15 +69,17 @@ describe("readNdjsonStream", () => {
     expect(events).toEqual([{ type: "a" }, { type: "final" }]);
   });
 
-  it("rejects when the stream ends mid-line", async () => {
+  it("reports the end of a stream cut off mid-line, for the caller to word", async () => {
     const response = new Response('{"type":"a"}\n{"type":"trunca', {
       status: 200,
       headers: { "content-type": "application/x-ndjson" },
     });
 
-    await expect(readNdjsonStream(response, () => {})).rejects.toThrow(
-      /ended before completing/,
-    );
+    const events: unknown[] = [];
+    await expect(
+      readNdjsonStream(response, (event) => void events.push(event)),
+    ).resolves.toBe("eof");
+    expect(events).toEqual([{ type: "a" }]);
   });
 });
 
@@ -87,35 +89,38 @@ describe("streamFailureApiError", () => {
       streamFailureApiError(
         new PublicError(
           "stream_corrupt",
-          "The result stream contained too many malformed lines.",
+          "The results arrived damaged. Try again.",
         ),
         "fallback",
       ),
     ).toEqual({
       code: "stream_corrupt",
-      message: "The result stream contained too many malformed lines.",
+      message: "The results arrived damaged. Try again.",
       retryable: false,
     });
 
     expect(
       streamFailureApiError(
         new Error("redis://default:s3cret@host WRONGPASS"),
-        "The scan stream failed unexpectedly.",
+        "The check stopped before it finished. Try again.",
       ),
     ).toEqual({
       code: "unexpected_error",
-      message: "The scan stream failed unexpectedly.",
-      retryable: false,
+      message: "The check stopped before it finished. Try again.",
+      retryable: true,
     });
   });
 
   it("uses the fallback when the thrown value has no message", () => {
     expect(
-      streamFailureApiError({}, "The scan stream failed unexpectedly."),
+      streamFailureApiError(
+        {},
+        "The check stopped before it finished. Try again.",
+      ),
     ).toEqual({
       code: "unexpected_error",
-      message: "The scan stream failed unexpectedly.",
-      retryable: false,
+      message: "The check stopped before it finished. Try again.",
+      retryable: true,
     });
   });
 });

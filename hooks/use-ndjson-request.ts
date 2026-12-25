@@ -12,9 +12,10 @@ interface NdjsonRequestOptions {
   endpoint: string;
   /** Prefix for HTTP-level failures, e.g. "Scan request". */
   requestLabel: string;
-  /** Error message when the stream itself breaks mid-flight. */
-  streamFailureMessage: string;
 }
+
+/** What a visitor is told however a response stops short. */
+const STOPPED = "The check stopped before it finished. Try again.";
 
 interface NdjsonRequestHandlers {
   onEvent: (
@@ -31,11 +32,14 @@ interface NdjsonRequestHandlers {
  * their state; this owns the wire.
  */
 export function useNdjsonRequest(options: NdjsonRequestOptions) {
-  const { endpoint, requestLabel, streamFailureMessage } = options;
+  const { endpoint, requestLabel } = options;
   const abortRef = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
     };
@@ -43,6 +47,9 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
 
   const start = useCallback(
     async (body: unknown, handlers: NdjsonRequestHandlers) => {
+      // A control that outlived the page, such as a notice's action, never
+      // sends a link nobody would see checked.
+      if (!mounted.current) return;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -81,10 +88,9 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
           return handlers.onEvent(event, validators);
         });
         if (outcome === "eof") {
-          throw new PublicError(
-            "stream_truncated",
-            "The result stream ended before a terminal event.",
-          );
+          throw new PublicError("stream_truncated", STOPPED, {
+            retryable: true,
+          });
         }
       } catch (error) {
         if (!isActive()) return;
@@ -97,12 +103,12 @@ export function useNdjsonRequest(options: NdjsonRequestOptions) {
           return;
         }
 
-        handlers.onError(streamFailureApiError(error, streamFailureMessage));
+        handlers.onError(streamFailureApiError(error, STOPPED));
       } finally {
         if (isActive()) abortRef.current = null;
       }
     },
-    [endpoint, requestLabel, streamFailureMessage],
+    [endpoint, requestLabel],
   );
 
   const cancel = useCallback(() => {

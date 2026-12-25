@@ -6,8 +6,8 @@ import { useNdjsonRequest } from "@/hooks/use-ndjson-request";
 const OPTIONS = {
   endpoint: "/api/analyze",
   requestLabel: "Scan request",
-  streamFailureMessage: "The scan stream failed unexpectedly.",
 };
+const STOPPED = "The check stopped before it finished. Try again.";
 
 function ndjsonResponse(lines: string[]): Response {
   return new Response(`${lines.join("\n")}\n`, {
@@ -199,7 +199,8 @@ describe("useNdjsonRequest", () => {
     expect(events.length).toBeLessThanOrEqual(1);
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: "The scan stream failed unexpectedly.",
+        message: STOPPED,
+        retryable: true,
       }),
     );
     expect(onError.mock.calls[0]?.[0]?.message).not.toContain(
@@ -253,6 +254,17 @@ describe("useNdjsonRequest", () => {
       expect(onAborted).toHaveBeenCalledTimes(action === "cancel" ? 1 : 0);
     },
   );
+
+  it("sends nothing once its page is gone", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const { result, unmount } = renderHook(() => useNdjsonRequest(OPTIONS));
+    unmount();
+    await result.current.start(
+      {},
+      { onEvent: vi.fn(), onError: vi.fn(), onAborted: vi.fn() },
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
   it("reports cancellation through onAborted, not onError", async () => {
     vi.stubGlobal(
@@ -334,10 +346,14 @@ describe("useNdjsonRequest", () => {
     expect(secondEvents).toEqual([{ type: "new" }]);
   });
 
-  it("reports a clean EOF that arrives before a terminal event", async () => {
+  it.each([
+    ["between lines", '{"type":"scan_started"}\n'],
+    ["inside a line", '{"type":"scan_started"}\n{"type":"scan_comp'],
+    ["before the first line", ""],
+  ])("says what to do when the response ends %s", async (_, body) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ndjsonResponse(['{"type":"scan_started"}'])),
+      vi.fn(async () => new Response(body)),
     );
 
     const { result } = renderHook(() => useNdjsonRequest(OPTIONS));
@@ -354,10 +370,10 @@ describe("useNdjsonRequest", () => {
       );
     });
 
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: "The result stream ended before a terminal event.",
-      }),
-    );
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      code: "stream_truncated",
+      message: STOPPED,
+      retryable: true,
+    });
   });
 });
