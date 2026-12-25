@@ -47,6 +47,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 - Format cache: `npm run format:check` skips files that passed until their content, the Prettier options or Prettier itself changes. Prettier doesn't track plugin versions, so the cache lives in the Tailwind plugin's own folder, which npm replaces when it upgrades the plugin. CI checks every file.
 - Lighthouse: `npm run lighthouse`
 - Security audit: `npm audit`
+- Lint, formatting, types, the unit, integration and DOM tests, the build, the Chromium browser tests, and the bundle and trace checks: `npm run check`. It runs them side by side on a free port, reports every failure and prints output only for those. Prefer it to running them in turn. It leaves out Firefox and WebKit (`npm run test:e2e:engines`), Lighthouse and the audit. `npm run check -- --fast` stops before the build. Allow five minutes, and wait for the command itself instead of polling a log with `sleep`.
 - Verify the running app: `npm run verify:launch`, then `npm run verify:doctor`, `npm run verify:smoke` or `npm run verify:drive`, then `npm run verify:cleanup`. The skill's own tests: `npm run verify:check`
 
 ## Verification
