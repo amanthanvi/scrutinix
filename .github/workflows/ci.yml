@@ -73,11 +73,12 @@ jobs:
             gh issue create --title "$ISSUE_TITLE" --body-file audit-gate-report.md
           fi
 
-  # A squash merge of an up-to-date pull request puts the exact files its CI
-  # just tested on main. This finds that pull request and compares git trees,
-  # so Verify and the two engine jobs don't repeat a finished run. Any doubt
-  # (no pull request, a different tree, a check that didn't pass, an API
-  # error) leaves `tested` unset and everything runs.
+  # A squash merge usually puts files on main that the pull request's CI has
+  # already passed. Verify and the engine jobs each leave a marker named after
+  # the git tree they checked out and passed on; for a pull request that is
+  # its merge with the base, not its head. This looks for main's tree among
+  # them. No marker, a newer run of that check that didn't pass, or an API
+  # error leaves the output unset, and that job runs.
   tested-tree:
     name: Tested tree
     runs-on: ubuntu-latest
@@ -85,50 +86,48 @@ jobs:
     if: github.event_name == 'push'
 
     permissions:
+      actions: read
       checks: read
       contents: read
-      pull-requests: read
 
     outputs:
-      tested: ${{ steps.compare.outputs.tested }}
+      verify: ${{ steps.find.outputs.verify }}
+      engines: ${{ steps.find.outputs.engines }}
 
     steps:
-      - name: Compare with the merged pull request
-        id: compare
+      - name: Find checks that passed on these files
+        id: find
         # An API error must not turn main red: everything runs instead.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           api="repos/$GITHUB_REPOSITORY"
-          head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq \
-            "[.[] | select(.merge_commit_sha == \"$GITHUB_SHA\") | .head.sha][0] // empty")
-          if [ -z "$head" ]; then
-            echo "No merged pull request for this commit: running everything."
-            exit 0
-          fi
+          tree=$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha)
 
-          main_tree=$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha)
-          head_tree=$(gh api "$api/git/commits/$head" --jq .tree.sha)
-          if [ "$main_tree" != "$head_tree" ]; then
-            echo "The files differ from $head: running everything."
-            exit 0
-          fi
+          passed() { # <marker> <check name>
+            local head newest
+            # Markers from forks don't count.
+            head=$(gh api "$api/actions/artifacts?name=passed-$1-$tree" --jq \
+              '[.artifacts[]
+                | select((.expired | not)
+                    and .workflow_run.head_repository_id == .workflow_run.repository_id)
+                | .workflow_run.head_sha][0] // empty') || return 1
+            [ -n "$head" ] || return 1
+            # 15368 is GitHub Actions; another app can't vouch for the name.
+            newest=$(gh api -X GET "$api/commits/$head/check-runs" \
+              -f check_name="$2" -f filter=all -f per_page=100 --jq \
+              '[.check_runs[] | select(.app.id == 15368)] | max_by(.id) | .conclusion') || return 1
+            [ "$newest" = "success" ] || return 1
+            echo "$2 already passed on these files, at \`$head\`." | tee -a "$GITHUB_STEP_SUMMARY"
+          }
 
-          # 15368 is GitHub Actions; another app can't vouch for these names.
-          passed=$(gh api "$api/commits/$head/check-runs?filter=latest&per_page=100" --jq \
-            '[.check_runs[]
-              | select(.app.id == 15368 and .conclusion == "success")
-              | .name
-              | select(. == "Verify" or . == "E2E (firefox)" or . == "E2E (webkit)")]
-              | unique | length')
-          if [ "$passed" != "3" ]; then
-            echo "$passed of 3 checks passed on $head: running everything."
-            exit 0
+          if passed verify "Verify"; then
+            echo "verify=true" >> "$GITHUB_OUTPUT"
           fi
-
-          echo "tested=true" >> "$GITHUB_OUTPUT"
-          echo "Verify, Firefox and WebKit already passed on these exact files (\`$head\`)." >> "$GITHUB_STEP_SUMMARY"
+          if passed firefox "E2E (firefox)" && passed webkit "E2E (webkit)"; then
+            echo "engines=true" >> "$GITHUB_OUTPUT"
+          fi
 
   verify:
     name: Verify
@@ -144,7 +143,7 @@ jobs:
     # runs Verify anyway, and also when tested-tree fails.
     if: >-
       !cancelled() && github.event_name != 'schedule' &&
-      needs.tested-tree.outputs.tested != 'true'
+      needs.tested-tree.outputs.verify != 'true'
 
     steps:
       - name: Checkout
@@ -215,23 +214,39 @@ jobs:
       - name: Lighthouse
         run: npm run lighthouse
 
+      # tested-tree on main looks for this name.
+      - name: Record the files that passed
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+
+      - name: Save the marker
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: passed-verify-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 14
+          overwrite: true
+
   # The same e2e suite in Firefox and WebKit, after Verify's Chromium run.
   # Not a required check: Verify gates merges, and these show where another
   # engine reads the page differently (tests/e2e is written to pass in all
   # three; AGENTS.md, "Engine-portable e2e tests"). They wait for Verify: when
   # it fails, the fix is a new commit, and these two jobs would spend about
-  # ten runner-minutes on a commit nobody will merge. They are skipped with
-  # Verify when main already has a tested tree.
+  # ten runner-minutes on a commit nobody will merge.
   e2e-engines:
     name: E2E (${{ matrix.engine }})
-    needs: verify
+    needs: [tested-tree, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # The default condition also looks at Verify's own needs, and would skip
-    # these on every pull request because tested-tree is skipped there.
+    # Spelled out because the default condition skips a job when anything it
+    # needs was skipped, and tested-tree is skipped on every pull request.
     if: >-
       !cancelled() && github.event_name != 'schedule' &&
-      needs.verify.result == 'success'
+      needs.tested-tree.outputs.engines != 'true' &&
+      (needs.verify.result == 'success' || needs.tested-tree.outputs.verify == 'true')
 
     strategy:
       fail-fast: false
@@ -278,3 +293,19 @@ jobs:
           name: playwright-report-${{ matrix.engine }}
           path: playwright-report/
           retention-days: 7
+
+      # tested-tree on main looks for this name.
+      - name: Record the files that passed
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+
+      - name: Save the marker
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: passed-${{ matrix.engine }}-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 14
+          overwrite: true
