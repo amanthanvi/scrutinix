@@ -124,11 +124,7 @@ describe("scripts that start a server", { timeout: 20_000 }, () => {
   });
 
   it("run-lighthouse stops its server and Chrome when an audit throws", async () => {
-    write("server.cjs", RECORD_PID("server") + SERVER);
-    write(
-      "package.json",
-      JSON.stringify({ scripts: { start: "node server.cjs" } }),
-    );
+    write("node_modules/next/dist/bin/next.js", RECORD_PID("server") + SERVER);
     write("lighthouserc.json", JSON.stringify({ ci: { assert: {} } }));
     write(
       "node_modules/chrome-launcher/index.js",

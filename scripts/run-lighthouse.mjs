@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { launch } from "chrome-launcher";
@@ -14,10 +15,12 @@ const POLL_INTERVAL_MS = 1_000;
 const OUTPUT_DIR = path.join(process.cwd(), ".lighthouseci");
 const CONFIG_PATH = path.join(process.cwd(), "lighthouserc.json");
 
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+// Next itself, not `npm run start`: stopping npm left the server running on
+// CI's Linux.
+const nextBin = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const server = spawn(
-  npmCommand,
-  ["run", "start", "--", "--hostname", HOST, "--port", PORT],
+  process.execPath,
+  [nextBin, "start", "--hostname", HOST, "--port", PORT],
   {
     env: process.env,
     stdio: "inherit",
