@@ -5,6 +5,7 @@ import { DEFAULT_CARD_HEADLINE } from "@/lib/og/cards";
 import { cleanSignals } from "@/tests/fixtures/lure-signals";
 
 import {
+  dropRoutes,
   encodeSharedPayload,
   gotoApp,
   copiedText,
@@ -21,6 +22,8 @@ import {
   openEditor,
   openHistory,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 const legacyHistoryEntry = buildLegacyHistoryEntry();
 

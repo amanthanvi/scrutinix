@@ -18,6 +18,9 @@ Operating notes for agents working in this repository. Keep this file aligned wi
 
 - `CLAUDE.md` lists them under "Commands". `npm run build` also typechecks `tests/`.
 - CI's dependency gate is `npm run audit:ci`, not `npm audit`. After its build CI also runs `check:trace` and `check:bundle`.
+- `npm run check` runs CI's Verify checks side by side, except Lighthouse, and prints output only for those that fail. Prefer it to running them in turn. Allow five minutes, and wait for the command itself instead of polling a log.
+- `npm run lint` skips files that passed and whose imports are unchanged. Don't use `eslint --cache`: it misses a floating promise caused by a change in another file.
+- `npm run format:check` keeps its cache in the Tailwind plugin's folder, because Prettier doesn't notice when a plugin is upgraded.
 
 ## Verification
 

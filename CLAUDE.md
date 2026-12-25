@@ -19,9 +19,10 @@ the open work.
 ## Commands
 
 ```bash
+npm run check                      # Lint, types, format, tests, build and Chromium side by side (-- --fast: no build or browser)
 npm run dev                        # Dev server on :3000
 npm run build                      # Production build
-npm run lint                       # ESLint
+npm run lint                       # ESLint on files whose code or imports changed (CI: every file)
 npm run typecheck                  # tsc --noEmit
 npm run format:check               # Prettier
 npm run test:unit -- --run         # Vitest, node

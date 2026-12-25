@@ -206,6 +206,28 @@ export function statusRegion(page: Page): Locator {
   return page.locator("p[role='status']");
 }
 
+/**
+ * A chunk can still be on its way when a test ends (a failed import retries
+ * after 1s). Closing the page then makes a route's `response.text()` throw
+ * "Response has been disposed", which Playwright reports as a failed test.
+ * Drop the routes first, and that late handler's error with them.
+ */
+async function dropContextRoutes(contexts: BrowserContext[]) {
+  await Promise.all(
+    contexts
+      .flatMap((context) => context.pages())
+      .map((page) => page.unrouteAll({ behavior: "ignoreErrors" })),
+  );
+}
+
+/**
+ * For `test.afterEach` in a spec whose routes read a response. It takes the
+ * browser, not `page`, so that a test with a page of its own opens no other.
+ */
+export async function dropRoutes({ browser }: { browser: Browser }) {
+  await dropContextRoutes(browser.contexts());
+}
+
 let clientCounter = 0;
 // One dev server can serve many runs within the limit's window.
 const runId = randomBytes(2).toString("hex");
@@ -376,6 +398,8 @@ export const test = base.extend<
       }
       return page;
     });
+    // Firefox draws these in a browser that `dropRoutes` does not see.
+    await dropContextRoutes(contexts);
     for (const context of contexts) await context.close();
   },
 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  dropRoutes,
   gate,
   gotoApp,
   holdScanStream,
@@ -10,6 +11,8 @@ import {
   submitSingleScan,
   test as textSizeTest,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 /**
  * Nothing on the page moves when a scan lands. From "Checking" on, the
