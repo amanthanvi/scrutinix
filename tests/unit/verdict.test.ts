@@ -405,7 +405,7 @@ describe("buildThreatAssessment", () => {
     expect(["malicious", "critical"]).toContain(result.verdict);
     expect(result.threatInfo?.confidence).toBeLessThan(0.85);
     expect(result.threatInfo?.confidenceReasons.join(" ")).toMatch(
-      /other major reputation source.* found nothing|partial results/,
+      /other major reputation source.* found nothing|full answer/,
     );
   });
 
@@ -1432,7 +1432,7 @@ describe("confidence reasons and coverage", () => {
     );
     for (const reason of threatInfo?.confidenceReasons ?? []) {
       expect(reason).not.toMatch(
-        /of 8 checks finished|returned full results|didn't finish|partial results/,
+        /of 8 checks finished|returned full results|didn't finish|full answer/,
       );
     }
     expect(threatInfo?.limitations).toEqual([]);
@@ -1468,9 +1468,7 @@ describe("confidence reasons and coverage", () => {
     signals.virusTotal = (await fixtureSignals("example.com")).virusTotal;
     signals.mlEnsemble.data!.warnings = ["The local model was unavailable."];
     reasons = buildThreatAssessment(signals).threatInfo?.confidenceReasons;
-    expect(reasons).toContain(
-      "Link Pattern Model returned only partial results.",
-    );
+    expect(reasons).toContain("Link Pattern Model didn't give a full answer.");
   });
 });
 
@@ -1635,6 +1633,10 @@ describe("limited coverage: summary and caveat agree", () => {
       expect(threatInfo?.limitations).toEqual([
         "TLS Certificate: The host did not complete a TLS handshake.",
       ]);
+      // Nothing came back, so nothing here may call it partial.
+      expect(threatInfo?.confidenceReasons).toContain(
+        "TLS Certificate didn't give a full answer.",
+      );
     },
   );
 

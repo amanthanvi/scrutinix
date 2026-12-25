@@ -1356,8 +1356,9 @@ function buildConfidenceReasons(
   // An Unknown summary already explains why the live checks came back
   // empty; naming them again adds nothing.
   if (verdict !== "unknown" && shortfalls.limited.length > 0) {
+    // True of a check that got part of an answer and of one that got none.
     reasons.push(
-      `${formatList(shortfalls.limited)} returned only partial results.`,
+      `${formatList(shortfalls.limited)} didn't give a full answer.`,
     );
   }
   if (
