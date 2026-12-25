@@ -43,17 +43,10 @@ type SignalListener = (payload: {
   result: SignalResults[SignalName];
 }) => void;
 
-type ScanReadyListener = (payload: {
-  cached: boolean;
-  scanId: string;
-  startedAt: string;
-  normalizedUrl: string;
-}) => void;
-
 interface AnalyzeOptions {
   onSignal?: SignalListener;
   /** Fired once after the cache decision, before any signal_result events. */
-  onScanReady?: ScanReadyListener;
+  onScanReady?: (cached: boolean) => void;
   scanId?: string;
   startedAt?: string;
   /** Aborts in-flight provider work (client disconnect or budget expiry). */
@@ -77,12 +70,7 @@ export async function runAnalysis(
   const cached = await analysisCache.get(cacheKey);
   const signal = options.signal;
 
-  options.onScanReady?.({
-    cached: Boolean(cached),
-    scanId,
-    startedAt,
-    normalizedUrl,
-  });
+  options.onScanReady?.(Boolean(cached));
 
   if (cached) {
     const completedAt = new Date().toISOString();

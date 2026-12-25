@@ -1,7 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
-import { createApiError } from "@/lib/server/api-error";
+import type { ApiError } from "@/lib/domain/types";
 import { redactForLogs } from "@/lib/server/client-error";
 import { withTimeout } from "@/lib/server/http";
 import { logWarn } from "@/lib/server/logger";
@@ -22,7 +22,7 @@ type LimitResult =
       /** Seconds until the denying window resets: the Retry-After value. */
       retryAfterSeconds: number;
       status: number;
-      error: ReturnType<typeof createApiError>;
+      error: ApiError;
     };
 
 type WindowOutcome = {
@@ -196,15 +196,15 @@ function toLimitResult(
       reset,
       retryAfterSeconds,
       status: 429,
-      error: createApiError(
-        "rate_limited",
-        describeRateLimitWait(
+      error: {
+        code: "rate_limited",
+        message: describeRateLimitWait(
           retryAfterSeconds,
           windows.day?.success === false,
           tier,
         ),
-        true,
-      ),
+        retryable: true,
+      },
     };
   }
 

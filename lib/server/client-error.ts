@@ -4,6 +4,7 @@ import {
   isPublicError,
   unexpectedClientMessage,
 } from "@/lib/domain/public-error";
+import type { ApiError } from "@/lib/domain/types";
 import { logError } from "@/lib/server/logger";
 
 // file:// stack frames stay readable. Every other scheme (https, redis, …) is a URL.
@@ -22,26 +23,24 @@ function redactIpLiterals(value: string): string {
     .replace(IPV4_CANDIDATE, (match) => (isIP(match) === 4 ? "[ip]" : match));
 }
 
-export interface ClientErrorView {
-  code: string;
-  message: string;
-  retryable: boolean;
-}
-
-export interface ClientErrorOptions {
-  correlationId: string;
-  /** User-facing summary. Unexpected failures append `Reference: <id>.` */
+export interface CheckFailureOptions {
+  /** Client copy for an error that isn't public. */
   summary: string;
   logEvent: string;
-  /** Code used when the thrown value is not a PublicError. */
-  code?: string;
-  retryable?: boolean;
+  /** The scan or batch id: this log line matches the reference shown for it. */
+  correlationId?: string;
   /**
    * Substrings that must not appear in logs. Pass the scanned URL and
    * hostname; scheme-bearing URLs are stripped even when omitted.
    */
   redact?: readonly string[];
   logFields?: Record<string, unknown>;
+}
+
+export interface ClientErrorOptions extends CheckFailureOptions {
+  correlationId: string;
+  /** Code used when the thrown value is not a PublicError. */
+  code?: string;
 }
 
 /**
@@ -53,13 +52,9 @@ export interface ClientErrorOptions {
  */
 export function redactForLogs(value: string, secrets: readonly string[] = []) {
   let redacted = value;
-  const needles = [
-    ...new Set(
-      secrets
-        .map((secret) => secret.trim())
-        .filter((secret) => secret.length >= 4),
-    ),
-  ].sort((left, right) => right.length - left.length);
+  const needles = secrets
+    .filter((secret) => secret.length >= 4)
+    .sort((left, right) => right.length - left.length);
 
   for (const needle of needles) {
     redacted = redacted.split(needle).join("[redacted]");
@@ -71,14 +66,13 @@ export function redactForLogs(value: string, secrets: readonly string[] = []) {
 /**
  * Map a thrown value to the terminal error a client may see.
  *
- * PublicError messages pass through unchanged. Abort wrappers around a
- * PublicError (Node fetch timeout) unwrap one level. Anything else is logged
- * in full and replaced with a generic summary plus the correlation id.
+ * PublicError messages pass through unchanged. Anything else is logged with
+ * URLs redacted and replaced with the summary plus `Reference: <id>.`
  */
 export function exposeClientError(
   error: unknown,
   options: ClientErrorOptions,
-): ClientErrorView {
+): ApiError {
   const published = publishOrLog(error, options);
   if (published) {
     return {
@@ -91,18 +85,8 @@ export function exposeClientError(
   return {
     code: options.code ?? "internal_error",
     message: unexpectedClientMessage(options.summary, options.correlationId),
-    retryable: options.retryable ?? true,
+    retryable: true,
   };
-}
-
-export interface CheckFailureOptions {
-  /** Plain sentence for the row. The result shows the scan's reference once. */
-  summary: string;
-  logEvent: string;
-  /** The scan id, so this log line matches the reference the result shows. */
-  correlationId?: string;
-  redact?: readonly string[];
-  logFields?: Record<string, unknown>;
 }
 
 /**
@@ -118,84 +102,46 @@ export function checkFailureMessage(
   return publishOrLog(error, options)?.message ?? options.summary;
 }
 
-export function logInternalFailure(
-  event: string,
-  error: unknown,
-  options: {
-    correlationId?: string;
-    redact?: readonly string[];
-    logFields?: Record<string, unknown>;
-  },
-) {
-  const redact = options.redact ?? [];
-  const described = describeThrown(error);
+function logInternalFailure(error: unknown, options: CheckFailureOptions) {
+  const thrown = describeThrown(error);
   const cause =
     error instanceof Error && error.cause !== undefined
       ? describeThrown(error.cause)
-      : null;
+      : undefined;
 
-  logError(event, {
-    ...(options.correlationId ? { correlationId: options.correlationId } : {}),
+  logError(options.logEvent, {
+    correlationId: options.correlationId,
     ...options.logFields,
-    errorName: described.name,
-    errorMessage: redactForLogs(described.message, redact),
-    ...(described.stack
-      ? { errorStack: redactForLogs(described.stack, redact) }
-      : {}),
-    ...(cause
-      ? {
-          causeName: cause.name,
-          causeMessage: redactForLogs(cause.message, redact),
-        }
-      : {}),
+    errorName: thrown.name,
+    errorMessage: redactForLogs(thrown.message, options.redact),
+    errorStack: thrown.stack && redactForLogs(thrown.stack, options.redact),
+    causeName: cause?.name,
+    causeMessage: cause && redactForLogs(cause.message, options.redact),
   });
 }
 
 /** The PublicError to show, or null after logging an internal failure. */
 function publishOrLog(error: unknown, options: CheckFailureOptions) {
-  const published = publishedError(error);
-  if (!published) {
-    logInternalFailure(options.logEvent, error, options);
+  if (!isPublicError(error)) {
+    logInternalFailure(error, options);
     return null;
   }
 
-  if (published.cause !== undefined) {
-    logInternalFailure(options.logEvent, published.cause, {
+  if (error.cause !== undefined) {
+    logInternalFailure(error.cause, {
       ...options,
-      logFields: { ...options.logFields, publicCode: published.code },
+      logFields: { ...options.logFields, publicCode: error.code },
     });
   }
 
-  return published;
+  return error;
 }
 
-function publishedError(error: unknown) {
-  if (isPublicError(error)) {
-    return error;
-  }
-
-  if (
-    error instanceof Error &&
-    (error.name === "AbortError" || error.name === "TimeoutError") &&
-    isPublicError(error.cause)
-  ) {
-    return error.cause;
-  }
-
-  return null;
-}
-
-function describeThrown(error: unknown): {
-  name: string;
-  message: string;
-  stack?: string;
-} {
+function describeThrown(
+  error: unknown,
+): Pick<Error, "name" | "message" | "stack"> {
   if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      ...(error.stack ? { stack: error.stack } : {}),
-    };
+    return error;
   }
 
   if (typeof error === "string" && error.trim().length > 0) {

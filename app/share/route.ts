@@ -7,8 +7,6 @@ import {
 } from "@/lib/domain/share-launch";
 import { readBoundedBody } from "@/lib/server/request-body";
 
-export const runtime = "nodejs";
-
 /**
  * Longest share body read. A shared message is a few hundred bytes; the
  * link is all that is kept, and a longer body is dropped whole: counted as

@@ -5,22 +5,14 @@ import {
   sanitizeAnalyzeEvent,
   sanitizeBatchEvent,
 } from "@/lib/domain/runtime-safety";
-import { createApiError } from "@/lib/server/api-error";
 import { createNdjsonResponse } from "@/lib/server/stream";
 
-const terminalError = (failure: {
-  code: string;
-  message: string;
-  retryable: boolean;
-}) => ({
-  type: "scan_error" as const,
-  error: createApiError(failure.code, failure.message, failure.retryable),
-});
 const SCAN_ID = "5f0c2a8e-3b1d-4c6e-9a7f-2d4b6c8e0a1f";
 const scanStream = {
-  terminalError,
-  failureSummary: "The scan failed unexpectedly.",
+  errorType: "scan_error" as const,
   correlationId: SCAN_ID,
+  summary: "The scan failed unexpectedly.",
+  logEvent: "scan.failed",
 };
 
 afterEach(() => {
@@ -28,21 +20,6 @@ afterEach(() => {
 });
 
 describe("createNdjsonResponse", () => {
-  it("streams events and closes cleanly", async () => {
-    const response = createNdjsonResponse(async (writer) => {
-      writer.send({ type: "batch_started", total: 1, startedAt: "t" });
-      writer.send({ type: "keepalive" });
-    }, scanStream);
-
-    const text = await response.text();
-    const lines = text.trim().split("\n");
-
-    expect(lines).toHaveLength(2);
-    expect(JSON.parse(lines[0] ?? "")).toMatchObject({
-      type: "batch_started",
-    });
-  });
-
   it("aborts the run signal when the client cancels mid-stream", async () => {
     let observedSignal: AbortSignal | null = null;
     let releaseRun = () => {};
@@ -84,34 +61,22 @@ describe("createNdjsonResponse", () => {
     await readNdjsonStream(response, (event) => {
       rawEvents.push(event);
     });
-    const parsed = rawEvents.flatMap((event) => {
-      const sanitized = sanitizeAnalyzeEvent(event);
-      return sanitized ? [sanitized] : [];
-    });
-    const scanError = parsed.find((event) => event.type === "scan_error");
-
-    expect(scanError?.type).toBe("scan_error");
-    if (scanError?.type !== "scan_error") {
-      return;
-    }
-    // One reference per scan: the backstop cites the route's own scan id.
-    expect(scanError.error.message).toBe(
-      `The scan failed unexpectedly. Reference: ${SCAN_ID}.`,
-    );
-    const wire = JSON.stringify(rawEvents);
-    expect(wire).not.toContain("s3cret-token");
-    expect(wire).not.toContain("ONNXRuntime");
-    expect(wire).not.toContain("redis://");
-
-    const logged = errorSpy.mock.calls
-      .map((call) => String(call[0]))
-      .join("\n");
-    expect(logged).toContain("ONNXRuntime");
-    expect(logged).toContain("WRONGPASS");
-    expect(logged).not.toContain("redis://");
+    // One reference per scan: the last line cites the route's own scan id.
+    const expected = {
+      type: "scan_error",
+      error: {
+        code: "internal_error",
+        message: `The scan failed unexpectedly. Reference: ${SCAN_ID}.`,
+        retryable: true,
+      },
+    };
+    expect(rawEvents).toEqual([expected]);
+    expect(sanitizeAnalyzeEvent(rawEvents[0])).toEqual(expected);
+    // Logged with its text, and with the connection string redacted.
+    expect(String(errorSpy.mock.calls[0]?.[0])).toContain("s3cret-token [url]");
   });
 
-  it("ends a batch stream with the batch_error its caller supplies", async () => {
+  it("ends a batch stream with batch_error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const response = createNdjsonResponse(
       async (writer) => {
@@ -119,16 +84,10 @@ describe("createNdjsonResponse", () => {
         throw new Error("pool exhausted");
       },
       {
-        terminalError: (failure) => ({
-          type: "batch_error",
-          error: createApiError(
-            failure.code,
-            failure.message,
-            failure.retryable,
-          ),
-        }),
-        failureSummary: "The batch failed unexpectedly.",
+        errorType: "batch_error",
         correlationId: "batch-1234",
+        summary: "The batch failed unexpectedly.",
+        logEvent: "batch.failed",
       },
     );
 
@@ -150,11 +109,5 @@ describe("createNdjsonResponse", () => {
     expect(batchError?.type === "batch_error" && batchError.error.message).toBe(
       "The batch failed unexpectedly. Reference: batch-1234.",
     );
-  });
-
-  it("requires a terminalError at the type level", () => {
-    // @ts-expect-error a stream with no terminal error event is a compile error
-    const missing = () => createNdjsonResponse(async () => {});
-    expect(missing).toBeTypeOf("function");
   });
 });

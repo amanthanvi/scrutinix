@@ -1,9 +1,8 @@
 import { getEnv } from "@/lib/config/env";
-import { PublicError } from "@/lib/domain/public-error";
 import { readRequestTextWithLimit } from "@/lib/domain/request-body";
 import { MAX_BATCH_SIZE, MAX_SCAN_BODY_BYTES } from "@/lib/domain/scan-limits";
+import type { ApiError } from "@/lib/domain/types";
 import { normalizeUrlInput, type NormalizedUrl } from "@/lib/domain/url";
-import { createApiError } from "@/lib/server/api-error";
 
 export type ScanRequestOutcome =
   { ok: true; targets: NormalizedUrl[] } | { ok: false; response: Response };
@@ -199,12 +198,6 @@ function reject(
   code: string,
   message: string,
 ): ScanRequestOutcome {
-  const error = new PublicError(code, message);
-  return {
-    ok: false,
-    response: Response.json(
-      { error: createApiError(error.code, error.message, error.retryable) },
-      { status },
-    ),
-  };
+  const error: ApiError = { code, message, retryable: false };
+  return { ok: false, response: Response.json({ error }, { status }) };
 }
