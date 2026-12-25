@@ -154,8 +154,11 @@ if (!globalThis.__analysisCache) {
  * v3: DNS data scored IPv4 and IPv6 addresses together as one count, and
  * provider notes carried older wording (a raw certificate code, "spam
  * domain", an internal URLhaus sentence).
+ * v4: blocked, refused, or timed-out lookups (SURBL, abuse.ch, DNS) read
+ * as clean, domain age was rounded up, and SURBL's hacked sites were called
+ * cracked software.
  */
-const RESULT_CACHE_VERSION = "v3";
+const RESULT_CACHE_VERSION = "v4";
 
 /** Null when no isolated namespace is available; the shared cache is then skipped. */
 function remoteKey(key: string) {
@@ -171,8 +174,13 @@ function remoteKey(key: string) {
  * scans. Each preview commit gets its own namespace for the same reason;
  * production keeps one so the cache stays warm across releases. Outside
  * Vercel (local dev with real credentials) the namespace is "local".
+ * Test fixtures score unknown hosts Safe, so they never share a cache: a
+ * real server could sign what it read there.
  */
 function cacheNamespace(): string | null {
+  if (process.env.SCRUTINIX_TEST_FIXTURES === "1") {
+    return null;
+  }
   const env = process.env.VERCEL_ENV?.trim().toLowerCase();
   if (env === "production" || env === "development") {
     return env;
