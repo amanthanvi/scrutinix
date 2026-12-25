@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { sharedSnapshotSchema } from "@/lib/domain/schemas";
+import {
+  SHARED_PAYLOAD_MAX_LENGTH,
+  sharedSnapshotSchema,
+} from "@/lib/domain/schemas";
 import {
   buildSharedSnapshot,
   encodeSharedSnapshot,
@@ -236,7 +239,23 @@ describe("shared snapshots", () => {
         ),
       ),
     ).toBeNull();
-    expect(decodeSharedSnapshot("A".repeat(20_000))).toBeNull();
+
+    // Well formed but for its size: only the cap can refuse it.
+    const padded = (padding: number) =>
+      btoa(
+        JSON.stringify({
+          verdict: "safe",
+          url: "https://example.com/",
+          summary: "",
+          capturedAt: "2026-10-06T00:00:00.000Z",
+          padding: "x".repeat(padding),
+        }),
+      );
+    expect(padded(10).length).toBeLessThan(SHARED_PAYLOAD_MAX_LENGTH);
+    expect(decodeSharedSnapshot(padded(10))).not.toBeNull();
+    const oversized = padded(SHARED_PAYLOAD_MAX_LENGTH * 0.75);
+    expect(oversized.length).toBeGreaterThan(SHARED_PAYLOAD_MAX_LENGTH);
+    expect(decodeSharedSnapshot(oversized)).toBeNull();
   });
 
   it("omits the signature for legacy history entries", () => {

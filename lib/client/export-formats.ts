@@ -56,8 +56,10 @@ export function resultsToCsv(
         ? (parser.splitLinkAnatomy(parser.parse, result.url)?.impersonates ??
           "")
         : NOT_CHECKED,
-      String(result.threatInfo?.score ?? 0),
-      String(result.threatInfo?.confidence ?? 0),
+      // Blank, as the report shows none: a 0 would rank an unreachable or
+      // failed link beside one the checks scored 0.
+      result.verdict === "unknown" ? "" : result.threatInfo?.score,
+      result.threatInfo?.confidence,
       String(result.metadata?.cacheHit ?? false),
       result.metadata?.completedAt ?? "",
       (result.threatInfo?.reasons ?? []).slice(0, 3).join(" | "),

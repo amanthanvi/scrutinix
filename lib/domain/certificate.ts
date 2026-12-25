@@ -79,3 +79,11 @@ export function describeCertificateProblem(
 export function otherSiteCertificateNote(site: string): string {
   return `This is the certificate of ${site}, where the link moves to HTTPS.`;
 }
+
+/**
+ * The note on a certificate a plain-HTTP link never asks for: the one its
+ * site presents over HTTPS, where browsers that try HTTPS first look.
+ * Limitations leave it out for the same reason.
+ */
+export const STAYS_ON_HTTP_CERTIFICATE_NOTE =
+  "This link stays on plain HTTP; this is the certificate its site presents over HTTPS.";

@@ -73,6 +73,29 @@ describe("resultsToCsv", () => {
     expect(csv).toContain('"https://example.com/?q=""x"""');
   });
 
+  it("leaves the score blank where the report shows none, never 0", () => {
+    const threatInfo = (score: number, confidence: number) =>
+      ({ score, confidence, reasons: [] }) as unknown as NonNullable<
+        AnalysisResult["threatInfo"]
+      >;
+    const url = "https://example.com/";
+    const [, ...rows] = resultsToCsv([
+      { ...buildResult(url), verdict: "error" },
+      {
+        ...buildResult(url),
+        verdict: "unknown",
+        threatInfo: threatInfo(0, 0.4),
+      },
+      { ...buildResult(url), threatInfo: threatInfo(0, 0.97) },
+    ]).split("\r\n");
+    const cells = rows.map((row) => row.split(",").slice(3, 5));
+    expect(cells).toEqual([
+      ['""', '""'],
+      ['""', '"0.4"'],
+      ['"0"', '"0.97"'],
+    ]);
+  });
+
   it("names the site a look-alike imitates, keeping the stored verdict", () => {
     const csv = resultsToCsv(
       [

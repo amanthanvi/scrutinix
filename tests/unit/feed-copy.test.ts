@@ -226,17 +226,26 @@ describe("provider detail contract", () => {
     const details: string[] = [];
     for (const file of providerFiles) {
       const source = readFileSync(path.join(process.cwd(), file), "utf8");
-      for (const found of source.matchAll(/detail:\s*["`]([^"`]+)["`]/g)) {
-        details.push(found[1] ?? "");
-      }
-      for (const found of source.matchAll(
-        /\["127\.[\d.]+",\s*"([^"]+)",\s*"(?:medium|high)"\]/g,
-      )) {
-        details.push(found[1] ?? "");
-      }
+      const literals = [
+        ...source.matchAll(/detail:\s*["`]([^"`]+)["`]/g),
+        // Prettier breaks a long tuple over several lines.
+        ...source.matchAll(
+          /\[\s*"127\.[\d.]+",\s*"([^"]+)",\s*"(?:medium|high)",?\s*\]/g,
+        ),
+      ];
+      details.push(...literals.map((found) => found[1] ?? ""));
+
+      // Nothing slips past the patterns above: a `detail` or a listing code
+      // they don't read must be one of these, which only pass a clause on.
+      // urlhausUrlClause's three answers are pinned in
+      // tests/integration/threat-feeds-provider.test.ts.
+      const producers = source
+        .replace(/detail: (?:string;|described\.detail,)/g, "")
+        .replace("detail: urlhausUrlClause(threat, urlStatus),", "")
+        .match(/\bdetail:|\[\s*"127\./g);
+      expect([file, literals.length]).toEqual([file, producers?.length]);
     }
 
-    expect(details.length).toBeGreaterThanOrEqual(12);
     for (const detail of details) {
       expect(detail).toMatch(/^(lists|reports)\b/);
       expect(detail).not.toMatch(

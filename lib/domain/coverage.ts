@@ -25,6 +25,8 @@ export type LimitedCheckKind =
   | "partial"
   /** The TLS certificate was present but couldn't be fully verified. */
   | "unverified-certificate"
+  /** No certificate could be read, though the link's path uses HTTPS. */
+  | "certificate-unavailable"
   /** The redirect probe never got an answer from the site. */
   | "unreachable"
   /** No registration record could be retrieved. */
@@ -71,6 +73,8 @@ export function getLimitedChecks(
       checks.push({ signal: name, kind: "partial" });
     } else if (name === "ssl" && data.validationState === "warning") {
       checks.push({ signal: name, kind: "unverified-certificate" });
+    } else if (name === "ssl" && data.available === false && !data.noHttps) {
+      checks.push({ signal: name, kind: "certificate-unavailable" });
     } else if (name === "redirectChain" && data.reachable === false) {
       checks.push({ signal: name, kind: "unreachable" });
     } else if (name === "whois" && data.available === false) {
@@ -116,6 +120,7 @@ export function describeLimitedChecks(
   // These kinds each come from one check, so each names at most one label.
   for (const [kind, predicate] of [
     ["unverified-certificate", "couldn't be fully verified"],
+    ["certificate-unavailable", "couldn't be checked"],
     ["unreachable", "couldn't reach the site"],
     ["registration-unavailable", "couldn't be looked up"],
   ] as const) {

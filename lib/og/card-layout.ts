@@ -62,16 +62,16 @@ export const FACES: Record<Face, FaceMetrics> = {
  * ASCII, the ellipsis, Latin-1's letters, and basic Cyrillic (the test
  * reads every match back from the font). The imitated site in a
  * look-alike's sentence can be a decoded login name in any script
- * ("支付宝.com@evil.com"), drawn from a fallback face; it is measured as
- * unknown.
+ * ("支付宝.com@evil.com"); the card writes one it can't draw in punycode
+ * (`drawableDomain`).
  */
 export const MONO_CHARS = /^[ -~…À-ÿЀ-џ]$/u;
 const MONO_WIDTH = 600;
 /**
- * A character outside a face's table (an owner is punycode, so in practice
- * only an imitated site's non-Latin letters) counts as 1.2 em, wider than
- * any glyph these faces or a CJK fallback draw: a guess only ever makes a
- * line smaller than it had to be, never too wide.
+ * A character outside a face's table (none reaches the card: an owner is
+ * punycode, and an imitated site goes through `drawableDomain`) counts as
+ * 1.2 em, wider than any glyph these faces or a CJK fallback draw: a guess
+ * only ever makes a line smaller than it had to be, never too wide.
  */
 const UNKNOWN_WIDTH = 1200;
 
@@ -128,6 +128,25 @@ export function baselineOf(
 ): number {
   const { ascender, descender } = FACES[face];
   return ((lineHeight + ascender + descender) * size) / 2;
+}
+
+/**
+ * A domain as the card's own fonts can draw it: unchanged, or in punycode
+ * ("xn--…", as its address is really spelled) when it holds a character
+ * Geist Mono lacks. The renderer downloads a font from Google, or an emoji
+ * from jsDelivr, for any such character, and has no way to turn that off:
+ * it would tell a third party about the link, and a failed emoji download
+ * loses the whole card.
+ */
+export function drawableDomain(domain: string): string {
+  const drawable = (char: string) => MONO_CHARS.test(char);
+  if ([...domain].every(drawable)) return domain;
+  const ascii = URL.parse(`https://${domain}/`)?.hostname;
+  return ascii && [...ascii].every(drawable)
+    ? ascii
+    : domain.replace(/[^.]+/g, (label) =>
+        [...label].every(drawable) ? label : ELLIPSIS,
+      );
 }
 
 export interface FittedDomain {
