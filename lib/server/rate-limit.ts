@@ -7,21 +7,16 @@ import { withTimeout } from "@/lib/server/http";
 import { logWarn } from "@/lib/server/logger";
 import { getRedisRestConfig } from "@/lib/server/redis-config";
 
-export { getRedisRestConfig };
-
 type LimitResult =
   | {
       success: true;
       remaining: number;
-      reset: number;
     }
   | {
       success: false;
       remaining: number;
-      reset: number;
       /** Seconds until the denying window resets: the Retry-After value. */
       retryAfterSeconds: number;
-      status: number;
       error: ApiError;
     };
 
@@ -83,34 +78,20 @@ const UPSTASH_TIMEOUT_MS = 1_000;
  * header-overwriting edge, clients can still spoof identity.
  */
 export function getClientRateLimitId(headers: Headers): string {
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
-  }
-
-  const vercelForwarded = headers.get("x-vercel-forwarded-for")?.trim();
-  if (vercelForwarded) {
-    const hop = lastForwardedHop(vercelForwarded);
-    if (hop) {
-      return hop;
-    }
-  }
-
-  const forwardedFor = headers.get("x-forwarded-for");
-  const hop = lastForwardedHop(forwardedFor);
-  return hop ?? "unknown";
+  return (
+    headers.get("x-real-ip")?.trim() ||
+    lastForwardedHop(headers.get("x-vercel-forwarded-for")) ||
+    lastForwardedHop(headers.get("x-forwarded-for")) ||
+    "unknown"
+  );
 }
 
 function lastForwardedHop(value: string | null): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const hops = value
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return hops.at(-1);
+  return value
+    ?.split(",")
+    .map((hop) => hop.trim())
+    .filter(Boolean)
+    .at(-1);
 }
 
 function getUpstashLimiters(
@@ -150,9 +131,9 @@ function getUpstashLimiters(
 }
 
 /**
- * What a person reads when they are limited, worded from the actual wait:
- * "Try again in about a minute", "...in about 12 minutes", or, when the
- * day's budget is spent, "...in about 5 hours".
+ * What a person reads when they are limited: "...in about a minute" (the
+ * minute window's longest wait), or, when the day's budget is spent, "...in
+ * about 5 hours".
  */
 export function describeRateLimitWait(
   seconds: number,
@@ -161,14 +142,11 @@ export function describeRateLimitWait(
 ): string {
   // Name what was actually limited: a share-image fetch is not a scan.
   const what = tier === "image" ? "share-image requests" : "scans";
-  if (dayLimit || seconds >= 3600) {
-    const hours = Math.max(1, Math.ceil(seconds / 3600));
-    return `Too many ${what} from this connection today. Try again in about ${hours === 1 ? "an hour" : `${hours} hours`}.`;
-  }
-  if (seconds <= 90) {
+  if (!dayLimit) {
     return `Too many ${what} from this connection. Try again in about a minute.`;
   }
-  return `Too many ${what} from this connection. Try again in about ${Math.ceil(seconds / 60)} minutes.`;
+  const hours = Math.ceil(seconds / 3600);
+  return `Too many ${what} from this connection today. Try again in about ${hours === 1 ? "an hour" : `${hours} hours`}.`;
 }
 
 /** The result from the windows that were counted; either one can deny. */
@@ -193,9 +171,7 @@ function toLimitResult(
     return {
       success: false,
       remaining,
-      reset,
       retryAfterSeconds,
-      status: 429,
       error: {
         code: "rate_limited",
         message: describeRateLimitWait(
@@ -208,21 +184,11 @@ function toLimitResult(
     };
   }
 
-  return {
-    success: true,
-    remaining,
-    reset: Math.min(...counted.map((window) => window.reset)),
-  };
+  return { success: true, remaining };
 }
 
 function thrownDetail(cause: unknown) {
-  const message =
-    cause instanceof Error
-      ? cause.message
-      : typeof cause === "string"
-        ? cause
-        : undefined;
-  return message ? redactForLogs(message) : undefined;
+  return cause instanceof Error ? redactForLogs(cause.message) : undefined;
 }
 
 function degradeToInMemory(
@@ -348,11 +314,8 @@ function applyInMemoryLimit(
   tier: RateLimitTier,
 ): LimitResult {
   const limits = TIERS[tier];
-  // The scan tier keeps its historical keys; other tiers are namespaced.
-  const key = tier === "scan" ? identifier : `${tier}:${identifier}`;
-  const store =
-    globalThis.__devRateLimitStore ?? new Map<string, WindowRecord>();
-  globalThis.__devRateLimitStore = store;
+  const key = `${tier}:${identifier}`;
+  const store = (globalThis.__devRateLimitStore ??= new Map());
   const now = Date.now();
 
   if (store.size > STORE_SWEEP_THRESHOLD) {

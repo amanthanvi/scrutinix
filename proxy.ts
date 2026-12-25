@@ -38,17 +38,12 @@ async function enforceRateLimit(
   const limit = await applyRateLimit(identifier, cost, tier);
 
   if (!limit.success) {
-    // The message was worded from the same value (see toLimitResult).
-    const retryAfter =
-      limit.retryAfterSeconds ??
-      Math.max(1, Math.ceil((limit.reset - Date.now()) / 1000));
-
     return NextResponse.json(
       { error: limit.error },
       {
-        status: limit.status,
+        status: 429,
         headers: {
-          "Retry-After": String(retryAfter),
+          "Retry-After": String(limit.retryAfterSeconds),
           "X-RateLimit-Remaining": String(limit.remaining),
         },
       },

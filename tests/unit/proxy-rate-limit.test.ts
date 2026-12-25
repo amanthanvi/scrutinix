@@ -24,56 +24,34 @@ function batchRequest(
 describe("proxy batch rate-limit charging", () => {
   beforeEach(() => {
     applyRateLimit.mockReset();
-    applyRateLimit.mockResolvedValue({
-      success: true,
-      remaining: 49,
-      reset: Date.now() + 60_000,
-    });
+    applyRateLimit.mockResolvedValue({ success: true, remaining: 49 });
   });
 
-  it("charges one token for a batch-looking non-JSON request", async () => {
-    const body = JSON.stringify({
-      urls: Array(10).fill("https://example.com"),
-    });
-    const request = batchRequest(body, { "content-type": "text/plain" });
-
-    await proxy(request);
-
-    expect(applyRateLimit).toHaveBeenCalledWith("203.0.113.10", 1, "scan");
-  });
-
-  it("charges one token for a batch-looking hostile-origin request", async () => {
-    const body = JSON.stringify({
-      urls: Array(10).fill("https://example.com"),
-    });
-    const request = batchRequest(body, {
-      "content-type": "application/json",
-      origin: "https://attacker.example",
-    });
-
-    await proxy(request);
-
-    expect(applyRateLimit).toHaveBeenCalledWith("203.0.113.10", 1, "scan");
-  });
-
-  it("charges valid same-origin batches by URL count", async () => {
-    const request = batchRequest(
-      JSON.stringify({
-        urls: [
-          "https://example.com",
-          "https://example.org",
-          "https://example.net",
-        ],
-      }),
+  it.each<[string, Record<string, string>, number, number]>([
+    ["a non-JSON body once", { "content-type": "text/plain" }, 10, 1],
+    [
+      "a hostile origin once",
       {
         "content-type": "application/json",
-        origin: "https://scrutinix.test",
+        origin: "https://attacker.example",
       },
-    );
+      10,
+      1,
+    ],
+    [
+      "a same-origin batch by its URLs",
+      { "content-type": "application/json", origin: "https://scrutinix.test" },
+      3,
+      3,
+    ],
+  ])("charges %s", async (_name, headers, count, cost) => {
+    const body = JSON.stringify({
+      urls: Array(count).fill("https://example.com"),
+    });
 
-    await proxy(request);
+    await proxy(batchRequest(body, headers));
 
-    expect(applyRateLimit).toHaveBeenCalledWith("203.0.113.10", 3, "scan");
+    expect(applyRateLimit).toHaveBeenCalledWith("203.0.113.10", cost, "scan");
   });
 
   it("preserves the original request body after charging", async () => {
@@ -95,12 +73,11 @@ describe("proxy batch rate-limit charging", () => {
     expect(applyRateLimit).toHaveBeenCalledWith("203.0.113.10", 1, "image");
   });
 
-  it("answers 429 when the share image budget is spent", async () => {
+  it("answers 429 with the wait the message was worded from in Retry-After", async () => {
     applyRateLimit.mockResolvedValue({
       success: false,
       remaining: 0,
-      reset: Date.now() + 30_000,
-      status: 429,
+      retryAfterSeconds: 18_000,
       error: { code: "rate_limited" },
     });
 
@@ -109,23 +86,6 @@ describe("proxy batch rate-limit charging", () => {
     );
 
     expect(response.status).toBe(429);
-    expect(response.headers.get("Retry-After")).toBeTruthy();
-  });
-
-  it("sends the same wait in Retry-After that the message was worded from", async () => {
-    applyRateLimit.mockResolvedValue({
-      success: false,
-      remaining: 0,
-      reset: Date.now() + 5 * 3_600_000,
-      retryAfterSeconds: 18_000,
-      status: 429,
-      error: { code: "rate_limited" },
-    });
-
-    const response = await proxy(
-      new NextRequest("https://scrutinix.test/og/result?shared=abc"),
-    );
-
     expect(response.headers.get("Retry-After")).toBe("18000");
   });
 });
