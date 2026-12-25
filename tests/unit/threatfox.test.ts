@@ -280,6 +280,43 @@ describe("checkThreatFox", () => {
     expect(outcome.match).toBeNull();
   });
 
+  it("reads only no_result as no listing, never a refusal sent as 200", async () => {
+    vi.stubEnv("URLHAUS_AUTH_KEY", "abusech-key");
+    resetEnvForTests();
+    const answer = (body: unknown) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json(body)),
+      );
+
+    answer({ query_status: "no_result", data: "Your search did not yield" });
+    expect(await checkThreatFox("https://clean.example/")).toEqual({
+      match: null,
+      warning: null,
+    });
+
+    answer({ query_status: "illegal_search_term" });
+    expect(await checkThreatFox("https://t.co/abc")).toEqual({
+      match: null,
+      warning: null,
+      observation:
+        "ThreatFox can't search for this name, so it wasn't checked there.",
+    });
+
+    for (const body of [
+      { query_status: "unknown_operation" },
+      { query_status: "ok", data: "not a list" },
+      {},
+      null,
+    ]) {
+      answer(body);
+      await expect(
+        checkThreatFox("https://evil.example/"),
+        JSON.stringify(body),
+      ).rejects.toThrow("ThreatFox didn't accept this lookup.");
+    }
+  });
+
   it("does not promote a subdomain IOC to its parent host", async () => {
     vi.stubEnv("URLHAUS_AUTH_KEY", "abusech-key");
     resetEnvForTests();

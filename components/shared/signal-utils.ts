@@ -155,12 +155,23 @@ export function getSignalSummary(
         return "This link uses a raw IP address instead of a domain name.";
       }
 
-      // The name may not exist, or the lookup got no answer: Notes say which.
+      // No answer about the address is not "no address".
+      if (d.warnings?.length) {
+        return "We couldn't look up this name's address.";
+      }
+      // The name may not exist, or have no address: Notes say which.
       if ((d.addresses?.length ?? 0) === 0 && (d.cnames?.length ?? 0) === 0) {
         return "We found no address for this name.";
       }
 
-      return `${countOf(d.addresses?.length ?? 0, "address", "addresses")}, ${countOf(d.mx?.length ?? 0, "mail record")}.`;
+      const addresses = countOf(
+        d.addresses?.length ?? 0,
+        "address",
+        "addresses",
+      );
+      return d.unanswered?.includes("MX")
+        ? `${addresses}; we couldn't check for mail records.`
+        : `${addresses}, ${countOf(d.mx?.length ?? 0, "mail record")}.`;
     }
     case "redirectChain": {
       const d = data as RedirectData;
@@ -176,7 +187,7 @@ export function getSignalSummary(
       }
       if (!d.reachable) {
         return d.totalHops > 0
-          ? `We followed ${countOf(d.totalHops, "redirect")} but couldn't reach the end.`
+          ? `We saw ${countOf(d.totalHops, "redirect")} but couldn't reach the end.`
           : "The site didn't respond when we tried to open it.";
       }
 
@@ -435,33 +446,59 @@ export function getSignalDetailEntries(
     }
     case "dns": {
       const d = data as DNSData;
+      // An empty list means "none" only when the lookup answered.
+      const failed = (type: string) => d.unanswered?.includes(type) ?? false;
+      const COULD_NOT_CHECK = "Couldn't check";
       const entries: DetailEntry[] = [
         // IPv4 and IPv6 alike, or the link's own IP address.
-        { label: "Addresses", value: d.addresses?.join(", ") || "None" },
+        {
+          label: "Addresses",
+          value:
+            d.addresses?.join(", ") ||
+            (failed("A") || failed("AAAA") ? COULD_NOT_CHECK : "None"),
+        },
       ];
+      // One family answered; say so when the other didn't.
+      if (d.addresses?.length && failed("A")) {
+        entries.push({ label: "IPv4 addresses", value: COULD_NOT_CHECK });
+      }
+      if (d.addresses?.length && failed("AAAA")) {
+        entries.push({ label: "IPv6 addresses", value: COULD_NOT_CHECK });
+      }
       if (d.hosting) {
         entries.push({
           label: "Network",
           value: describeHostingNetwork(d.hosting, d.addresses?.length ?? 0),
         });
       }
-      if (d.cnames?.length) {
-        entries.push({ label: "CNAME", value: d.cnames.join(", ") });
+      if (d.cnames?.length || failed("CNAME")) {
+        entries.push({
+          label: "CNAME",
+          value: d.cnames?.join(", ") || COULD_NOT_CHECK,
+        });
       }
-      entries.push({ label: "MX records", value: d.mx?.join(", ") || "None" });
-      if (d.nameservers?.length) {
-        entries.push({ label: "Nameservers", value: d.nameservers.join(", ") });
+      entries.push({
+        label: "MX records",
+        value: d.mx?.join(", ") || (failed("MX") ? COULD_NOT_CHECK : "None"),
+      });
+      if (d.nameservers?.length || failed("NS")) {
+        entries.push({
+          label: "Nameservers",
+          value: d.nameservers?.join(", ") || COULD_NOT_CHECK,
+        });
       }
       if (d.txt?.length) {
         entries.push({
           label: "TXT records",
           value: describeTxtRecords(d.txt),
         });
+      } else if (failed("TXT")) {
+        entries.push({ label: "TXT records", value: COULD_NOT_CHECK });
       }
-      if (d.reverseHostnames?.length) {
+      if (d.reverseHostnames?.length || failed("PTR")) {
         entries.push({
           label: "Reverse DNS",
-          value: d.reverseHostnames.join(", "),
+          value: d.reverseHostnames?.join(", ") || COULD_NOT_CHECK,
         });
       }
       if (d.anomalies?.length) {
@@ -469,6 +506,9 @@ export function getSignalDetailEntries(
       }
       if (d.observations?.length) {
         entries.push({ label: "Notes", value: d.observations.join(" ") });
+      }
+      if (d.warnings?.length) {
+        entries.push({ label: "Warnings", value: d.warnings.join(" ") });
       }
       return entries;
     }

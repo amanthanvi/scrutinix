@@ -1107,7 +1107,7 @@ function listedThreatKind(signals: SignalResults): ListedThreat | null {
     } else if (
       match.feed === "urlhaus" ||
       match.feed === "threatfox" ||
-      /malware|botnet|cracked/i.test(match.detail)
+      /malware|botnet/i.test(match.detail)
     ) {
       kinds.add("malware");
     }

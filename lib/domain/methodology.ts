@@ -161,7 +161,7 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
         id: "surbl-high",
         check: "threatFeeds",
         finding:
-          "SURBL lists the domain for phishing, malware, or cracked software",
+          "SURBL lists the domain for phishing or malware, or as a site that was broken into",
         points: "35",
       },
       {

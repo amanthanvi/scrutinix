@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import type { IncomingMessage } from "node:http";
+import { isIP } from "node:net";
 
 import { analyzePageContent } from "@/lib/domain/content-analysis";
 import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
@@ -9,11 +10,14 @@ import { checkFailureMessage } from "@/lib/server/client-error";
 import { SCRUTINIX_USER_AGENT } from "@/lib/server/http";
 import {
   assertPublicNetworkTarget,
+  isNoRouteError,
+  NO_ROUTE_MESSAGE,
   selectPublicProbeAddresses,
   type PublicNetworkTargetResolution,
 } from "@/lib/server/public-network-target";
 
-const MAX_REDIRECTS = 5;
+/** Addresses opened per chain; a redirect in the last one is not followed. */
+const MAX_RESPONSES = 5;
 const REQUEST_TIMEOUT_MS = 8_000;
 /** Aggregate budget across the whole chain (all hops, all addresses). */
 const REDIRECT_SIGNAL_BUDGET_MS = 12_000;
@@ -37,7 +41,7 @@ export async function runRedirectSignal(
   const observations: string[] = [];
   const deadline = Date.now() + REDIRECT_SIGNAL_BUDGET_MS;
 
-  for (let attempt = 0; attempt < MAX_REDIRECTS; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_RESPONSES; attempt += 1) {
     if (Date.now() >= deadline || signal?.aborted) {
       reachable = false;
       terminalError = signal?.aborted
@@ -109,9 +113,9 @@ export async function runRedirectSignal(
       break;
     }
 
-    if (attempt === MAX_REDIRECTS - 1) {
+    if (attempt === MAX_RESPONSES - 1) {
       reachable = false;
-      terminalError = `The redirect chain exceeded the maximum of ${MAX_REDIRECTS} redirects before reaching a terminal response.`;
+      terminalError = `We stopped after opening ${MAX_RESPONSES} addresses; the last one still redirected.`;
       observations.push(terminalError);
       break;
     }
@@ -172,6 +176,7 @@ async function requestRedirectHop(
   }
 
   let lastError: string | null = null;
+  let noRoute = false;
 
   for (const address of addresses) {
     const remaining = deadline - Date.now();
@@ -193,6 +198,11 @@ async function requestRedirectHop(
       scanId,
       signal,
     );
+    // Never probed: another address's answer stands.
+    if (outcome === "no-route") {
+      noRoute = true;
+      continue;
+    }
     if (!("error" in outcome)) {
       return outcome;
     }
@@ -200,7 +210,11 @@ async function requestRedirectHop(
   }
 
   return {
-    error: lastError ?? "The redirect probe failed for every resolved address.",
+    error:
+      lastError ??
+      (noRoute
+        ? NO_ROUTE_MESSAGE
+        : "The redirect probe failed for every resolved address."),
   };
 }
 
@@ -217,6 +231,7 @@ async function requestRedirectHopAtAddress(
   return await new Promise<
     | { status: number; location: string | null; body: string | null }
     | { error: string }
+    | "no-route"
   >((resolve) => {
     const request = client.request(
       {
@@ -226,13 +241,15 @@ async function requestRedirectHopAtAddress(
         path: `${target.pathname}${target.search}`,
         method: "GET",
         rejectUnauthorized: false,
-        servername,
+        // An IP address is not a TLS server name (RFC 6066).
+        servername: isIP(servername) ? undefined : servername,
         headers: {
           host: target.host,
           "user-agent": SCRUTINIX_USER_AGENT,
         },
       },
       (response) => {
+        clearTimeout(timer);
         const locationHeader = response.headers.location;
         const location = Array.isArray(locationHeader)
           ? (locationHeader[0] ?? null)
@@ -276,21 +293,25 @@ async function requestRedirectHopAtAddress(
       resolve({ error: "The redirect probe was cancelled." });
     };
     signal?.addEventListener("abort", onAbort, { once: true });
+    // Wall-clock time until the headers are in: `request.setTimeout`
+    // measures silence, so a host that drips header bytes never trips it.
+    const timer = setTimeout(() => {
+      request.destroy();
+      resolve({
+        error: "The host did not respond to the redirect probe in time.",
+      });
+    }, timeoutMs);
     request.once("close", () => {
+      clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
     });
 
     request.once("error", (error) => {
-      resolve({
-        error: describeRedirectFailure(error, target, scanId),
-      });
-    });
-
-    request.setTimeout(timeoutMs, () => {
-      request.destroy();
-      resolve({
-        error: `The host did not respond to the redirect probe within ${REQUEST_TIMEOUT_MS}ms.`,
-      });
+      resolve(
+        isNoRouteError(error)
+          ? "no-route"
+          : { error: describeRedirectFailure(error, target, scanId) },
+      );
     });
 
     request.end();

@@ -86,20 +86,11 @@ export async function runWhoisSignal(
     );
   }
 
-  let payload: Record<string, unknown> | null;
-  try {
-    payload = asRecord(await response.json());
-  } catch (error) {
-    throw new PublicError(
-      "lookup_failed",
-      "The RDAP response could not be parsed.",
-      { cause: error },
-    );
-  }
-
-  const events = Array.isArray(payload?.events) ? payload.events : [];
-  const entities = Array.isArray(payload?.entities) ? payload.entities : [];
-  const links = Array.isArray(payload?.links) ? payload.links : [];
+  // Read apart from parsing, so a body that stalls reports the timeout.
+  const payload = parseRdapObject(await response.text());
+  const events = Array.isArray(payload.events) ? payload.events : [];
+  const entities = Array.isArray(payload.entities) ? payload.entities : [];
+  const links = Array.isArray(payload.links) ? payload.links : [];
   const registrationDate = getEventDate(events, "registration");
   const updatedAt = getEventDate(events, "last changed");
   const expiresAt = getEventDate(events, "expiration");
@@ -111,10 +102,13 @@ export async function runWhoisSignal(
     readEntity(registrarEntity)?.vcardArray,
     "fn",
   );
+  // Whole days, never rounded up: "less than 30 days" holds until day 30.
   const ageDays = registrationDate
-    ? Math.round(
-        (Date.now() - new Date(registrationDate).getTime()) /
-          (1000 * 60 * 60 * 24),
+    ? Math.max(
+        0,
+        Math.floor(
+          (Date.now() - Date.parse(registrationDate)) / (1000 * 60 * 60 * 24),
+        ),
       )
     : null;
 
@@ -126,8 +120,8 @@ export async function runWhoisSignal(
     updatedAt,
     expiresAt,
     ageDays,
-    country: typeof payload?.country === "string" ? payload.country : null,
-    handle: typeof payload?.handle === "string" ? payload.handle : null,
+    country: typeof payload.country === "string" ? payload.country : null,
+    handle: typeof payload.handle === "string" ? payload.handle : null,
     rdapUrl: readHref(links[0]) ?? rdapUrl,
     ...(subdomainOf ? { subdomainOf } : {}),
     ...(sharedPlatform ? { sharedPlatform } : {}),
@@ -149,10 +143,29 @@ export async function runWhoisSignal(
 }
 
 /**
- * rdap.org's own answer for a TLD with no RDAP service. `fetchWithTimeout`
- * stops timing once headers arrive, so the body read has its own bound; a
- * body that stalls, errors, or isn't that answer leaves the 404 what its
- * status says, no record.
+ * An RDAP answer is a JSON object. Anything else (`null`, an array, not
+ * JSON) is a failed lookup, never an available record with empty fields.
+ */
+function parseRdapObject(body: string): Record<string, unknown> {
+  let cause: unknown;
+  try {
+    const payload = asRecord(JSON.parse(body));
+    if (payload) return payload;
+  } catch (error) {
+    cause = error;
+  }
+  throw new PublicError(
+    "lookup_failed",
+    "The RDAP response could not be parsed.",
+    { cause },
+  );
+}
+
+/**
+ * rdap.org's own answer for a TLD with no RDAP service. The status already
+ * answers, so the body gets less time than the lookup itself; a body that
+ * stalls, errors, or isn't that answer leaves the 404 what its status says,
+ * no record. (The request's own time limit then closes the connection.)
  */
 async function isMissingRdapService(response: Response): Promise<boolean> {
   try {
@@ -161,7 +174,6 @@ async function isMissingRdapService(response: Response): Promise<boolean> {
     )?.title;
     return typeof title === "string" && /no rdap service/i.test(title);
   } catch {
-    void response.body?.cancel().catch(() => {});
     return false;
   }
 }
@@ -199,7 +211,10 @@ function getEventDate(events: unknown[], action: string) {
     );
   });
   const record = asRecord(event);
-  return typeof record?.eventDate === "string" ? record.eventDate : null;
+  return typeof record?.eventDate === "string" &&
+    Number.isFinite(Date.parse(record.eventDate))
+    ? record.eventDate
+    : null;
 }
 
 function readVcardField(vcardArray: unknown[] | undefined, name: string) {

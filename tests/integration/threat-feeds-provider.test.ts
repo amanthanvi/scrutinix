@@ -14,6 +14,7 @@ vi.mock("@/lib/server/providers/dnsbl", () => ({
     matches: [],
     warnings: [],
     observations: [],
+    answered: true,
   })),
 }));
 
@@ -24,6 +25,7 @@ beforeEach(() => {
     matches: [],
     warnings: [],
     observations: [],
+    answered: true,
   });
 });
 
@@ -209,6 +211,7 @@ describe("threat feed provider", () => {
       ],
       warnings: [],
       observations: [],
+      answered: true,
     });
     stubThreatFeeds();
 
@@ -329,6 +332,7 @@ describe("threat feed provider", () => {
       ],
       warnings: [],
       observations: [],
+      answered: true,
     });
 
     stubThreatFeeds();
@@ -345,9 +349,10 @@ describe("threat feed provider", () => {
     vi.mocked(queryDnsbls).mockResolvedValue({
       matches: [],
       warnings: [
-        "spamhaus-dbl lookups are unavailable from this runtime's DNS resolver.",
+        "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
       ],
       observations: [],
+      answered: true,
     });
 
     stubThreatFeeds();
@@ -355,23 +360,155 @@ describe("threat feed provider", () => {
     const result = await runThreatFeedsProvider("https://example.com/");
 
     expect(result.warnings).toContainEqual(
-      expect.stringContaining("spamhaus-dbl lookups are unavailable"),
+      expect.stringContaining("Spamhaus DBL lookups are unavailable"),
     );
   });
 
-  it("fails the signal only when every feed source fails", async () => {
-    vi.mocked(queryDnsbls).mockRejectedValue(new Error("resolver down"));
-
-    stubThreatFeeds({
+  it("fails the signal only when no feed answered", async () => {
+    // As the real blocklist provider reports it: warnings, not a rejection.
+    const blocklists = (answered: boolean) =>
+      vi.mocked(queryDnsbls).mockResolvedValue({
+        matches: [],
+        warnings: [
+          "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
+          "SURBL lookups are unavailable from this runtime's DNS resolver.",
+        ],
+        observations: [],
+        answered,
+      });
+    const failing = {
       urlhausUrl: () =>
         HttpResponse.json({ error: "Unauthorized" }, { status: 401 }),
       openphish: () => new HttpResponse("", { status: 503 }),
       threatfox: () => new HttpResponse("", { status: 500 }),
-    });
+    };
 
+    blocklists(false);
+    stubThreatFeeds(failing);
     await expect(
       runThreatFeedsProvider("https://example.com/"),
     ).rejects.toThrow("All threat-feed lookups failed.");
+
+    // A name ThreatFox can't search is no answer either.
+    stubThreatFeeds({
+      ...failing,
+      threatfox: () =>
+        HttpResponse.json({ query_status: "illegal_search_term" }),
+    });
+    await expect(runThreatFeedsProvider("https://t.co/x")).rejects.toThrow(
+      "All threat-feed lookups failed.",
+    );
+
+    // Any one answer keeps the check: a blocklist, then ThreatFox.
+    blocklists(true);
+    stubThreatFeeds(failing);
+    await expect(
+      runThreatFeedsProvider("https://example.com/"),
+    ).resolves.toMatchObject({ matches: [] });
+    blocklists(false);
+    stubThreatFeeds({ ...failing, threatfox: undefined });
+    await expect(
+      runThreatFeedsProvider("https://example.com/"),
+    ).resolves.toMatchObject({ matches: [] });
+  });
+
+  it("notes a name ThreatFox can't search, without calling it lost coverage", async () => {
+    stubThreatFeeds({
+      threatfox: () =>
+        HttpResponse.json({ query_status: "illegal_search_term" }),
+    });
+
+    const result = await runThreatFeedsProvider("https://t.co/x");
+
+    expect(result.warnings).toEqual([]);
+    expect(result.observations).toContain(
+      "ThreatFox can't search for this name, so it wasn't checked there.",
+    );
+  });
+
+  it("warns when URLhaus refuses a query with a 200 answer", async () => {
+    for (const overrides of [
+      {
+        urlhausUrl: () => HttpResponse.json({ query_status: "invalid_url" }),
+      },
+      {
+        urlhausHost: () => HttpResponse.json({ query_status: "invalid_host" }),
+      },
+    ]) {
+      stubThreatFeeds(overrides);
+      const result = await runThreatFeedsProvider("https://example.com/");
+      expect(result.warnings).toEqual(["URLhaus didn't accept this lookup."]);
+      expect(result.observations).toEqual([]);
+    }
+  });
+
+  it("asks URLhaus about the host without a trailing dot", async () => {
+    const asked: Array<string | null> = [];
+    stubThreatFeeds({
+      urlhausUrl: async ({ request }) => {
+        asked.push(new URLSearchParams(await request.text()).get("url"));
+        return HttpResponse.json({ query_status: "no_results" });
+      },
+      urlhausHost: async ({ request }) => {
+        asked.push(new URLSearchParams(await request.text()).get("host"));
+        return HttpResponse.json({ query_status: "ok", url_count: 3 });
+      },
+    });
+
+    const result = await runThreatFeedsProvider("https://listed.example./x");
+
+    expect(asked).toEqual(["https://listed.example/x", "listed.example"]);
+    expect(result.matches).toEqual([
+      expect.objectContaining({
+        feed: "urlhaus",
+        matchedUrl: "listed.example",
+      }),
+    ]);
+  });
+
+  it("checks an IPv6 link without a host lookup URLhaus can't answer", async () => {
+    const hostLookup = vi.fn(() =>
+      HttpResponse.json({ query_status: "invalid_host" }),
+    );
+    stubThreatFeeds({ urlhausHost: hostLookup });
+
+    const result = await runThreatFeedsProvider(
+      "https://[2606:4700:4700::1111]/",
+    );
+
+    expect(hostLookup).not.toHaveBeenCalled();
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("names the feed that timed out", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      stubThreatFeeds({ threatfox: () => new Promise<never>(() => {}) });
+      const pending = runThreatFeedsProvider("https://example.com/");
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect((await pending).warnings).toEqual([
+        "ThreatFox: Timed out after 5000ms.",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs nothing when the scan is cancelled", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const gone = new Error("The client disconnected.");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(gone);
+
+    const result = await runThreatFeedsProvider(
+      "https://example.com/",
+      AbortSignal.abort(gone),
+    );
+
+    expect(result.warnings).toContain("ThreatFox lookup failed.");
+    expect(errorSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it("stays successful when only some feed sources fail", async () => {

@@ -65,7 +65,9 @@ async function getOpenPhishFeed() {
 
   // Single-flight: a cold cache plus a 10-URL batch must not trigger ten
   // concurrent full-feed downloads. The download deliberately ignores
-  // per-scan abort signals - it is a shared resource with its own timeout.
+  // per-scan abort signals - it is a shared resource with its own timeout,
+  // which covers the body too: one stalled download would otherwise hold
+  // every scan on this instance.
   if (!globalThis.__openPhishFeedInflight) {
     globalThis.__openPhishFeedInflight = downloadOpenPhishFeed().finally(() => {
       globalThis.__openPhishFeedInflight = undefined;

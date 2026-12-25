@@ -4,7 +4,7 @@ import { HIGH_RISK_KEYWORDS } from "@/lib/domain/lure-words";
 import { classifyConsensus } from "@/lib/domain/ml-consensus";
 import type { ClassificationFinding, MLSignalData } from "@/lib/domain/types";
 import { getUrlStructureRisk } from "@/lib/domain/url-structure-risk";
-import { normalizeUrlInput } from "@/lib/domain/url";
+import { bareHostname, normalizeUrlInput } from "@/lib/domain/url";
 import { redactForLogs } from "@/lib/server/client-error";
 import { logWarn } from "@/lib/server/logger";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
@@ -75,17 +75,15 @@ function buildLexicalModel(url: string): ClassificationFinding {
   const parsed = normalizeUrlInput(url);
   const reasons: string[] = [];
 
+  // Scans arrive normalized (`parseScanRequest`): this is a caller's bug,
+  // never a risky link.
   if (!parsed.ok) {
-    return {
-      label: "risky",
-      score: 0.5,
-      reasons: ["The input required repair before it could be normalized."],
-      model: "lexical-heuristic",
-    };
+    throw new Error("The structure checks need a normalized link.");
   }
 
   const parsedUrl = new URL(parsed.value.normalizedUrl);
-  const hostname = parsedUrl.hostname.toLowerCase();
+  // Without IPv6 brackets or a trailing dot, which name the same host.
+  const hostname = bareHostname(parsedUrl).toLowerCase().replace(/\.$/, "");
   const path = parsedUrl.pathname.toLowerCase();
   const query = parsedUrl.search.toLowerCase();
   const combinedText = `${hostname}${path}${query}`;
@@ -130,8 +128,10 @@ function buildLexicalModel(url: string): ClassificationFinding {
     reasons.push("The URL targets a literal IP address instead of a domain.");
   }
 
+  // Never the hostname: www.battle.net holds ".bat", www.iso.org ".iso".
+  const pathAndQuery = `${path}${query}`;
   const executableMatches = EXECUTABLE_INDICATORS.filter((indicator) =>
-    combinedText.includes(indicator),
+    pathAndQuery.includes(indicator),
   );
   if (executableMatches.length > 0) {
     score += Math.min(0.36, executableMatches.length * 0.14);
