@@ -6,6 +6,7 @@ import {
   parseIpv6Bytes,
 } from "@/lib/domain/blocked-address";
 import type { HostingNetwork } from "@/lib/domain/types";
+import { errorCode } from "@/lib/server/http";
 import { logWarn } from "@/lib/server/logger";
 
 /**
@@ -104,19 +105,15 @@ export function originQueryName(ip: string): string | null {
     return `${ip.split(".").reverse().join(".")}.origin.asn.cymru.com`;
   }
 
-  if (isIP(ip) === 6) {
-    const bytes = parseIpv6Bytes(ip);
-    if (!bytes || bytes.length !== 16) {
-      return null;
-    }
-    const nibbles = bytes.flatMap((byte) => [
-      (byte >> 4).toString(16),
-      (byte & 0xf).toString(16),
-    ]);
-    return `${nibbles.reverse().join(".")}.origin6.asn.cymru.com`;
+  const bytes = parseIpv6Bytes(ip);
+  if (!bytes) {
+    return null;
   }
-
-  return null;
+  const nibbles = bytes.flatMap((byte) => [
+    (byte >> 4).toString(16),
+    (byte & 0xf).toString(16),
+  ]);
+  return `${nibbles.reverse().join(".")}.origin6.asn.cymru.com`;
 }
 
 /**
@@ -128,29 +125,21 @@ export function originQueryName(ip: string): string | null {
  * is not kept: `registeredCountry` comes only from the AS record.
  */
 export function parseOriginRecords(records: string[][]): OriginRecord | null {
-  let best: (OriginRecord & { length: number }) | null = null;
+  let best: OriginRecord | null = null;
+  let bestLength = -Infinity;
 
   for (const record of records) {
     const fields = splitFields(record);
     const asn = parseAsn(fields[0]?.split(/\s+/)[0]);
-    if (asn === null) {
-      continue;
-    }
-
     const prefix = parsePrefix(fields[1]);
     const length = prefix ? Number(prefix.split("/")[1]) : -1;
-    if (best && best.length >= length) {
-      continue;
+    if (asn !== null && length > bestLength) {
+      best = { asn, prefix };
+      bestLength = length;
     }
-
-    best = { asn, prefix, length };
   }
 
-  if (!best) {
-    return null;
-  }
-
-  return { asn: best.asn, prefix: best.prefix };
+  return best;
 }
 
 /**
@@ -274,12 +263,8 @@ async function lookupAsName(
     if (record) {
       cache.delete(asn);
       cache.set(asn, { ...record, cachedAt: Date.now() });
-      while (cache.size > AS_NAME_CACHE_LIMIT) {
-        const oldest = cache.keys().next().value;
-        if (oldest === undefined) {
-          break;
-        }
-        cache.delete(oldest);
+      if (cache.size > AS_NAME_CACHE_LIMIT) {
+        cache.delete(cache.keys().next().value!);
       }
     }
     return record;
@@ -290,8 +275,8 @@ async function lookupAsName(
 }
 
 /**
- * The system's nameservers (or `servers`). With one, this is a plain
- * resolver. With several, each gets a resolver of its own, started
+ * The system's nameservers (or `servers`). A system with one gets a plain
+ * resolver. Otherwise each gets a resolver of its own, started
  * `NEXT_SERVER_AFTER_MS` apart, and the first answer wins: c-ares walks
  * servers one at a time and drops an earlier server's late answer once it
  * moves on, so inside the 2 s cap a second server would otherwise never
@@ -300,10 +285,7 @@ async function lookupAsName(
 export function createResolver(servers?: readonly string[]): TxtResolver {
   const system = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
   const targets = servers ?? system.getServers();
-  if (targets.length <= 1) {
-    if (servers) {
-      system.setServers(servers);
-    }
+  if (!servers && targets.length <= 1) {
     return system;
   }
   return new FailoverResolver(
@@ -431,12 +413,6 @@ function parseCountry(value: string | undefined): string | null {
   return country && /^[A-Z]{2}$/.test(country) && country !== "ZZ"
     ? country
     : null;
-}
-
-function errorCode(error: unknown) {
-  return error && typeof error === "object" && "code" in error
-    ? String((error as { code: unknown }).code)
-    : "";
 }
 
 /** Logs the failure class only: no hostname, URL, or IP address. */

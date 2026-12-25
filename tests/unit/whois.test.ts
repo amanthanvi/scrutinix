@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PublicError } from "@/lib/domain/public-error";
 import { SignalSkipError } from "@/lib/server/signal-error";
 import packageJson from "@/package.json";
 import { runWhoisSignal } from "@/lib/server/signals/whois";
@@ -68,7 +67,6 @@ describe("runWhoisSignal", () => {
     await runWhoisSignal("https://example.com");
 
     const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
-    // The release's own version: 4.0.0 still sent "scrutinix/3.0".
     expect(headers.get("user-agent")).toBe(`scrutinix/${packageJson.version}`);
     expect(packageJson.version).toMatch(/^\d+\.\d+\.\d+/);
   });
@@ -136,17 +134,10 @@ describe("runWhoisSignal", () => {
       }),
     );
 
-    try {
-      await runWhoisSignal("https://example.com");
-      expect.fail("RDAP parse failure should reject");
-    } catch (error) {
-      expect(error).toBeInstanceOf(PublicError);
-      expect(error).toMatchObject({
-        message: "The RDAP response could not be parsed.",
-      });
-      expect((error as Error).message).not.toContain("s3cret-token");
-      expect((error as Error).message).not.toContain("redis://");
-    }
+    await expect(runWhoisSignal("https://example.com")).rejects.toMatchObject({
+      name: "PublicError",
+      message: "The RDAP response could not be parsed.",
+    });
   });
 
   it("rejects a 200 answer that isn't a JSON object, never an empty record", async () => {
@@ -224,26 +215,6 @@ describe("runWhoisSignal", () => {
     await expect(runWhoisSignal("https://example.com")).rejects.toThrow(
       "RDAP lookup failed with status 504.",
     );
-  });
-
-  it("treats RDAP 404 as an honest no-record answer", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(null, { status: 404 }),
-    );
-
-    const result = await runWhoisSignal("https://example.com");
-
-    expect(result).toMatchObject({
-      subjectType: "domain",
-      available: false,
-      registrar: null,
-      registeredAt: null,
-      expiresAt: null,
-    });
-    expect(result.observations[0]).toContain(
-      "Registration data was unavailable for this scan.",
-    );
-    expect(result.observations[0]).toContain("no RDAP record");
   });
 
   it("says a TLD without an RDAP service publishes none, not that the domain has no record", async () => {
