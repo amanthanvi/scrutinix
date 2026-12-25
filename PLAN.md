@@ -29,7 +29,7 @@ and `CLAUDE.md` for the component map.
 
 - P36 passed local verification on 2026-12-14. The browser tests used offline fixtures. See [the scanner measurements](#p36-keep-the-scanner-responsive-as-history-grows-2026-12-14) for the cost of the history upgrade and the timings after it.
 - Platform:
-  - Next.js `16.4.5`
+  - Next.js `16.5.3`
   - React `19.3.x`
   - Node `24.20.0 LTS` (`.nvmrc`; deploy compatibility remains `24.x`)
   - ESLint `10.x` with direct Next.js, React, hooks, TypeScript, and JSX accessibility plugins
