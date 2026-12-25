@@ -13,6 +13,7 @@ import {
   checkFailureMessage,
   type CheckFailureOptions,
 } from "@/lib/server/client-error";
+import { errorCode } from "@/lib/server/http";
 import {
   assertPublicNetworkTarget,
   isNoRouteError,
@@ -24,10 +25,7 @@ export type TlsProbeTarget =
   | {
       hostname: string;
       port: number;
-      /**
-       * The chain stayed on plain HTTP: the link's own host on 443, where
-       * browsers that try HTTPS first go before falling back to HTTP.
-       */
+      /** The chain stayed on plain HTTP: ask the link's own 443. */
       offered?: true;
     }
   /** The chain answered and never reached HTTPS: no certificate in its path. */
@@ -36,26 +34,16 @@ export type TlsProbeTarget =
   | { skip: "chain-stopped" };
 
 /**
- * Where the TLS probe reads a certificate (exported for unit tests).
- *
- * An https: link: its own host and port. An http: link: the first HTTPS
- * address its redirect chain reached, the certificate a visitor's browser
- * checks there (http://github.com moves to https://github.com/). A chain
- * that answered and stayed on HTTP still has the link's own host on 443 in
- * the visitor's path when the link names no port: browsers that try HTTPS
- * first (Chrome's HTTPS-Upgrades, on by default) ask there and fall back
- * to HTTP when that fails (`offered`, read by `runSslSignal`). A link that
- * names its port stays on it, so it has no certificate in its path. A
- * chain that answered and then stopped short never showed which
- * certificate comes next, so it reads none. Only a chain that never
- * answered (or is unknown) falls back to the link's own host on the port
- * it names, else 443: a site that answers only over TLS still counts as
- * answering. Never port 80 for a plain link: a web server there answers a
- * TLS hello with plain HTTP (ERR_SSL_WRONG_VERSION_NUMBER), which says
- * nothing about the site.
- *
- * WHATWG URL leaves port as "" when absent and otherwise guarantees an
- * in-range numeric string, so only emptiness means "use the default": an
+ * Where the TLS probe reads a certificate:
+ * - an https: link: its own host and port;
+ * - an http: link: the first HTTPS address its redirect chain reached;
+ * - a chain that stayed on HTTP: the link's own 443 (`offered`), where
+ *   browsers that try HTTPS first ask, unless the link names its port;
+ * - a chain that answered, then stopped: none, since it never showed which
+ *   certificate comes next;
+ * - a chain that never answered: the link's own host, because a site that
+ *   answers only over TLS still counts as answering.
+ * Never port 80, where a web server answers a TLS hello with plain HTTP. An
  * explicit :0 stays 0, the endpoint the redirect probe uses.
  */
 export function getTlsProbeTarget(
@@ -65,7 +53,7 @@ export function getTlsProbeTarget(
   const target = new URL(url);
   if (target.protocol === "http:" && chain) {
     const firstHttps = [...chain.hops.map((hop) => hop.url), chain.finalUrl]
-      .map(parseUrl)
+      .map((value) => URL.parse(value))
       .find((candidate) => candidate?.protocol === "https:");
     if (firstHttps) {
       return endpointOf(firstHttps);
@@ -90,14 +78,6 @@ function endpointOf(target: URL) {
   };
 }
 
-function parseUrl(value: string): URL | null {
-  try {
-    return new URL(value);
-  } catch {
-    return null;
-  }
-}
-
 /** Aggregate budget across every probed address. */
 const SSL_SIGNAL_BUDGET_MS = 12_000;
 const SSL_PROBE_TIMEOUT_MS = 8_000;
@@ -107,11 +87,7 @@ const SSL_PROBE_TIMEOUT_MS = 8_000;
  */
 const OFFERED_PROBE_BUDGET_MS = 3_000;
 
-/**
- * `redirects` is the scan's own redirect-chain run (shared, so the link is
- * opened once): a plain-HTTP link's certificate is read where the chain
- * first reaches HTTPS.
- */
+/** `redirects` is the scan's shared redirect run, so the link opens once. */
 export async function runSslSignal(
   url: string,
   signal?: AbortSignal,
@@ -140,11 +116,9 @@ export async function runSslSignal(
     probeTarget.offered ? OFFERED_PROBE_BUDGET_MS : SSL_SIGNAL_BUDGET_MS,
   );
   if (probeTarget.offered) {
-    // Only a certificate a browser accepts can keep it on HTTPS. Anything
-    // else (refused, no TLS, a certificate error, no answer in time) and
-    // it falls back to plain HTTP: no certificate in the path, and no
-    // lost coverage either. A certificate error there isn't scored: the
-    // visitor never meets it.
+    // Browsers fall back to HTTP when 443 offers no certificate they accept
+    // (refused, no TLS, an error, too slow), so the visitor never meets it:
+    // not scored, and not lost coverage.
     return result.available &&
       (result.validationState === "trusted" ||
         result.validationState === "warning")
@@ -198,12 +172,6 @@ async function probeEndpoint(
   }
   const probeAddresses = selectPublicProbeAddresses(publicTarget.resolution);
 
-  if (probeAddresses.length === 0) {
-    return createUnavailableSslData(
-      "The hostname did not resolve to an address for the TLS probe.",
-    );
-  }
-
   let lastResult: SSLData | null = null;
   // An unexpected failure on one address is lost coverage even when the
   // next address merely refuses or times out; only a certificate clears it.
@@ -244,7 +212,7 @@ async function probeEndpoint(
     unexpectedFailure ??
     lastResult ??
     (noRoute
-      ? createUnavailableSslData(NO_ROUTE_MESSAGE, { probeFailed: true })
+      ? { ...createUnavailableSslData(NO_ROUTE_MESSAGE), probeFailed: true }
       : createUnavailableSslData(
           "The TLS probe failed for every resolved address.",
         ))
@@ -322,11 +290,12 @@ function runSslProbe(
         typeof socket.authorizationError === "string"
           ? socket.authorizationError
           : null;
+      const selfSigned =
+        issuerCommonName !== null && issuerCommonName === subjectCommonName;
       const validationState = getValidationState(
         authorizationError,
         daysRemaining,
-        issuerCommonName,
-        subjectCommonName,
+        selfSigned,
       );
 
       const facts = {
@@ -334,8 +303,7 @@ function runSslProbe(
         authorizationError,
         validTo,
         daysRemaining,
-        selfSigned:
-          issuerCommonName !== null && issuerCommonName === subjectCommonName,
+        selfSigned,
       };
       // Plain words for the row and Summary; the code stays in
       // `authorizationError` and never reaches a sentence.
@@ -366,12 +334,7 @@ function runSslProbe(
         resolve("no-route");
         return;
       }
-      const failure = describeTlsFailure(error, port, failureLog);
-      resolve(
-        createUnavailableSslData(failure.message, {
-          probeFailed: failure.unexpected,
-        }),
-      );
+      resolve(describeTlsFailure(error, port, failureLog));
     });
   });
 }
@@ -428,12 +391,8 @@ function createNoHttpsSslData(): SSLData {
   };
 }
 
-function createUnavailableSslData(
-  message: string,
-  { probeFailed = false }: { probeFailed?: boolean } = {},
-): SSLData {
+function createUnavailableSslData(message: string): SSLData {
   return {
-    ...(probeFailed ? { probeFailed: true } : {}),
     protocol: null,
     available: false,
     validationState: "unavailable",
@@ -453,17 +412,16 @@ function createUnavailableSslData(
 function getValidationState(
   authorizationError: string | null,
   daysRemaining: number | null,
-  issuerCommonName: string | null,
-  subjectCommonName: string | null,
+  selfSigned: boolean,
 ): SSLData["validationState"] {
   if (daysRemaining !== null && daysRemaining < 0) {
     return "invalid";
   }
 
   if (
-    issuerCommonName !== null &&
-    subjectCommonName !== null &&
-    issuerCommonName === subjectCommonName
+    selfSigned ||
+    authorizationError === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
+    authorizationError === "SELF_SIGNED_CERT_IN_CHAIN"
   ) {
     return "untrusted";
   }
@@ -479,19 +437,11 @@ function getValidationState(
     return "warning";
   }
 
-  if (
-    authorizationError === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
-    authorizationError === "SELF_SIGNED_CERT_IN_CHAIN"
-  ) {
-    return "untrusted";
-  }
-
   return "invalid";
 }
 
 const TLS_FAILURE_SUMMARIES: Record<string, (port: number) => string> = {
   ECONNREFUSED: (port) => `The host refused a TLS connection on port ${port}.`,
-  ENOTFOUND: () => "The hostname could not be resolved for the TLS probe.",
   ECONNRESET: () =>
     "The TLS connection was reset before the handshake completed.",
   ETIMEDOUT: () => "The TLS probe timed out before the host responded.",
@@ -509,23 +459,21 @@ function describeTlsFailure(
   error: unknown,
   port: number,
   failureLog: ProbeFailureLog,
-) {
-  const code =
-    error instanceof Error && "code" in error && typeof error.code === "string"
-      ? error.code
-      : null;
-  const summary = code ? TLS_FAILURE_SUMMARIES[code] : undefined;
+): SSLData {
+  const summary = TLS_FAILURE_SUMMARIES[errorCode(error)];
   if (summary) {
-    return { message: summary(port), unexpected: false };
+    return createUnavailableSslData(summary(port));
   }
 
   return {
-    message: checkFailureMessage(error, {
-      ...failureLog,
-      summary: "The TLS probe failed unexpectedly.",
-      logEvent: "ssl.probe_failed",
-    }),
-    unexpected: true,
+    ...createUnavailableSslData(
+      checkFailureMessage(error, {
+        ...failureLog,
+        summary: "The TLS probe failed unexpectedly.",
+        logEvent: "ssl.probe_failed",
+      }),
+    ),
+    probeFailed: true,
   };
 }
 

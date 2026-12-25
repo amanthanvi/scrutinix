@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RedirectData } from "@/lib/domain/types";
 import { getTlsProbeTarget, runSslSignal } from "@/lib/server/signals/ssl";
+import { certificateSocket, failingSocket } from "@/tests/fixtures/tls-sockets";
 
 vi.mock("node:dns/promises", () => ({
   lookup: vi.fn(),
@@ -12,43 +13,18 @@ vi.mock("node:dns/promises", () => ({
 const lookupMock = vi.mocked(lookup);
 
 describe("getTlsProbeTarget", () => {
-  it("uses explicit https port when present", () => {
-    expect(getTlsProbeTarget("https://15.58.86.110:38376/bin.sh")).toEqual({
-      hostname: "15.58.86.110",
-      port: 38376,
-    });
-  });
-
-  it("reads an IPv6 literal without its URL brackets", () => {
-    expect(getTlsProbeTarget("https://[2606:4700:4700::1111]:8443/")).toEqual({
-      hostname: "2606:4700:4700::1111",
-      port: 8443,
-    });
-  });
-
-  it("defaults https to 443 when port omitted", () => {
-    expect(getTlsProbeTarget("https://example.com/path")).toMatchObject({
-      port: 443,
-    });
-  });
-
-  it("reads a plain-HTTP link's own host on 443, never port 80", () => {
+  it.each([
+    ["https://15.58.86.110:38376/bin.sh", "15.58.86.110", 38376],
+    ["https://[2606:4700:4700::1111]:8443/", "2606:4700:4700::1111", 8443],
+    ["https://example.com/path", "example.com", 443],
     // Port 80 answers a TLS hello with plain HTTP, which says nothing.
-    expect(getTlsProbeTarget("http://example.com/path")).toEqual({
-      hostname: "example.com",
-      port: 443,
-    });
-  });
-
-  it("preserves an explicit port 0 instead of the scheme default", () => {
-    // The redirect probe targets the URL's literal port; substituting 80/443
-    // here would let one scan mix evidence from two different endpoints.
-    expect(getTlsProbeTarget("http://example.test:0/start")).toMatchObject({
-      port: 0,
-    });
-    expect(getTlsProbeTarget("https://example.test:0/start")).toMatchObject({
-      port: 0,
-    });
+    ["http://example.com/path", "example.com", 443],
+    // The redirect probe targets the URL's literal port; a default here
+    // would let one scan mix evidence from two different endpoints.
+    ["http://example.test:0/start", "example.test", 0],
+    ["https://example.test:0/start", "example.test", 0],
+  ])("reads %s at %s port %i", (url, hostname, port) => {
+    expect(getTlsProbeTarget(url)).toEqual({ hostname, port });
   });
 
   it("reads a plain-HTTP link's certificate where its chain reaches HTTPS", () => {
@@ -178,67 +154,6 @@ function chain(overrides: Partial<RedirectData>): RedirectData {
   };
 }
 
-function failingSocket(code: string) {
-  return () => {
-    const socket = {
-      setTimeout: vi.fn(),
-      once: vi.fn((event: string, handler: (err?: Error) => void) => {
-        if (event === "error") {
-          queueMicrotask(() => {
-            const err = new Error(code) as Error & { code?: string };
-            err.code = code;
-            handler(err);
-          });
-        }
-      }),
-      destroy: vi.fn(),
-      end: vi.fn(),
-    };
-    return socket as unknown as tls.TLSSocket;
-  };
-}
-
-/** A socket that completes the handshake and presents a certificate. */
-function certificateSocket({
-  authorizationError,
-  certificate = {},
-  errorAfter,
-}: {
-  authorizationError?: string;
-  certificate?: Record<string, unknown>;
-  /** An error code the server's hang-up raises once the certificate is read. */
-  errorAfter?: string;
-} = {}) {
-  return () => {
-    const socket = {
-      authorizationError,
-      setTimeout: vi.fn(),
-      once: vi.fn((event: string, handler: (error?: Error) => void) => {
-        if (event === "secureConnect") queueMicrotask(() => handler());
-        if (event === "error" && errorAfter) {
-          setTimeout(() =>
-            handler(Object.assign(new Error(errorAfter), { code: errorAfter })),
-          );
-        }
-        return socket;
-      }),
-      getPeerCertificate: () => ({
-        valid_from: "Jan  1 00:00:00 2026 GMT",
-        valid_to: authorizationError
-          ? "Jan  1 00:00:00 2026 GMT"
-          : "Jan  1 00:00:00 2099 GMT",
-        issuer: { CN: "Example CA" },
-        subject: { CN: "example" },
-        ...certificate,
-      }),
-      getProtocol: () => "TLSv1.3",
-      end: vi.fn(),
-      destroy: vi.fn(),
-    };
-    return socket as unknown as tls.TLSSocket;
-  };
-}
-
 describe("runSslSignal", () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -246,25 +161,9 @@ describe("runSslSignal", () => {
   });
 
   it("passes resolved port into tls.connect", async () => {
-    const connectSpy = vi.spyOn(tls, "connect").mockImplementation(() => {
-      const socket = {
-        setTimeout: vi.fn(),
-        once: vi.fn((event: string, handler: (err?: Error) => void) => {
-          if (event === "error") {
-            queueMicrotask(() => {
-              const err = new Error("connect ECONNREFUSED") as Error & {
-                code?: string;
-              };
-              err.code = "ECONNREFUSED";
-              handler(err);
-            });
-          }
-        }),
-        destroy: vi.fn(),
-        end: vi.fn(),
-      };
-      return socket as unknown as tls.TLSSocket;
-    });
+    const connectSpy = vi
+      .spyOn(tls, "connect")
+      .mockImplementation(failingSocket("ECONNREFUSED"));
 
     const result = await runSslSignal("https://15.58.86.110:38376/bin.sh");
 
@@ -280,25 +179,13 @@ describe("runSslSignal", () => {
 
   it("does not return raw TLS exception text", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(tls, "connect").mockImplementation(() => {
-      const socket = {
-        setTimeout: vi.fn(),
-        once: vi.fn((event: string, handler: (err?: Error) => void) => {
-          if (event === "error") {
-            queueMicrotask(() => {
-              handler(
-                new Error(
-                  "handshake failed for redis://default:s3cret-token@cache.internal ONNXRuntime",
-                ),
-              );
-            });
-          }
-        }),
-        destroy: vi.fn(),
-        end: vi.fn(),
-      };
-      return socket as unknown as tls.TLSSocket;
-    });
+    vi.spyOn(tls, "connect").mockImplementation(
+      failingSocket(
+        new Error(
+          "handshake failed for redis://default:s3cret-token@cache.internal ONNXRuntime",
+        ),
+      ),
+    );
 
     const result = await runSslSignal(
       "https://15.58.86.110:38376/bin.sh",
@@ -331,29 +218,10 @@ describe("runSslSignal", () => {
     ] as never);
     const connectSpy = vi
       .spyOn(tls, "connect")
-      .mockImplementation((options) => {
-        const host = (options as tls.ConnectionOptions).host;
-        const socket = {
-          setTimeout: vi.fn(),
-          once: vi.fn((event: string, handler: (err?: Error) => void) => {
-            if (event !== "error") return;
-            queueMicrotask(() => {
-              if (host === "93.184.215.14") {
-                handler(new Error("unexpected handshake state"));
-                return;
-              }
-              const refused = new Error("connect ECONNREFUSED") as Error & {
-                code?: string;
-              };
-              refused.code = "ECONNREFUSED";
-              handler(refused);
-            });
-          }),
-          destroy: vi.fn(),
-          end: vi.fn(),
-        };
-        return socket as unknown as tls.TLSSocket;
-      });
+      .mockImplementationOnce(
+        failingSocket(new Error("unexpected handshake state")),
+      )
+      .mockImplementationOnce(failingSocket("ECONNREFUSED"));
 
     const result = await runSslSignal(
       "https://example.test/",
@@ -557,34 +425,6 @@ describe("runSslSignal", () => {
     );
   });
 
-  it("probes where a plain-HTTP link's chain reaches HTTPS", async () => {
-    const connectSpy = vi
-      .spyOn(tls, "connect")
-      .mockImplementation(failingSocket("ECONNREFUSED"));
-
-    await runSslSignal(
-      "http://93.184.215.14/",
-      undefined,
-      undefined,
-      async () =>
-        chain({
-          finalUrl: "https://93.184.215.15/",
-          hops: [
-            {
-              url: "http://93.184.215.14/",
-              status: 301,
-              location: "https://93.184.215.15/",
-            },
-            { url: "https://93.184.215.15/", status: 200 },
-          ],
-        }),
-    );
-
-    expect(connectSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ host: "93.184.215.15", port: 443 }),
-    );
-  });
-
   it("marks a certificate read on another site as that site's", async () => {
     const upgrade = async () =>
       chain({
@@ -598,26 +438,9 @@ describe("runSslSignal", () => {
           { url: "https://93.184.215.15/", status: 200 },
         ],
       });
-    const connectSpy = vi.spyOn(tls, "connect").mockImplementation(() => {
-      const socket = {
-        authorizationError: undefined,
-        setTimeout: vi.fn(),
-        once: vi.fn((event: string, handler: () => void) => {
-          if (event === "secureConnect") queueMicrotask(handler);
-          return socket;
-        }),
-        getPeerCertificate: () => ({
-          valid_from: "Jan  1 00:00:00 2026 GMT",
-          valid_to: "Jan  1 00:00:00 2099 GMT",
-          issuer: { CN: "Example CA" },
-          subject: { CN: "landing" },
-        }),
-        getProtocol: () => "TLSv1.3",
-        end: vi.fn(),
-        destroy: vi.fn(),
-      };
-      return socket as unknown as tls.TLSSocket;
-    });
+    const connectSpy = vi
+      .spyOn(tls, "connect")
+      .mockImplementation(certificateSocket());
 
     const result = await runSslSignal(
       "http://93.184.215.14/",
@@ -626,6 +449,9 @@ describe("runSslSignal", () => {
       upgrade,
     );
 
+    expect(connectSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "93.184.215.15", port: 443 }),
+    );
     expect(result.otherSite).toBe("93.184.215.15");
     expect(result.observations[0]).toBe(
       "This is the certificate of 93.184.215.15, where the link moves to HTTPS.",
@@ -693,26 +519,9 @@ describe("runSslSignal", () => {
   });
 
   it("words a certificate problem plainly and keeps the code out of every sentence", async () => {
-    vi.spyOn(tls, "connect").mockImplementation(() => {
-      const socket = {
-        authorizationError: "ERR_TLS_CERT_ALTNAME_INVALID",
-        setTimeout: vi.fn(),
-        once: vi.fn((event: string, handler: () => void) => {
-          if (event === "secureConnect") queueMicrotask(handler);
-          return socket;
-        }),
-        getPeerCertificate: () => ({
-          valid_from: "Jan  1 00:00:00 2026 GMT",
-          valid_to: "Jan  1 00:00:00 2099 GMT",
-          issuer: { CN: "Example CA" },
-          subject: { CN: "*.badssl.com" },
-        }),
-        getProtocol: () => "TLSv1.3",
-        end: vi.fn(),
-        destroy: vi.fn(),
-      };
-      return socket as unknown as tls.TLSSocket;
-    });
+    vi.spyOn(tls, "connect").mockImplementation(
+      certificateSocket({ authorizationError: "ERR_TLS_CERT_ALTNAME_INVALID" }),
+    );
 
     const result = await runSslSignal("https://93.184.215.14/");
 
@@ -725,6 +534,28 @@ describe("runSslSignal", () => {
       /ERR_|CERT_|TLS validation/,
     );
   });
+
+  it.each([
+    // Only a certificate that names itself as its issuer is self-signed.
+    [undefined, "example", true],
+    ["SELF_SIGNED_CERT_IN_CHAIN", "Example CA", false],
+  ])(
+    "doesn't trust a certificate with the error %s, issued by %s",
+    async (authorizationError, issuer, selfSigned) => {
+      vi.spyOn(tls, "connect").mockImplementation(
+        certificateSocket({
+          authorizationError,
+          certificate: { issuer: { CN: issuer } },
+        }),
+      );
+
+      expect(await runSslSignal("https://93.184.215.14/")).toMatchObject({
+        validationState: "untrusted",
+        authorized: false,
+        selfSigned,
+      });
+    },
+  );
 
   it("reads a plain-HTTP answer on a TLS port as a finding, not a failure", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

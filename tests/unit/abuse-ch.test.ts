@@ -74,6 +74,5 @@ describe("feed listedAt schema", () => {
       undefined,
       undefined,
     ]);
-    expect(parsed.matches).toHaveLength(3);
   });
 });

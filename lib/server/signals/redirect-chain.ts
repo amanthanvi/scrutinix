@@ -6,8 +6,9 @@ import { isIP } from "node:net";
 import { analyzePageContent } from "@/lib/domain/content-analysis";
 import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
 import type { RedirectData } from "@/lib/domain/types";
+import { bareHostname } from "@/lib/domain/url";
 import { checkFailureMessage } from "@/lib/server/client-error";
-import { SCRUTINIX_USER_AGENT } from "@/lib/server/http";
+import { errorCode, SCRUTINIX_USER_AGENT } from "@/lib/server/http";
 import {
   assertPublicNetworkTarget,
   isNoRouteError,
@@ -33,50 +34,39 @@ export async function runRedirectSignal(
   const hops: RedirectData["hops"] = [];
   let currentUrl = url;
   let lastProbedUrl = url;
-  let reachable = true;
   let terminalStatus: number | null = null;
   let terminalError: string | null = null;
-  let currentResolution: PublicNetworkTargetResolution | null = null;
   let terminalBody: string | null = null;
   const observations: string[] = [];
   const deadline = Date.now() + REDIRECT_SIGNAL_BUDGET_MS;
 
   for (let attempt = 0; attempt < MAX_RESPONSES; attempt += 1) {
+    const publicTarget = await assertPublicNetworkTarget(
+      bareHostname(currentUrl),
+      { signal, timeoutMs: Math.max(0, deadline - Date.now()) },
+    );
+    if (!publicTarget.ok) {
+      terminalError = publicTarget.error;
+      break;
+    }
+
     if (Date.now() >= deadline || signal?.aborted) {
-      reachable = false;
       terminalError = signal?.aborted
         ? "The redirect probe was cancelled before the chain was fully followed."
         : "The redirect probe stopped before the chain was fully followed (time budget exhausted).";
       currentUrl = lastProbedUrl;
-      observations.push(terminalError);
       break;
-    }
-
-    if (!currentResolution) {
-      const publicTarget = await assertPublicNetworkTarget(currentUrl, {
-        signal,
-        timeoutMs: Math.max(0, deadline - Date.now()),
-      });
-      if (!publicTarget.ok) {
-        reachable = false;
-        terminalError = publicTarget.error;
-        observations.push(publicTarget.error);
-        break;
-      }
-      currentResolution = publicTarget.resolution;
     }
 
     const outcome = await requestRedirectHop(
       currentUrl,
-      currentResolution,
+      publicTarget.resolution,
       deadline,
       scanId,
       signal,
     );
     if ("error" in outcome) {
-      reachable = false;
       terminalError = outcome.error;
-      observations.push(outcome.error);
       break;
     }
 
@@ -114,30 +104,11 @@ export async function runRedirectSignal(
     }
 
     if (attempt === MAX_RESPONSES - 1) {
-      reachable = false;
       terminalError = `We stopped after opening ${MAX_RESPONSES} addresses; the last one still redirected.`;
-      observations.push(terminalError);
-      break;
-    }
-
-    const publicRedirectTarget = await assertPublicNetworkTarget(
-      nextUrl.toString(),
-      {
-        signal,
-        timeoutMs: Math.max(0, deadline - Date.now()),
-      },
-    );
-
-    if (!publicRedirectTarget.ok) {
-      currentUrl = nextUrl.toString();
-      reachable = false;
-      terminalError = publicRedirectTarget.error;
-      observations.push(publicRedirectTarget.error);
       break;
     }
 
     currentUrl = nextUrl.toString();
-    currentResolution = publicRedirectTarget.resolution;
   }
 
   return {
@@ -148,11 +119,11 @@ export async function runRedirectSignal(
     httpsUpgraded:
       new URL(url).protocol === "http:" &&
       new URL(currentUrl).protocol === "https:",
-    reachable,
+    reachable: terminalError === null,
     terminalStatus,
     terminalError,
     hops,
-    observations,
+    observations: terminalError === null ? observations : [terminalError],
     content: terminalBody ? analyzePageContent(terminalBody, currentUrl) : null,
   };
 }
@@ -167,13 +138,6 @@ async function requestRedirectHop(
   const target = new URL(url);
   const client = target.protocol === "https:" ? https : http;
   const addresses = selectPublicProbeAddresses(resolution);
-
-  if (addresses.length === 0) {
-    return {
-      error:
-        "The hostname did not resolve to an address for the redirect probe.",
-    };
-  }
 
   let lastError: string | null = null;
   let noRoute = false;
@@ -250,15 +214,11 @@ async function requestRedirectHopAtAddress(
       },
       (response) => {
         clearTimeout(timer);
-        const locationHeader = response.headers.location;
-        const location = Array.isArray(locationHeader)
-          ? (locationHeader[0] ?? null)
-          : (locationHeader ?? null);
+        const location = response.headers.location ?? null;
         const status = response.statusCode ?? 0;
         const contentType = response.headers["content-type"] ?? "";
         const isTerminalHtml =
           !(location && REDIRECT_STATUSES.has(status)) &&
-          typeof contentType === "string" &&
           contentType.toLowerCase().includes("text/html");
 
         if (isTerminalHtml) {
@@ -341,13 +301,7 @@ function captureBody(
     const timer = setTimeout(finish, timeoutMs);
 
     response.on("data", (chunk: Buffer) => {
-      const remaining = BODY_CAPTURE_LIMIT_BYTES - total;
-      if (remaining <= 0) {
-        finish();
-        return;
-      }
-
-      const captured = chunk.subarray(0, remaining);
+      const captured = chunk.subarray(0, BODY_CAPTURE_LIMIT_BYTES - total);
       chunks.push(captured);
       total += captured.length;
       if (total >= BODY_CAPTURE_LIMIT_BYTES) {
@@ -361,7 +315,6 @@ function captureBody(
 
 const REDIRECT_FAILURE_SUMMARIES: Record<string, string> = {
   ECONNREFUSED: "The host refused the redirect probe on the target port.",
-  ENOTFOUND: "The hostname could not be resolved during the redirect probe.",
   ECONNRESET:
     "The redirect probe connection was reset before a response arrived.",
   ETIMEDOUT: "The redirect probe timed out before the host responded.",
@@ -372,11 +325,7 @@ function describeRedirectFailure(
   target: URL,
   scanId: string | undefined,
 ) {
-  const code =
-    error instanceof Error && "code" in error && typeof error.code === "string"
-      ? error.code
-      : null;
-  const summary = code ? REDIRECT_FAILURE_SUMMARIES[code] : undefined;
+  const summary = REDIRECT_FAILURE_SUMMARIES[errorCode(error)];
   if (summary) {
     return summary;
   }

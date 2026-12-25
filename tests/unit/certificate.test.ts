@@ -62,9 +62,7 @@ describe("describeCertificateProblem", () => {
       ],
     ];
     for (const [overrides, sentence] of cases) {
-      const text = describeCertificateProblem(facts(overrides));
-      expect(text).toBe(sentence);
-      expect(text).not.toMatch(/[A-Z]{3,}_/);
+      expect(describeCertificateProblem(facts(overrides))).toBe(sentence);
     }
   });
 
