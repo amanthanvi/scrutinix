@@ -644,9 +644,7 @@ describe("buildThreatAssessment", () => {
     expect(info?.reasons.join(" ")).not.toContain(
       "years of registration history",
     );
-    expect(info?.confidenceReasons.join(" ")).not.toContain(
-      "returned clean results",
-    );
+    expect(info?.confidenceReasons.join(" ")).not.toContain("found nothing");
   });
 
   it("convicts on an exact URLhaus listing but not on a host-level listing", () => {
