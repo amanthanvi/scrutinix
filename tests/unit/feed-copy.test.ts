@@ -119,7 +119,6 @@ function expectGrammatical(sentence: string, feed: FeedMatch["feed"]) {
   expect(sentence.startsWith(`${name} `)).toBe(true);
   expect(sentence.endsWith(".")).toBe(true);
   expect(sentence.endsWith("..")).toBe(false);
-  // The D1 bug: "openphish listed the URL as listed in the OpenPhish feed."
   expect(sentence).not.toMatch(/\blist(ed|s)\b.*\blist(ed|s)\b/i);
   // The feed is named once, by its proper name.
   expect(sentence.split(name).length - 1).toBe(1);
@@ -212,8 +211,7 @@ describe("describeFeedMatch", () => {
 });
 
 describe("provider detail contract", () => {
-  // Guards the D1 regression at its source: a provider that starts writing
-  // "listed ..." again would double the verb once the feed name is added.
+  // A detail starting with "listed" would double the verb after the feed name.
   const providerFiles = [
     "lib/server/providers/dnsbl.ts",
     "lib/server/providers/openphish-feed.ts",

@@ -22,9 +22,6 @@ describe("fetchWithTimeout", () => {
     expect(combined).toBeDefined();
     expect(combined?.aborted).toBe(false);
 
-    // Aborting the caller signal must abort the combined signal - the old
-    // implementation dropped the internal timeout when a caller signal was
-    // provided, and vice versa.
     caller.abort(new Error("caller cancelled"));
     expect(combined?.aborted).toBe(true);
 

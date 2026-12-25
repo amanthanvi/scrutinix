@@ -246,7 +246,10 @@ describe("queryDnsbls", () => {
 
     it.each([
       ["127.255.255.251", "did not accept this deployment's access key"],
-      ["127.255.255.254", "Spamhaus DBL lookup failed"],
+      [
+        "127.255.255.254",
+        "Spamhaus DBL lookup failed: the list rejects queries from this runtime's DNS resolver.",
+      ],
     ])("never reads the error answer %s as a listing", async (code, reason) => {
       useKey();
       routeLookups({
