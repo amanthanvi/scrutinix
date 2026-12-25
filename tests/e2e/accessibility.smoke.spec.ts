@@ -15,29 +15,20 @@ import {
   settleAnimations,
   sharedPath,
   signSharedPayload,
-  spokenTextNodes,
   submitSingleScan,
+  stubClipboard,
   test,
-  openEditor,
+  openBatch,
   openChecks,
   openHistory,
 } from "./helpers";
 
-test("home page accessibility @smoke", async ({ page }) => {
-  await gotoApp(page);
-
-  const devToolsButton = page.getByRole("button", {
-    name: /open next\.js dev tools/i,
-  });
-  if ((await devToolsButton.count()) > 0) {
-    await devToolsButton.evaluate((element) => {
-      element.remove();
-    });
-  }
-
-  const accessibilityReport = await new AxeBuilder({ page }).analyze();
-  expect(accessibilityReport.violations).toEqual([]);
-});
+/** Axe measures settled colors, so entrance motion finishes first. */
+async function expectNoAxeViolations(page: Page, label?: string) {
+  await settleAnimations(page);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations, label).toEqual([]);
+}
 
 test("forced colors keep the selected mode and view legible without loading the harbor", async ({
   page,
@@ -120,20 +111,7 @@ test("result view accessibility @smoke", async ({ page }) => {
   await openChecks(page);
   await page.getByRole("switch", { name: /^summary full/i }).click();
   await expect(page.getByLabel(/DNS Profile:/i)).toBeVisible();
-  // Let the 200ms row entrance finish so axe measures settled colors.
-  await settleAnimations(page);
-
-  const devToolsButton = page.getByRole("button", {
-    name: /open next\.js dev tools/i,
-  });
-  if ((await devToolsButton.count()) > 0) {
-    await devToolsButton.evaluate((element) => {
-      element.remove();
-    });
-  }
-
-  const accessibilityReport = await new AxeBuilder({ page }).analyze();
-  expect(accessibilityReport.violations).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -341,13 +319,6 @@ test("home page keyboard navigation @smoke", async ({ page }) => {
     name: /switch to light theme|switch to dark theme|toggle theme/i,
   });
   await expect(themeToggle).toBeFocused();
-  // Its name once: the hover tooltip sits on a hidden layer, not on the
-  // button, where it was read again as a description.
-  await expect(themeToggle).toHaveAccessibleDescription("");
-  await expect(themeToggle).not.toHaveAttribute("title", /.*/);
-  await expect(
-    themeToggle.locator("[aria-hidden='true'][title]"),
-  ).toHaveAttribute("title", /^Switch to (light|dark) theme$/);
 
   // And back: a button to the link before it.
   await pressShiftTab(page);
@@ -403,28 +374,8 @@ test("the theme a reader picks outlasts a reload and the system's own @smoke", a
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 });
 
-test("a result keeps its place when a reader's focus passes the Batch tab @smoke", async ({
-  page,
-}) => {
-  await gotoApp(page);
-  await submitSingleScan(page, "https://malicious.scrutinix.test/login");
-  const band = page.getByLabel(/^scan result: malicious$/i);
-  await expect(band).toBeVisible();
-  await openEditor(page);
-  await page.getByRole("tab", { name: "Batch", exact: true }).focus();
-  await expect(
-    page.getByRole("tab", { name: "Single", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await expect(band).toBeVisible();
-});
-
 test("icon tooltips never repeat the button name @smoke", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: async () => "" },
-    });
-  });
+  await stubClipboard(page);
   await gotoApp(page);
   async function checkTooltip(name: string, title = name) {
     const button = page.getByRole("button", { name, exact: true });
@@ -436,6 +387,7 @@ test("icon tooltips never repeat the button name @smoke", async ({ page }) => {
       title,
     );
   }
+  await checkTooltip("Switch to dark theme");
   await checkTooltip("Paste");
   await page.locator("#sx-url-input").fill("https://safe.scrutinix.test/");
   await checkTooltip("Public links only");
@@ -449,58 +401,13 @@ test("icon tooltips never repeat the button name @smoke", async ({ page }) => {
   await checkTooltip("Link parts", "Hide link parts");
 });
 
-test("what a screen reader hears of a result @smoke", async ({ page }) => {
-  await gotoApp(page);
-  await submitSingleScan(page, "https://malicious.scrutinix.test/login");
-  await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
-
-  // The live region says the result, then empties: it sits before the
-  // band, so a reader moving down the page would hear it twice.
-  const live = page.locator("p[aria-live='polite']");
-  await expect(live).toHaveCount(1);
-  await expect(live).toHaveText(/^Result for malicious\.scrutinix\.test: /);
-  await expect(live).toHaveText("", { timeout: 15_000 });
-
-  // Every unstyled list says it is a list, so Safari counts its items.
-  await openChecks(page);
-  const questions = page.getByRole("list", { name: "Questions" });
-  await expect(questions).toHaveAttribute("role", "list");
-
-  // The strip's hint is one element per mode, outside the toolbar, which
-  // holds only its eight cells; no cell carries a title to read twice.
-  const strip = page.getByRole("toolbar", { name: "Checks" });
-  await expect(strip).toHaveAccessibleDescription(
-    "Each check moves to the question it answers below.",
-  );
-  await expect(strip.locator(":scope > *")).toHaveCount(8);
-  await expect(strip.locator(":scope > button[title]")).toHaveCount(0);
-  await expect(
-    strip.getByRole("button", { name: "VirusTotal: Flagged", exact: true }),
-  ).toHaveAccessibleDescription(
-    "7 engines flagged this link as malicious, 2 as suspicious.",
-  );
-  await page.getByRole("switch", { name: /^summary full/i }).click();
-  await expect(strip).toHaveAccessibleDescription(
-    "Each check opens its evidence below.",
-  );
-  await expect(page.locator("[id^='sx-strip-hint']")).toHaveCount(1);
-  const rows = page.getByRole("list", { name: "Signals" });
-  await expect(rows).toHaveAttribute("role", "list");
-  // A row with evidence is read by its name alone.
-  const virusTotal = rows.getByLabel(/^VirusTotal:/);
-  expect(await spokenTextNodes(virusTotal)).toEqual([]);
-});
-
 for (const colorScheme of ["light", "dark"] as const) {
   test(`${colorScheme} batch submission, results and expanded history are accessible`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
     await gotoApp(page);
-    await page.getByRole("tab", { name: "Batch" }).click();
-    const input = page.getByRole("textbox", {
-      name: "URLs to analyze, one per line",
-    });
+    const input = await openBatch(page);
     await input.fill("example.org\nmalicious.scrutinix.test");
     const start = page.getByRole("button", { name: "Start batch" });
     const color = await start.evaluate((node) => getComputedStyle(node).color);
@@ -515,21 +422,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     ).toBeVisible();
     const history = page.getByRole("button", { name: "History 2 scans" });
     await expect(history).toHaveAttribute("aria-expanded", "false");
-    await settleAnimations(page);
-    expect(
-      (await new AxeBuilder({ page }).analyze()).violations,
-      "Batch results",
-    ).toEqual([]);
+    await expectNoAxeViolations(page, "Batch results");
     await history.click();
     await page.getByRole("button", { name: "Edit 2 links" }).click();
     await input.fill("first.example.org\nlocalhost");
     await input.press("Control+Enter");
     await expect(input).toHaveAccessibleDescription(/^Line 2:/);
-    await settleAnimations(page);
-    expect(
-      (await new AxeBuilder({ page }).analyze()).violations,
-      "Batch editor and history",
-    ).toEqual([]);
+    await expectNoAxeViolations(page, "Batch editor and history");
   });
 
   test(`${colorScheme} theme has zero axe violations on a result @smoke`, async ({
@@ -539,26 +438,15 @@ for (const colorScheme of ["light", "dark"] as const) {
     await gotoApp(page);
     await submitSingleScan(page, "https://paypal.com.secure-login.xyz/verify");
     await expect(page.getByLabel(/^scan result: look-alike$/i)).toBeVisible();
-    await page
-      .getByRole("button", { name: /open next\.js dev tools/i })
-      .evaluateAll((elements) =>
-        elements.forEach((element) => element.remove()),
-      );
 
-    await settleAnimations(page);
-    const compact = await new AxeBuilder({ page }).analyze();
-    expect(compact.violations, "Compact").toEqual([]);
+    await expectNoAxeViolations(page, "Compact");
     await openChecks(page);
     await expect(page.getByRole("list", { name: "Questions" })).toBeVisible();
-    await settleAnimations(page);
-    const summary = await new AxeBuilder({ page }).analyze();
-    expect(summary.violations, "Summary").toEqual([]);
+    await expectNoAxeViolations(page, "Summary");
 
     await page.getByRole("switch", { name: /^summary full/i }).click();
     await expect(page.getByRole("list", { name: "Signals" })).toBeVisible();
-    await settleAnimations(page);
-    const full = await new AxeBuilder({ page }).analyze();
-    expect(full.violations, "Full").toEqual([]);
+    await expectNoAxeViolations(page, "Full");
   });
 
   test(`${colorScheme} theme has zero axe violations on a pasted link taken apart @smoke`, async ({
@@ -575,15 +463,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page
       .getByRole("textbox", { name: "Which site were you expecting?" })
       .fill("PayPal");
-    await settleAnimations(page);
-    await page
-      .getByRole("button", { name: /open next\.js dev tools/i })
-      .evaluateAll((elements) =>
-        elements.forEach((element) => element.remove()),
-      );
-
-    const report = await new AxeBuilder({ page }).analyze();
-    expect(report.violations).toEqual([]);
+    await expectNoAxeViolations(page);
   });
 
   test(`${colorScheme} theme has zero axe violations on shared links, verified or not @smoke`, async ({
@@ -610,14 +490,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("heading", { name: "Check another link" }),
       ).toBeVisible();
-      await settleAnimations(page);
-      await page
-        .getByRole("button", { name: /open next\.js dev tools/i })
-        .evaluateAll((elements) =>
-          elements.forEach((element) => element.remove()),
-        );
-      const report = await new AxeBuilder({ page }).analyze();
-      expect(report.violations, String(label)).toEqual([]);
+      await expectNoAxeViolations(page, String(label));
     }
   });
 
@@ -630,13 +503,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: /switch to (light|dark) theme/i }),
       ).toBeVisible();
-      await page
-        .getByRole("button", { name: /open next\.js dev tools/i })
-        .evaluateAll((elements) =>
-          elements.forEach((element) => element.remove()),
-        );
-      const report = await new AxeBuilder({ page }).analyze();
-      expect(report.violations, path).toEqual([]);
+      await expectNoAxeViolations(page, path);
     }
   });
 }

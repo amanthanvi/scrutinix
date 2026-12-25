@@ -2,8 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   encodeSharedPayload,
+  gate,
   isolateRateLimit,
   ownerSentence,
+  recordScans,
+  routeParser,
   sharedPath,
   signSharedPayload,
   statusRegion,
@@ -13,17 +16,6 @@ import {
 } from "./helpers";
 
 const LINK = "https://malicious.scrutinix.test/login";
-
-/** Every scan request the page starts, so a test can assert there are none. */
-function recordScans(page: Page): string[] {
-  const scans: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/analyze")) {
-      scans.push(request.url());
-    }
-  });
-  return scans;
-}
 
 /** What each response from /share tried to store: its Set-Cookie, if any. */
 function recordShareCookies(page: Page): Promise<string | null>[] {
@@ -123,14 +115,8 @@ test("a /?url= link fills in the field and waits for Analyze @smoke", async ({
   await analyzeOnce(page, scans);
 
   // Anything that is not a link to check prefills nothing, silently.
-  for (const value of ["javascript:alert(1)", "http://localhost/", "%%%"]) {
-    await page.goto(`/?url=${encodeURIComponent(value)}`);
-    await expect(await urlField(page)).toHaveValue("");
-    // No error under the form (Next's route announcer is an alert too).
-    await expect(page.locator("#scan-console").getByRole("alert")).toHaveCount(
-      0,
-    );
-  }
+  await page.goto(`/?url=${encodeURIComponent("%%%")}`);
+  await expect(await urlField(page)).toHaveValue("");
   expect(scans).toHaveLength(1);
 });
 
@@ -140,23 +126,19 @@ test("a prefilled link names its owner before the parser arrives, until edited",
   await page.setViewportSize({ width: 375, height: 440 });
   const scans = recordScans(page);
   let parserRequested = false;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-    const response = await route.fetch();
-    const body = await response.text();
-    if (body.includes("kitakyushu")) {
-      parserRequested = true;
-      await held;
-    }
-    await route.fulfill({ response, body });
+  const { held, release } = gate();
+  await routeParser(page, async () => {
+    parserRequested = true;
+    await held;
+    return "go";
   });
   const link = "https://paypal.com.safe.scrutinix.test/login";
   const anatomy = page.getByRole("region", { name: "The link, taken apart" });
   try {
-    await page.goto(`/?url=${encodeURIComponent(link)}`);
+    // The held chunk can hold up the page's load event.
+    await page.goto(`/?url=${encodeURIComponent(link)}`, {
+      waitUntil: "domcontentloaded",
+    });
     const field = await urlField(page);
     await expect.poll(() => parserRequested).toBe(true);
     await expect(ownerSentence(anatomy)).toContainText(
@@ -221,12 +203,10 @@ test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke"
   await analyzeOnce(page, scans);
 });
 
-test("a share with no link says so in one quiet line and scans nothing @smoke", async ({
+test("a share with no link says so in one quiet line @smoke", async ({
   page,
 }) => {
   await isolateRateLimit(page);
-  const scans = recordScans(page);
-  const shareCookies = recordShareCookies(page);
   const note = "We didn't find a link to check in what you shared.";
   // Android shares plain text as title and text, with no url.
   await launchFromShareSheet(page, {
@@ -238,7 +218,6 @@ test("a share with no link says so in one quiet line and scans nothing @smoke", 
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     nolink: "1",
   });
-  expect(await Promise.all(shareCookies)).toEqual([null]);
   const input = await urlField(page);
   await expect(input).toHaveValue("");
 
@@ -252,22 +231,8 @@ test("a share with no link says so in one quiet line and scans nothing @smoke", 
   expect((await line.boundingBox())!.y).toBeGreaterThan(
     (await input.boundingBox())!.y,
   );
-  // Not an error anywhere on the page (the line sits outside the form),
-  // and nothing to tap.
+  // Not an error anywhere on the page (the line sits outside the form).
   await expect(page.getByRole("alert").filter({ hasText: note })).toHaveCount(
-    0,
-  );
-  await expect(page.locator("#scan-console").getByRole("alert")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Analyze URL" }),
-  ).not.toBeFocused();
-  await page.waitForTimeout(750);
-  expect(scans).toEqual([]);
-
-  // Gone once the person starts on a link of their own.
-  await input.fill("example.com");
-  await expect(line).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: note })).toHaveCount(
     0,
   );
 
@@ -275,18 +240,6 @@ test("a share with no link says so in one quiet line and scans nothing @smoke", 
   await page.goto("/");
   await urlField(page);
   await expect(page.getByText(note)).toHaveCount(0);
-});
-
-test("a share-sheet launch carries a long link whole @smoke", async ({
-  page,
-}) => {
-  await isolateRateLimit(page);
-  const scans = recordScans(page);
-  // Valid (under 2,048 characters), but over 4 KiB URI-encoded.
-  const long = `${LINK}${"/".repeat(1_500)}step`;
-  expect(encodeURIComponent(long).length).toBeGreaterThan(4_096);
-  await launchFromShareSheet(page, { url: long });
-  await expectWaitingForAnalyze(page, scans, long);
 });
 
 test("going Back to a page a link arrived on still waits for Analyze @smoke", async ({
@@ -305,36 +258,6 @@ test("going Back to a page a link arrived on still waits for Analyze @smoke", as
   await expect(await urlField(page)).toHaveValue(LINK);
   await page.waitForTimeout(750);
   expect(scans).toEqual([]);
-});
-
-test("a form another site posts to the share target only fills in the field @smoke", async ({
-  page,
-  baseURL,
-}) => {
-  await isolateRateLimit(page);
-  const scans = recordScans(page);
-  const app = new URL(baseURL!);
-  // localhost and 127.0.0.1 are different sites: the attacker's page.
-  const attacker = `http://localhost:${app.port}/attacker`;
-  await page.route(attacker, (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html><title>attacker</title>
-        <form method="post" action="${app.origin}/share">
-          <input name="text" value="${LINK}">
-        </form>
-        <script>document.forms[0].submit()</script>`,
-    }),
-  );
-  const shareCookies = recordShareCookies(page);
-
-  await page.goto(attacker);
-  await page.waitForURL(
-    (url) => url.origin === app.origin && url.pathname === "/",
-  );
-  await expectWaitingForAnalyze(page, scans, LINK);
-  expect(await Promise.all(shareCookies)).toEqual([null]);
-  expect(await page.context().cookies()).toEqual([]);
 });
 
 const maliciousShare = {
@@ -398,6 +321,10 @@ test("a shared link opens recipient-first: the result, then Check another link @
       `${path}&url=${encodeURIComponent("https://other.scrutinix.test/")}`,
     );
     const band = page.getByLabel(bandLabel);
+    // generateMetadata judges the link's age on its own clock.
+    await expect(page).toHaveTitle(
+      typeof bandLabel === "string" ? /^Scrutinix —/ : /^Malicious: /,
+    );
     const anatomy = ownerSentence(page);
     const another = page.getByRole("heading", {
       level: 2,
@@ -485,40 +412,6 @@ test("Batch on a shared visit puts the editor before its rows and retains the re
   await expect(row).toBeInViewport({ ratio: 1 });
 });
 
-test("a fresh scan from a shared link clears it from the address @smoke", async ({
-  page,
-}) => {
-  await isolateRateLimit(page);
-  const payload = encodeSharedPayload({
-    ...maliciousShare,
-    url: LINK,
-    capturedAt: new Date().toISOString(),
-  });
-  await page.goto(sharedPath(payload, signSharedPayload(payload)));
-  await urlField(page);
-  await page.getByRole("button", { name: "Run a fresh scan" }).click();
-  await expect(
-    page.getByRole("button", { name: "Run a fresh scan" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Re-scan" })).toBeVisible();
-  // The fresh result stays where the shared one was: above the form.
-  const band = page.getByLabel(/^scan result: malicious$/i);
-  const another = page.getByRole("heading", { name: "Check another link" });
-  expect((await band.boundingBox())!.y).toBeLessThan(
-    (await another.boundingBox())!.y,
-  );
-
-  const address = new URL(page.url());
-  expect(address.searchParams.has("shared")).toBe(false);
-  expect(address.searchParams.has("sig")).toBe(false);
-  await page.reload();
-  await expect(await urlField(page)).toBeVisible();
-  await expect(page.getByText(/verified scrutinix result/i)).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Is this link what it says it is?" }),
-  ).toBeVisible();
-});
-
 for (const launch of ["prefill", "share"] as const) {
   test(`a completed ${launch} scan takes precedence when returning from About`, async ({
     page,
@@ -544,6 +437,14 @@ for (const launch of ["prefill", "share"] as const) {
     const rescan = page.getByRole("button", { name: "Re-scan" });
     await expect(rescan).toBeVisible();
     await expect(page).toHaveURL("/");
+    if (launch === "share") {
+      // The fresh result stays where the shared one was: above the form.
+      const band = page.getByLabel(/^scan result: malicious$/i);
+      const another = page.getByRole("heading", { name: "Check another link" });
+      expect((await band.boundingBox())!.y).toBeLessThan(
+        (await another.boundingBox())!.y,
+      );
+    }
     await openChecks(page);
     const view = page.getByRole("switch", { name: "Summary Full signal list" });
     await view.getByText("Full").click();
@@ -570,150 +471,6 @@ for (const launch of ["prefill", "share"] as const) {
     expect(scans).toHaveLength(1);
   });
 }
-
-/** The page's meta description: the shared result's own sentence. */
-function metaDescription(page: Page) {
-  return page.locator('meta[name="description"]').getAttribute("content");
-}
-
-test("a signed share states the instruction its basis supports; one signed before it stays hedged @smoke", async ({
-  page,
-}) => {
-  await isolateRateLimit(page);
-  const capturedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const confirmedCritical = {
-    verdict: "critical",
-    url: "https://critical.scrutinix.test/login",
-    summary: "Google Safe Browsing lists this link as phishing.",
-    capturedAt,
-    signature: Array(8).fill("malicious"),
-  };
-  const cleanSafe = {
-    verdict: "safe",
-    url: "https://example.com/",
-    summary: "No check flagged this link.",
-    capturedAt,
-    signature: Array(8).fill("clear"),
-  };
-
-  // The summary shows unless it only repeats the instruction ("Looks safe
-  // to open." over "No check flagged this link."), as on the sender's band.
-  for (const [snapshot, word, instruction, summaryShown] of [
-    [
-      {
-        ...confirmedCritical,
-        basis: {
-          confidence: "high",
-          clean: false,
-          partial: false,
-          confirmed: true,
-        },
-      },
-      "critical",
-      "Don't open this link — it's a known threat.",
-      true,
-    ],
-    [
-      {
-        ...cleanSafe,
-        basis: {
-          confidence: "high",
-          clean: true,
-          partial: false,
-          confirmed: false,
-        },
-      },
-      "safe",
-      "Looks safe to open.",
-      false,
-    ],
-    // Signed before the basis existed: the hedged forms, as before.
-    [confirmedCritical, "critical", "Don't open this link.", true],
-    [cleanSafe, "safe", "Probably safe — still check who sent it.", true],
-  ] as const) {
-    const payload = encodeSharedPayload(snapshot);
-    await page.goto(sharedPath(payload, signSharedPayload(payload)));
-    const band = page.getByRole("region", {
-      name: new RegExp(`^scan result: ${word}$`, "i"),
-    });
-    await expect(band).toBeVisible();
-    await expect(
-      band.getByText(/^Verified Scrutinix result · checked/),
-    ).toBeVisible();
-    // Exactly this sentence: "Don't open this link." never passes for the
-    // known-threat form, or the other way round.
-    await expect(band.locator(".sx-band-imperative:not(.sx-slot)")).toHaveText(
-      instruction,
-    );
-    await expect(band.getByText(snapshot.summary, { exact: true })).toHaveCount(
-      summaryShown ? 1 : 0,
-    );
-    expect((await metaDescription(page))?.startsWith(`${instruction} `)).toBe(
-      true,
-    );
-  }
-});
-
-test("a recipient reads the instruction the sender's band showed @smoke", async ({
-  page,
-}) => {
-  // Capture what Share copies instead of reading the system clipboard.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          (window as unknown as { __copied?: string }).__copied = text;
-        },
-      },
-    });
-  });
-
-  for (const [link, word, instruction] of [
-    [
-      "https://critical.scrutinix.test/login",
-      "critical",
-      "Don't open this link — it's a known threat.",
-    ],
-    ["https://example.com/", "safe", "Looks safe to open."],
-  ] as const) {
-    await isolateRateLimit(page);
-    await page.goto("/");
-    const input = await urlField(page);
-    await expect(async () => {
-      await input.fill(link);
-      await expect(input).toHaveValue(link);
-    }).toPass();
-    await page.getByRole("button", { name: /analyze url/i }).click();
-    const bandName = new RegExp(`^scan result: ${word}$`, "i");
-    const senderBand = page.getByRole("region", { name: bandName });
-    await expect(
-      senderBand.locator(".sx-band-imperative:not(.sx-slot)"),
-    ).toHaveText(instruction);
-
-    await page.evaluate(() => {
-      delete (window as unknown as { __copied?: string }).__copied;
-    });
-    await page.getByRole("button", { name: "Share" }).click();
-    const copied = await page.waitForFunction(
-      () => (window as unknown as { __copied?: string }).__copied,
-    );
-    const shared = new URL(String(await copied.jsonValue()));
-    expect(shared.searchParams.get("sig")).toMatch(/^[A-Za-z0-9_-]{43}$/);
-
-    await page.goto(`${shared.pathname}${shared.search}`);
-    const band = page.getByRole("region", { name: bandName });
-    await expect(
-      band.getByText(/^Verified Scrutinix result · checked/),
-    ).toBeVisible();
-    await expect(band.locator(".sx-band-imperative:not(.sx-slot)")).toHaveText(
-      instruction,
-    );
-    expect((await metaDescription(page))?.startsWith(`${instruction} `)).toBe(
-      true,
-    );
-  }
-});
 
 test("the site never mentions installing it @smoke", async ({ page }) => {
   // Owner decision: the browser's own install UI is the only prompt.

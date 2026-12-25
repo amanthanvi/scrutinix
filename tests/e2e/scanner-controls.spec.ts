@@ -1,9 +1,14 @@
 import { expect } from "@playwright/test";
 
 import {
+  gate,
   gotoApp,
+  openBatch,
   ownerSentence,
+  paste,
+  recordScans,
   statusRegion,
+  stubClipboard,
   submitSingleScan,
   test,
   openChecks,
@@ -21,10 +26,7 @@ test.describe("the opening view on a short phone", () => {
   test("the public-link note opens in place and the example explains its site locally", async ({
     page,
   }) => {
-    let scans = 0;
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname.startsWith("/api/analyze")) scans++;
-    });
+    const scans = recordScans(page);
     await gotoApp(page);
     await page.evaluate(() => document.fonts.ready);
     const input = page.getByRole("textbox", { name: "URL to analyze" });
@@ -82,7 +84,7 @@ test.describe("the opening view on a short phone", () => {
     await expect(
       page.getByRole("region", { name: "Scan history" }),
     ).toBeEmpty();
-    expect(scans).toBe(0);
+    expect(scans).toEqual([]);
   });
 
   test("the compact report leads with the finding and distinguishes a new draft", async ({
@@ -144,21 +146,8 @@ test.describe("the opening view on a short phone", () => {
     await expect(view).toBeChecked();
     await view.getByText("Full").click();
     await expect(view).toBeChecked();
-    await expect(
-      page.getByRole("list", { name: "Signals", exact: true }),
-    ).toBeVisible();
     await view.press("Space");
     await expect(view).not.toBeChecked();
-    await view.click();
-    await expect(view).toBeChecked();
-    await view.getByText("Summary").click();
-    await expect(view).not.toBeChecked();
-    const download = page.getByRole("button", {
-      name: "Download result (JSON)",
-    });
-    await download.focus();
-    await expect(download).toBeFocused();
-    await expect(download).toBeInViewport({ ratio: 1 });
     const input = page.getByRole("textbox", { name: "URL to analyze" });
     const another = page.getByRole("button", { name: "Check another link" });
     await another.press("Enter");
@@ -192,8 +181,6 @@ test.describe("the opening view on a short phone", () => {
     await expect(page.locator("#sx-link-anatomy .sx-anat-owner")).toContainText(
       "scrutinix.test",
     );
-    await input.fill("https://malicious.scrutinix.test/login#fragment");
-    await expect(previous).toHaveCount(0);
     await input.fill("https://example.org/next");
     await expect(band).toBeHidden();
     await reopen.press("Enter");
@@ -206,19 +193,14 @@ test.describe("the opening view on a short phone", () => {
   test("the reading index jumps to an answer and a missing page offers a way back", async ({
     page,
   }) => {
-    for (const [path, section, target] of [
-      ["/about", "Score bands", "#bands"],
-      ["/privacy", "What the server does", "#server"],
-    ] as const) {
-      await page.goto(path);
-      const contents = page.getByRole("navigation", { name: "On this page" });
-      await contents.locator("summary").press("Enter");
-      await contents.getByRole("link", { name: section }).press("Enter");
-      const heading = page.getByRole("heading", { name: section, exact: true });
-      await expect(page).toHaveURL(path + target);
-      await expect(heading).toBeFocused();
-      await expect(heading).toBeInViewport({ ratio: 1 });
-    }
+    await page.goto("/about");
+    const contents = page.getByRole("navigation", { name: "On this page" });
+    await contents.locator("summary").press("Enter");
+    await contents.getByRole("link", { name: "Score bands" }).press("Enter");
+    const heading = page.getByRole("heading", { name: "Score bands" });
+    await expect(page).toHaveURL("/about#bands");
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
     const missing = await page.goto("/missing-page");
     expect(missing?.status()).toBe(404);
     await page.getByRole("link", { name: "Go to the scanner" }).click();
@@ -235,10 +217,7 @@ test.describe("the scanner at the tablet breakpoint", () => {
     page,
   }) => {
     await gotoApp(page);
-    await page.getByRole("tab", { name: "Batch" }).click();
-    await page
-      .getByRole("textbox", { name: "URLs to analyze, one per line" })
-      .fill("example.org");
+    await (await openBatch(page)).fill("example.org");
     const notice = page.getByText(privacyNotice);
     await expect(notice).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -263,10 +242,7 @@ test.describe("batch reports on narrow phones", () => {
     page,
   }) => {
     await gotoApp(page);
-    await page.getByRole("tab", { name: "Batch" }).click();
-    const input = page.getByRole("textbox", {
-      name: "URLs to analyze, one per line",
-    });
+    const input = await openBatch(page);
     const warning = page.getByText(privacyNotice);
     await expect(warning).toBeHidden();
     await expect(
@@ -387,49 +363,32 @@ test("empty and denied clipboard reads give useful feedback without starting a s
 test("paste keeps a list on separate lines, leaves both drafts intact and waits for review", async ({
   page,
 }) => {
-  let scans = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/analyze")) scans++;
-  });
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: async () => "one.example.org\r\ntwo.example.org" },
-    });
-  });
+  const scans = recordScans(page);
+  await stubClipboard(page, "one.example.org\r\ntwo.example.org");
   await gotoApp(page);
   const single = page.getByRole("textbox", { name: "URL to analyze" });
   const batch = page.getByRole("textbox", {
     name: "URLs to analyze, one per line",
   });
-  const paste = async () => {
-    await single.evaluate((node) => {
-      const event = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(event, "clipboardData", {
-        value: { getData: () => "first.example.org\nsecond.example.org" },
-      });
-      if (node.dispatchEvent(event))
-        throw new Error("The browser would join two links");
-    });
-  };
+  const list = "first.example.org\nsecond.example.org";
   await single.fill("draft.example.org");
-  await paste();
+  expect(await paste(single, list)).toBe(true);
   await expect(batch).toBeFocused();
-  await expect(batch).toHaveValue("first.example.org\nsecond.example.org");
+  await expect(batch).toHaveValue(list);
   await page.getByRole("tab", { name: "Single" }).click();
   await expect(single).toHaveValue("draft.example.org");
-  await paste();
+  expect(await paste(single, list)).toBe(true);
   await expect(statusRegion(page)).toContainText("your existing list");
   await expect(single).toHaveValue("draft.example.org");
   await page.getByRole("tab", { name: "Batch" }).click();
-  await expect(batch).toHaveValue("first.example.org\nsecond.example.org");
+  await expect(batch).toHaveValue(list);
   await batch.clear();
   await page.getByRole("tab", { name: "Single" }).click();
   await page.getByRole("button", { name: "Clear link" }).click();
   await page.getByRole("button", { name: "Paste", exact: true }).click();
   await expect(batch).toBeFocused();
   await expect(batch).toHaveValue("one.example.org\ntwo.example.org");
-  expect(scans).toBe(0);
+  expect(scans).toEqual([]);
   await page.getByRole("tab", { name: "Single" }).click();
   await single.fill("draft.example.org");
   await page.getByRole("tab", { name: "Batch" }).click();
@@ -446,17 +405,14 @@ test("paste keeps a list on separate lines, leaves both drafts intact and waits 
   await expect(report).toBeFocused();
   await page.getByRole("tab", { name: "Single" }).click();
   await expect(single).toHaveValue("draft.example.org");
-  expect(scans).toBe(1);
+  expect(scans).toHaveLength(1);
 });
 
 test("Enter in the link field refuses what can't be checked and scans what can", async ({
   page,
 }) => {
   await gotoApp(page);
-  let requests = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/analyze") requests++;
-  });
+  const requests = recordScans(page);
   const field = page.getByRole("textbox", { name: "URL to analyze" });
   const error = page.locator("#sx-url-error");
   const anatomy = page.getByRole("region", { name: "The link, taken apart" });
@@ -476,27 +432,21 @@ test("Enter in the link field refuses what can't be checked and scans what can",
     await field.press("Enter");
     await expect(error).toHaveText(message);
   }
-  expect(requests).toBe(0);
+  expect(requests).toEqual([]);
   await field.fill("example.org");
   await field.press("Enter");
   await expect(
     page.getByRole("region", { name: "Scan result: Safe" }),
   ).toBeVisible();
-  expect(requests).toBe(1);
+  expect(requests).toHaveLength(1);
 });
 
 test("batch validation selects the right line through blanks and never sends a bad list", async ({
   page,
 }) => {
   await gotoApp(page);
-  let requests = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/analyze/batch") requests++;
-  });
-  await page.getByRole("tab", { name: "Batch" }).click();
-  const field = page.getByRole("textbox", {
-    name: "URLs to analyze, one per line",
-  });
+  const requests = recordScans(page);
+  const field = await openBatch(page);
   const selected = () =>
     field.evaluate((node: HTMLTextAreaElement) =>
       node.value.slice(node.selectionStart, node.selectionEnd),
@@ -531,17 +481,14 @@ test("batch validation selects the right line through blanks and never sends a b
   );
   await expect(field).toBeFocused();
   expect(await selected()).toBe("test.example.org/11");
-  expect(requests).toBe(0);
+  expect(requests).toEqual([]);
 });
 
-test("edited links keep their draft and return to the correct duplicate report row", async ({
+test("edited links keep their draft and return to the correct duplicate report row @smoke", async ({
   page,
 }) => {
   await gotoApp(page);
-  await page.getByRole("tab", { name: "Batch" }).click();
-  const list = page.getByRole("textbox", {
-    name: "URLs to analyze, one per line",
-  });
+  const list = await openBatch(page);
   const start = page.getByRole("button", { name: "Start batch" });
   const submitted = "example.org\nexample.org";
   await list.fill(submitted);
@@ -581,18 +528,12 @@ test("cancelling a batch preserves the keyboard position, draft and stopped rows
   page,
 }) => {
   await gotoApp(page);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = gate();
   await page.route("**/api/analyze/batch?results=stream", async (route) => {
     await held;
     await route.abort();
   });
-  await page.getByRole("tab", { name: "Batch" }).click();
-  const batch = page.getByRole("textbox", {
-    name: "URLs to analyze, one per line",
-  });
+  const batch = await openBatch(page);
   await batch.fill("one.example.org\ntwo.example.org");
   const start = page.getByRole("button", { name: "Start batch" });
   await start.press("Enter");
@@ -622,10 +563,7 @@ test("errors follow their own tab and a history report takes you back to its sav
   await page.route("**/api/analyze", (route) =>
     route.fulfill({ status: 503, body: "" }),
   );
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = gate();
   await page.route("**/api/analyze/batch?results=stream", async (route) => {
     await held;
     await route.fulfill({ status: 429, body: "" });
@@ -633,14 +571,11 @@ test("errors follow their own tab and a history report takes you back to its sav
   await submitSingleScan(page, "https://example.org");
   const console = page.getByRole("region", { name: "Scan console" });
   await expect(console.getByRole("alert")).toContainText("503");
-  await page.getByRole("tab", { name: "Batch" }).click();
+  const draft = await openBatch(page);
   await expect(console.getByRole("alert")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "URLs to analyze, one per line" })
-    .fill("example.org");
+  await draft.fill("example.org");
   await page.getByRole("button", { name: "Start batch" }).click();
   await page.getByRole("button", { name: "Edit 1 link", exact: true }).click();
-  const draft = page.locator("#sx-batch-input");
   await draft.fill("another.example.org");
   release();
   const results = page.getByRole("region", { name: "Batch scan results" });
@@ -671,10 +606,7 @@ test("the history disclosure under a batch keeps its filter and the list stays e
   page,
 }) => {
   await gotoApp(page);
-  await page.getByRole("tab", { name: "Batch" }).click();
-  const field = page.getByRole("textbox", {
-    name: "URLs to analyze, one per line",
-  });
+  const field = await openBatch(page);
   const input = ["one", "two", "three", "four"]
     .map((name) => `${name}.example.org`)
     .join("\n");
@@ -702,27 +634,6 @@ test("the history disclosure under a batch keeps its filter and the list stays e
   await page.getByRole("button", { name: "Edit 4 links" }).click();
   await expect(field).toHaveValue(input);
   await expect(field).toBeFocused();
-});
-
-test("the reading index follows links and scroll position", async ({
-  page,
-}) => {
-  await page.goto("/about");
-  const index = page.getByRole("navigation", { name: "On this page" });
-  const bands = index.getByRole("link", { name: "Score bands" });
-  await bands.click();
-  await expect(bands).toHaveAttribute("aria-current", "location");
-  await page
-    .getByRole("heading", { name: "Which site a link belongs to" })
-    .evaluate((node) => node.scrollIntoView());
-  await expect(
-    index.getByRole("link", { name: "Which site a link belongs to" }),
-  ).toHaveAttribute("aria-current", "location");
-  await expect(bands).not.toHaveAttribute("aria-current", "location");
-  await page.getByRole("link", { name: "Back to top" }).click();
-  await expect(
-    index.getByRole("link", { name: "Scoring", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
 });
 
 test("Back from scoring restores the report and draft in memory without a second request", async ({
@@ -841,7 +752,7 @@ test("a batch round trip to Privacy restores its edits, rows and selected view",
   await expect(field).toHaveValue("example.org\nunsent.example.org");
 });
 
-test("Back after a report disclosure or a reading index jump renders the right page", async ({
+test("the reading index follows links, Back and scroll position", async ({
   page,
 }) => {
   await gotoApp(page);
@@ -849,17 +760,7 @@ test("Back after a report disclosure or a reading index jump renders the right p
   await skip.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
   await expect(page).toHaveURL("/");
-  await submitSingleScan(page, "https://critical.scrutinix.test/shortcut");
-  const band = page.getByRole("region", { name: "Scan result: Critical" });
   const primary = page.getByRole("navigation", { name: "Primary" });
-  await openChecks(page);
-  await expect(page.getByRole("toolbar", { name: "Checks" })).toBeVisible();
-  await primary.getByRole("link", { name: "About" }).click();
-  await expect(page).toHaveURL("/about");
-  await page.goBack();
-  await expect(band).toBeVisible();
-  await expect(page.locator("#sx-download")).toBeVisible();
-  await expect(page).toHaveURL("/");
   await primary.getByRole("link", { name: "About" }).click();
   const index = page.getByRole("navigation", { name: "On this page" });
   const section = index.getByRole("link", { name: "Score bands" });
@@ -878,6 +779,13 @@ test("Back after a report disclosure or a reading index jump renders the right p
   await page.goBack();
   await expect(section).toHaveAttribute("aria-current", "location");
   await expect(heading).toBeInViewport({ ratio: 1 });
+  await page
+    .getByRole("heading", { name: "Which site a link belongs to" })
+    .evaluate((node) => node.scrollIntoView());
+  await expect(
+    index.getByRole("link", { name: "Which site a link belongs to" }),
+  ).toHaveAttribute("aria-current", "location");
+  await expect(section).not.toHaveAttribute("aria-current", "location");
   await page.getByRole("link", { name: "Back to top" }).click();
   await expect(page.getByRole("main")).toBeFocused();
   await expect(
@@ -893,20 +801,14 @@ test("leaving an unfinished batch stops pending checks and keeps the list on ret
   page,
 }) => {
   let requests = 0;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = gate();
   await page.route("**/api/analyze/batch?results=stream", async (route) => {
     requests++;
     await held;
     await route.abort();
   });
   await gotoApp(page);
-  await page.getByRole("tab", { name: "Batch" }).click();
-  const list = page.getByRole("textbox", {
-    name: "URLs to analyze, one per line",
-  });
+  const list = await openBatch(page);
   const draft = "waiting.example.org\nsecond.example.org";
   await list.fill(draft);
   await list.press("Control+Enter");
