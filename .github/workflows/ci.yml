@@ -215,7 +215,7 @@ jobs:
       - name: Lighthouse
         run: npm run lighthouse
 
-  # The same e2e suite in Firefox and WebKit, beside Verify's Chromium run.
+  # The same e2e suite in Firefox and WebKit, after Verify's Chromium run.
   # Not a required check: Verify gates merges, and these show where another
   # engine reads the page differently (tests/e2e is written to pass in all
   # three; AGENTS.md, "Engine-portable e2e tests"). They wait for Verify: when
