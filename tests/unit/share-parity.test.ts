@@ -1,7 +1,6 @@
 import { parse } from "tldts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetEnvForTests } from "@/lib/config/env";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
@@ -46,12 +45,6 @@ const NOW = Date.parse("2026-10-06T12:00:00.000Z");
 
 beforeEach(() => {
   vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
-  resetEnvForTests();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  resetEnvForTests();
 });
 
 /** Payload and signature, as the server signs any payload. */
@@ -268,7 +261,7 @@ describe("a verified share says what the sender saw", () => {
     const band = getSharedGuidance(view!.snapshot!, view!.anatomy.impersonates);
     expect(band.imperative).toBe(sender.imperative);
     expect(band.tone).toBe(sender.tone);
-    expect(card!.imperative).toBe(sender.imperative);
+    expect(card!.guidance.imperative).toBe(sender.imperative);
     expect(card!.guidance.tone).toBe(sender.tone);
     expect(card!.guidance.confidenceNote).toBe(sender.confidenceNote);
     const description = getSharedMetadata(
@@ -377,7 +370,7 @@ describe("snapshots signed before the basis existed", () => {
     ] as const) {
       const [payload, sig] = legacyShare(verdict);
       const card = describeSharedSnapshot(payload, sig, NOW);
-      expect(card?.imperative, verdict).toBe(hedged);
+      expect(card?.guidance.imperative, verdict).toBe(hedged);
       const view = resolveSharedView(payload, sig, NOW);
       expect(
         getSharedGuidance(view!.snapshot!, view!.anatomy.impersonates)
@@ -455,7 +448,7 @@ describe("an unverified basis changes nothing shown", () => {
     const snapshot = resolveSharedView(payload, sig, NOW)?.snapshot;
     expect(snapshot).not.toBeNull();
     expect(snapshot?.basis).toBeUndefined();
-    expect(describeSharedSnapshot(payload, sig, NOW)?.imperative).toBe(
+    expect(describeSharedSnapshot(payload, sig, NOW)?.guidance.imperative).toBe(
       "Probably safe — still check who sent it.",
     );
   });

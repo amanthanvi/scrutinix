@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { parse } from "tldts";
 
-import { splitLinkAnatomy, type LinkAnatomy } from "@/lib/domain/link-anatomy";
+import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import {
   sharedSnapshotAge,
@@ -31,17 +31,9 @@ export const SHARE_IMAGE_MAX_PAYLOAD = 6_000;
 
 export interface SharedCard {
   snapshot: SharedSnapshot;
-  /**
-   * The shared link's anatomy, computed with the Public Suffix List on the
-   * server so the first render (and hydration) of a shared view already
-   * knows the owner and any look-alike, before the browser loads tldts.
-   */
-  anatomy: LinkAnatomy;
   /** The registered domain that owns the shared link. */
   domain: string;
   impersonates: string | null;
-  imperative: string;
-  /** Band tone and instruction for the card. */
   guidance: VerdictGuidance;
 }
 
@@ -52,7 +44,7 @@ export interface SharedCard {
  * changes nothing the signature covers: the HMAC is still checked against
  * the exact canonical string.
  */
-export function normalizeSharedPayload(
+function normalizeSharedPayload(
   payload: string | null | undefined,
 ): string | null {
   return payload ? payload.replace(/ /g, "+") : null;
@@ -98,11 +90,9 @@ export function resolveSharedView(
 }
 
 /**
- * Everything a share preview states, derived from a verified snapshot.
- * Null when the payload is unsigned, tampered, expired, or fails
- * validation, or its link is not an http(s) URL: a preview never states a
- * verdict (or prints any payload text, the domain included) that
- * Scrutinix did not sign within `SHARE_MAX_AGE` of `now`.
+ * Everything a share preview states. Null unless `resolveSharedView` hands
+ * over a signed, fresh snapshot, so a preview never prints payload text (the
+ * domain included) that Scrutinix did not sign.
  */
 export function describeSharedSnapshot(
   payload: string | null | undefined,
@@ -113,26 +103,18 @@ export function describeSharedSnapshot(
   const snapshot = view?.snapshot;
   if (!view || !snapshot) return null;
 
-  const anatomy = view.anatomy;
-  const impersonates = anatomy.impersonates;
-  // The shared band's own call, so the page, its metadata, and the card
-  // state one instruction.
-  const guidance = getSharedGuidance(snapshot, impersonates);
+  const { registeredDomain, impersonates } = view.anatomy;
   return {
     snapshot,
-    anatomy,
-    domain: anatomy.registeredDomain,
+    domain: registeredDomain,
     impersonates,
-    imperative: guidance.imperative,
-    guidance,
+    guidance: getSharedGuidance(snapshot, impersonates),
   };
 }
 
 /**
- * Metadata for a `/?shared=` page: the title and description state the
- * result, and og:image / twitter:image point at the per-result card. Null
- * (the site defaults apply) unless the payload is signed by this server,
- * within `SHARE_MAX_AGE` of `now`, valid, and its link is an http(s) URL.
+ * Metadata for a `/?shared=` page, or null (the site defaults) when
+ * `describeSharedSnapshot` has nothing to state.
  */
 export function getSharedMetadata(
   payload: string | null | undefined,
@@ -143,8 +125,6 @@ export function getSharedMetadata(
   const card = describeSharedSnapshot(payload, sig, now);
   if (!card || !payload || !sig) return null;
 
-  // A Safe look-alike never leads with "Safe": many chat clients show
-  // only the title and image, so the hedge cannot live in the description.
   const headline = shareHeadline({
     verdict: card.snapshot.verdict,
     impersonates: card.impersonates,
@@ -153,8 +133,8 @@ export function getSharedMetadata(
   // The title names the domain; a look-alike's description states the
   // owner instead of repeating it.
   const description = card.impersonates
-    ? `${card.imperative} ${ownershipSentence(card.domain, card.impersonates)}`
-    : `${card.imperative} A shared Scrutinix result for ${card.domain}.`;
+    ? `${card.guidance.imperative} ${ownershipSentence(card.domain, card.impersonates)}`
+    : `${card.guidance.imperative} A shared Scrutinix result for ${card.domain}.`;
   const alt = `Scrutinix result for ${card.domain}: ${headline}.`;
   // Oversize payloads fall back to the default card (no `images` key).
   const images =
@@ -188,7 +168,6 @@ export function getSharedMetadata(
   };
 }
 
-/** The per-result image for a signed payload. */
 function shareImagePath(payload: string, sig: string): string {
   const params = new URLSearchParams({ shared: payload, sig });
   return `${SHARE_IMAGE_PATH}?${params.toString()}`;
