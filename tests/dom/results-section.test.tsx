@@ -631,6 +631,62 @@ describe("ResultsSection", () => {
     }
   });
 
+  it("leaves the page where it is when the verdict and instruction already show", async () => {
+    // The hidden room under the instruction runs past the fold; the line
+    // itself doesn't.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const room = this.matches(".sx-slot");
+        return new DOMRect(0, 100, 300, room ? window.innerHeight : 60);
+      },
+    );
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { unmount } = renderApp();
+    try {
+      const stream = stubScanStream();
+      const result = buildResult("seen", 9, "https://seen.example/");
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "URL to analyze" }),
+        { target: { value: result.url } },
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Analyze URL" }));
+      });
+      const band = document.querySelector(".sx-band");
+      expect(band?.querySelector(".sx-band-imperative.sx-slot")).toBeTruthy();
+      await act(async () => {
+        stream.send(...scanEvents(result));
+        stream.close();
+      });
+      expect(
+        await screen.findByLabelText(/^scan result: malicious$/i),
+      ).toBeTruthy();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      vi.restoreAllMocks();
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("dates a reopened report in the reader's own time, as its details do", async () => {
+    vi.stubEnv("TZ", "America/New_York");
+    try {
+      const result = buildResult("night", 9);
+      result.metadata.completedAt = "2026-12-24T02:00:00.000Z";
+      renderApp(<OpenStored result={result} />);
+      fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+      expect(
+        await screen.findByText("Checked Dec 23, 2026, 09:00 PM"),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+      expect(screen.getByText(/finished Dec 23, 09:00 PM$/)).toBeTruthy();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("re-announces every opened result, even one that reads the same", async () => {
     const first = buildResult("stored-a", 0, "https://one.example/");
     const second = buildResult("stored-b", 0, "https://two.example/");

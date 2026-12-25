@@ -318,6 +318,26 @@ describe("VerdictBand", () => {
     expect(screen.queryByRole("heading", { name: "Caveats" })).toBeNull();
   });
 
+  it("lists every reason and caveat, however many there are", () => {
+    const reasons = Array.from({ length: 9 }, (_, i) => `Reason ${i + 1}.`);
+    const limitations = Array.from({ length: 6 }, (_, i) => `Caveat ${i + 1}.`);
+    renderPanel(
+      buildResult("malicious", {
+        hasPositiveEvidence: true,
+        reasons,
+        limitations,
+      }),
+    );
+    const listed = (name: string) =>
+      Array.from(
+        screen.getByRole("heading", { level: 3, name }).nextElementSibling!
+          .children,
+        (item) => item.textContent,
+      );
+    expect(listed("What we found")).toEqual(reasons);
+    expect(listed("Caveats")).toEqual(limitations);
+  });
+
   it("names the checks that limited coverage", () => {
     const signals = settledSignals();
     signals.virusTotal = {
@@ -587,17 +607,12 @@ describe("VerdictBand", () => {
       startedAt: "2026-08-02T12:00:00.000Z",
       message: "Scan failed.",
     });
-    render(
-      <VerdictBand
-        result={{ ...result, threatInfo: null }}
-        isStreaming={false}
-        sharedSnapshot={null}
-        completedSignals={8}
-      />,
-    );
+    renderPanel({ ...result, threatInfo: null });
     expect(
       screen.getByRole("heading", { level: 2, name: "Error" }),
     ).toBeTruthy();
+    // The details are there, for the reference, and offer no scoring guide.
+    expect(screen.getByText("Reference: error-scan")).toBeTruthy();
     expect(screen.queryByText(/confidence/i)).toBeNull();
     expect(screen.queryByRole("link", { name: "Scoring" })).toBeNull();
   });

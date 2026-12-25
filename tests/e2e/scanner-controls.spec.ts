@@ -618,7 +618,10 @@ test("errors follow their own tab and a history report takes you back to its sav
     console.getByRole("textbox", { name: "URL to analyze" }),
   ).toHaveValue("localhost");
   await expect(page.locator("#sx-verdict-heading")).toBeFocused();
-  await expect(page.getByText(/^Checked .* UTC$/)).toBeVisible();
+  // In the reader's own time, like the history row and the details.
+  await expect(
+    page.getByText(/^Checked \w{3} \d{1,2}, \d{4}, \d{2}:\d{2} [AP]M$/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Back to history" }).press("Enter");
   await expect(saved).toBeFocused();
   await expect(saved).toBeInViewport({ ratio: 1 });
