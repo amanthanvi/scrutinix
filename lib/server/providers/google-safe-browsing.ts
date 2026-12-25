@@ -1,7 +1,8 @@
 import { getEnv } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
+import { googleSafeBrowsingDataSchema } from "@/lib/domain/schemas";
 import type { GoogleSafeBrowsingData } from "@/lib/domain/types";
-import { asRecord, fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, assertOk, fetchWithTimeout } from "@/lib/server/http";
 import packageJson from "@/package.json";
 
 export async function runGoogleSafeBrowsingProvider(
@@ -49,42 +50,11 @@ export async function runGoogleSafeBrowsingProvider(
     8_000,
   );
 
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `Google Safe Browsing lookup failed with status ${response.status}.`,
-    );
-  }
+  assertOk(response, "Google Safe Browsing lookup");
 
   const payload = asRecord(await response.json());
-  const matches = Array.isArray(payload?.matches)
-    ? payload.matches.flatMap((item) => {
-        const record = asRecord(item);
-        if (!record) {
-          return [];
-        }
-
-        return [
-          {
-            threatType:
-              typeof record.threatType === "string"
-                ? record.threatType
-                : "UNKNOWN",
-            platformType:
-              typeof record.platformType === "string"
-                ? record.platformType
-                : "ANY_PLATFORM",
-            threatEntryType:
-              typeof record.threatEntryType === "string"
-                ? record.threatEntryType
-                : "URL",
-          },
-        ];
-      })
-    : [];
-
-  return {
+  return googleSafeBrowsingDataSchema.parse({
     checkedAt: new Date().toISOString(),
-    matches,
-  };
+    matches: payload?.matches,
+  });
 }

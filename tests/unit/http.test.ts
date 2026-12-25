@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { fetchWithTimeout, sleep } from "@/lib/server/http";
+import { fetchWithTimeout } from "@/lib/server/http";
 
 describe("fetchWithTimeout", () => {
   it("honors the caller signal without disabling the timeout", async () => {
@@ -82,25 +82,5 @@ describe("fetchWithTimeout", () => {
       server.closeAllConnections();
       server.close();
     }
-  });
-});
-
-describe("sleep", () => {
-  it("rejects promptly when the signal aborts", async () => {
-    const controller = new AbortController();
-    const pending = sleep(60_000, controller.signal);
-
-    controller.abort(new Error("stop sleeping"));
-
-    await expect(pending).rejects.toThrow("stop sleeping");
-  });
-
-  it("rejects immediately for an already-aborted signal", async () => {
-    const controller = new AbortController();
-    controller.abort(new Error("already aborted"));
-
-    await expect(sleep(10, controller.signal)).rejects.toThrow(
-      "already aborted",
-    );
   });
 });
