@@ -11,47 +11,35 @@ vi.mock("node:dns/promises", () => ({
 }));
 
 import { resetEnvForTests } from "@/lib/config/env";
-import {
-  queryDnsbls,
-  resetDnsblStateForTests,
-} from "@/lib/server/providers/dnsbl";
+import { queryDnsbls } from "@/lib/server/providers/dnsbl";
 
-function nxdomain(): Promise<string[]> {
-  const error = new Error("queryA ENOTFOUND") as Error & { code: string };
-  error.code = "ENOTFOUND";
-  return Promise.reject(error);
-}
+const HEALTHY_SELF_TESTS = {
+  "dbltest.com.dbl.spamhaus.org": ["127.0.1.2"],
+  "test.surbl.org.multi.surbl.org": ["127.0.0.126"],
+};
 
-/** Route lookups by suffix: healthy self-tests plus per-name answers. */
-function routeLookups(
-  answers: Record<string, string[] | "nxdomain" | "servfail">,
-) {
-  resolve4Mock.mockImplementation((name: string) => {
-    if (name === "dbltest.com.dbl.spamhaus.org") {
-      return Promise.resolve(["127.0.1.2"]);
+/**
+ * Healthy self-tests plus per-name answers: addresses, or an error code. The
+ * error names the query, as a real one does, so a leaked DQS key would show.
+ */
+function routeLookups(answers: Record<string, string[] | string> = {}) {
+  const known: Record<string, string[] | string> = {
+    ...HEALTHY_SELF_TESTS,
+    ...answers,
+  };
+  resolve4Mock.mockImplementation(async (name) => {
+    const answer = known[name] ?? "ENOTFOUND";
+    if (typeof answer === "string") {
+      throw Object.assign(new Error(`queryA ${answer} ${name}`), {
+        code: answer,
+      });
     }
-    if (name === "test.surbl.org.multi.surbl.org") {
-      return Promise.resolve(["127.0.0.126"]);
-    }
-
-    const answer = answers[name];
-    if (answer === "servfail") {
-      const error = new Error("queryA ESERVFAIL") as Error & { code: string };
-      error.code = "ESERVFAIL";
-      return Promise.reject(error);
-    }
-    if (!answer || answer === "nxdomain") {
-      return nxdomain();
-    }
-    return Promise.resolve(answer);
+    return answer;
   });
 }
 
 beforeEach(() => {
   resolve4Mock.mockReset();
-  resetDnsblStateForTests();
-  vi.unstubAllEnvs();
-  resetEnvForTests();
 });
 
 describe("queryDnsbls", () => {
@@ -116,13 +104,9 @@ describe("queryDnsbls", () => {
 
   it("reads SURBL's access-blocked answer as unavailable, never clean", async () => {
     // Blocked before the self-test: every SURBL name answers 127.0.0.1.
-    resolve4Mock.mockImplementation((name: string) => {
-      if (name.endsWith(".multi.surbl.org")) {
-        return Promise.resolve(["127.0.0.1"]);
-      }
-      return name === "dbltest.com.dbl.spamhaus.org"
-        ? Promise.resolve(["127.0.1.2"])
-        : nxdomain();
+    routeLookups({
+      "test.surbl.org.multi.surbl.org": ["127.0.0.1"],
+      "any.example.multi.surbl.org": ["127.0.0.1"],
     });
     expect(await queryDnsbls("any.example")).toMatchObject({
       matches: [],
@@ -132,7 +116,7 @@ describe("queryDnsbls", () => {
     });
 
     // Blocked after a healthy self-test.
-    resetDnsblStateForTests();
+    globalThis.__dnsblZoneHealth = undefined;
     routeLookups({ "any.example.multi.surbl.org": ["127.0.0.1"] });
     expect(await queryDnsbls("any.example")).toMatchObject({
       matches: [],
@@ -152,31 +136,29 @@ describe("queryDnsbls", () => {
   });
 
   it("says whether any list answered", async () => {
-    routeLookups({ "any.example.multi.surbl.org": "servfail" });
+    routeLookups({ "any.example.multi.surbl.org": "ESERVFAIL" });
     // Spamhaus answered; SURBL didn't.
     expect((await queryDnsbls("any.example")).answered).toBe(true);
 
     routeLookups({
-      "any.example.dbl.spamhaus.org": "servfail",
-      "any.example.multi.surbl.org": "servfail",
+      "any.example.dbl.spamhaus.org": "ESERVFAIL",
+      "any.example.multi.surbl.org": "ESERVFAIL",
     });
     expect((await queryDnsbls("any.example")).answered).toBe(false);
   });
 
   it("treats NXDOMAIN as clean", async () => {
-    routeLookups({});
+    routeLookups();
 
     const outcome = await queryDnsbls("clean.example");
 
     expect(outcome.matches).toEqual([]);
     expect(outcome.warnings).toEqual([]);
-    expect(outcome.observations).toEqual([]);
   });
 
   it("treats Spamhaus resolver-error sentinels as unavailable, never clean", async () => {
     routeLookups({
       "any.example.dbl.spamhaus.org": ["127.255.255.254"],
-      "any.example.multi.surbl.org": "nxdomain",
     });
 
     const outcome = await queryDnsbls("any.example");
@@ -190,7 +172,6 @@ describe("queryDnsbls", () => {
   it("ignores answers outside 127/8 (wildcarding resolvers)", async () => {
     routeLookups({
       "any.example.dbl.spamhaus.org": ["198.51.100.99"],
-      "any.example.multi.surbl.org": "nxdomain",
     });
 
     const outcome = await queryDnsbls("any.example");
@@ -202,18 +183,7 @@ describe("queryDnsbls", () => {
   });
 
   it("disables a zone whose self-test fails and says so once", async () => {
-    resolve4Mock.mockImplementation((name: string) => {
-      if (name.endsWith("multi.surbl.org")) {
-        if (name === "test.surbl.org.multi.surbl.org") {
-          return Promise.resolve(["127.0.0.126"]);
-        }
-        return nxdomain();
-      }
-      // Every Spamhaus query fails, including the self-test.
-      const error = new Error("timeout") as Error & { code: string };
-      error.code = "ETIMEOUT";
-      return Promise.reject(error);
-    });
+    routeLookups({ "dbltest.com.dbl.spamhaus.org": "ETIMEOUT" });
 
     const outcome = await queryDnsbls("whatever.example");
 
@@ -222,8 +192,6 @@ describe("queryDnsbls", () => {
         "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver",
       ),
     );
-    // The failing zone must not produce a clean answer.
-    expect(outcome.observations).toEqual([]);
     expect(outcome.matches).toEqual([]);
 
     // A second query reuses the cached health verdict without re-testing.
@@ -244,19 +212,9 @@ describe("queryDnsbls", () => {
       resetEnvForTests();
     }
 
-    function routeDqs(dblAnswers: Record<string, string[]>) {
-      resolve4Mock.mockImplementation((name: string) => {
-        if (name === "test.surbl.org.multi.surbl.org") {
-          return Promise.resolve(["127.0.0.126"]);
-        }
-        const answer = dblAnswers[name];
-        return answer ? Promise.resolve(answer) : nxdomain();
-      });
-    }
-
     it("queries the DQS zone instead of the public mirror", async () => {
       useKey();
-      routeDqs({
+      routeLookups({
         [`dbltest.com.${DQS}`]: ["127.0.1.2"],
         [`phish.example.${DQS}`]: ["127.0.1.4"],
       });
@@ -275,7 +233,7 @@ describe("queryDnsbls", () => {
 
     it("reports a disabled key as unavailable without echoing the key", async () => {
       useKey();
-      routeDqs({ [`dbltest.com.${DQS}`]: ["127.255.255.250"] });
+      routeLookups({ [`dbltest.com.${DQS}`]: ["127.255.255.250"] });
 
       const outcome = await queryDnsbls("any.example");
 
@@ -286,35 +244,27 @@ describe("queryDnsbls", () => {
       expect(JSON.stringify(outcome)).not.toContain(KEY);
     });
 
-    it("never reads an error-range answer as a listing", async () => {
+    it.each([
+      ["127.255.255.251", "did not accept this deployment's access key"],
+      ["127.255.255.254", "Spamhaus DBL lookup failed"],
+    ])("never reads the error answer %s as a listing", async (code, reason) => {
       useKey();
-      routeDqs({
+      routeLookups({
         [`dbltest.com.${DQS}`]: ["127.0.1.2"],
-        [`any.example.${DQS}`]: ["127.255.255.251"],
+        [`any.example.${DQS}`]: [code],
       });
 
       const outcome = await queryDnsbls("any.example");
 
       expect(outcome.matches).toEqual([]);
-      expect(outcome.warnings).toContainEqual(
-        expect.stringContaining("did not accept this deployment's access key"),
-      );
+      expect(outcome.warnings).toContainEqual(expect.stringContaining(reason));
     });
 
     it("never leaks the key from a DNS error message", async () => {
       useKey();
-      resolve4Mock.mockImplementation((name: string) => {
-        if (name === "test.surbl.org.multi.surbl.org") {
-          return Promise.resolve(["127.0.0.126"]);
-        }
-        if (name === `dbltest.com.${DQS}`) {
-          return Promise.resolve(["127.0.1.2"]);
-        }
-        const error = new Error(`queryA ETIMEOUT ${name}`) as Error & {
-          code: string;
-        };
-        error.code = "ETIMEOUT";
-        return Promise.reject(error);
+      routeLookups({
+        [`dbltest.com.${DQS}`]: ["127.0.1.2"],
+        [`any.example.${DQS}`]: "ETIMEOUT",
       });
 
       const outcome = await queryDnsbls("any.example");
@@ -325,25 +275,10 @@ describe("queryDnsbls", () => {
       expect(JSON.stringify(outcome)).not.toContain(KEY);
     });
 
-    it("treats resolver-block sentinels on the DQS zone as unavailable", async () => {
-      useKey();
-      routeDqs({
-        [`dbltest.com.${DQS}`]: ["127.0.1.2"],
-        [`any.example.${DQS}`]: ["127.255.255.254"],
-      });
-
-      const outcome = await queryDnsbls("any.example");
-
-      expect(outcome.matches).toEqual([]);
-      expect(outcome.warnings).toContainEqual(
-        expect.stringContaining("Spamhaus DBL lookup failed"),
-      );
-    });
-
     it("trims the key and accepts up to the 63-character label limit", async () => {
       const longKey = "a".repeat(63);
       useKey(`  ${longKey}\n`);
-      routeLookups({});
+      routeLookups();
 
       await queryDnsbls("any.example");
 
@@ -351,7 +286,6 @@ describe("queryDnsbls", () => {
       expect(names).toContain(`dbltest.com.${longKey}.dbl.dq.spamhaus.net`);
 
       resolve4Mock.mockClear();
-      resetDnsblStateForTests();
       useKey("a".repeat(64));
       await queryDnsbls("any.example");
       const fallback = resolve4Mock.mock.calls.map(([name]) => String(name));
@@ -360,7 +294,7 @@ describe("queryDnsbls", () => {
 
     it("ignores a key that is not a single alphanumeric label", async () => {
       useKey("abc.evil.example");
-      routeLookups({});
+      routeLookups();
 
       await queryDnsbls("any.example");
 
@@ -373,26 +307,12 @@ describe("queryDnsbls", () => {
   it("retries a transiently failed self-test after a minute, not six hours", async () => {
     vi.useFakeTimers();
     try {
-      let spamhausUp = false;
-      resolve4Mock.mockImplementation((name: string) => {
-        if (name === "test.surbl.org.multi.surbl.org") {
-          return Promise.resolve(["127.0.0.126"]);
-        }
-        if (name === "dbltest.com.dbl.spamhaus.org" && spamhausUp) {
-          return Promise.resolve(["127.0.1.2"]);
-        }
-        if (name === "dbltest.com.dbl.spamhaus.org") {
-          const error = new Error("timeout") as Error & { code: string };
-          error.code = "ETIMEOUT";
-          return Promise.reject(error);
-        }
-        return nxdomain();
-      });
+      routeLookups({ "dbltest.com.dbl.spamhaus.org": "ETIMEOUT" });
 
       const first = await queryDnsbls("any.example");
       expect(first.warnings).toHaveLength(1);
 
-      spamhausUp = true;
+      routeLookups();
       vi.advanceTimersByTime(61_000);
       const second = await queryDnsbls("any.example");
       expect(second.warnings).toEqual([]);
@@ -406,7 +326,6 @@ describe("queryDnsbls", () => {
       expect(await queryDnsbls(address), address).toEqual({
         matches: [],
         warnings: [],
-        observations: [],
         answered: false,
       });
     }

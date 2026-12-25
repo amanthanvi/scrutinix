@@ -7,7 +7,7 @@ import { isSharedPlatformHost } from "@/lib/domain/shared-platforms";
 import type { ThreatFeedsData } from "@/lib/domain/types";
 import { simplifyUrlForMatching } from "@/lib/domain/url";
 import { checkFailureMessage } from "@/lib/server/client-error";
-import { asRecord, fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, assertOk, fetchWithTimeout } from "@/lib/server/http";
 import { parseAbuseChTimestamp } from "@/lib/server/providers/abuse-ch";
 import { queryDnsbls } from "@/lib/server/providers/dnsbl";
 import { checkOpenPhishFeed } from "@/lib/server/providers/openphish-feed";
@@ -93,7 +93,6 @@ export async function runThreatFeedsProvider(
   if (dnsblResult.status === "fulfilled") {
     matches.push(...dnsblResult.value.matches);
     warnings.push(...dnsblResult.value.warnings);
-    observations.push(...dnsblResult.value.observations);
   } else {
     warnings.push(feedFailureMessage(dnsblResult.reason, "DNSBL"));
   }
@@ -137,6 +136,45 @@ export async function runThreatFeedsProvider(
   };
 }
 
+/** One URLhaus lookup's listing, or null when it has none. */
+async function queryUrlhaus(
+  lookup: "url" | "host",
+  value: string,
+  signal?: AbortSignal,
+) {
+  const { URLHAUS_AUTH_KEY } = getEnv();
+  const response = await fetchWithTimeout(
+    `https://urlhaus-api.abuse.ch/v1/${lookup}/`,
+    {
+      method: "POST",
+      signal,
+      headers: {
+        accept: "application/json",
+        "content-type": "application/x-www-form-urlencoded",
+        ...(URLHAUS_AUTH_KEY ? { "Auth-Key": URLHAUS_AUTH_KEY } : {}),
+      },
+      body: new URLSearchParams({ [lookup]: value }),
+    },
+  );
+  assertOk(
+    response,
+    lookup === "url" ? "URLhaus lookup" : "URLhaus host lookup",
+  );
+
+  const payload = asRecord(await response.json());
+  if (payload?.query_status === "no_results") {
+    return null;
+  }
+  if (payload?.query_status !== "ok") {
+    // It answers 200 to a query it won't run ("invalid_url", "invalid_host").
+    throw new PublicError(
+      "lookup_failed",
+      "URLhaus didn't accept this lookup.",
+    );
+  }
+  return payload;
+}
+
 async function checkUrlhaus(
   url: string,
   signal?: AbortSignal,
@@ -144,44 +182,19 @@ async function checkUrlhaus(
   match: ThreatFeedsData["matches"][number] | null;
   noListingObservation: boolean;
 }> {
-  const env = getEnv();
-  const response = await fetchWithTimeout(
-    "https://urlhaus-api.abuse.ch/v1/url/",
-    {
-      method: "POST",
-      signal,
-      headers: {
-        accept: "application/json",
-        "content-type": "application/x-www-form-urlencoded",
-        ...(env.URLHAUS_AUTH_KEY ? { "Auth-Key": env.URLHAUS_AUTH_KEY } : {}),
-      },
-      body: new URLSearchParams({ url }),
-    },
-  );
-
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `URLhaus lookup failed with status ${response.status}.`,
-    );
-  }
-
-  const payload = asRecord(await response.json());
-  const queryStatus =
-    typeof payload?.query_status === "string" ? payload.query_status : null;
-  const urlStatus =
-    typeof payload?.url_status === "string" ? payload.url_status : null;
-  const threat = typeof payload?.threat === "string" ? payload.threat : null;
-  const listedAt = parseAbuseChTimestamp(payload?.date_added);
-
-  if (queryStatus === "ok") {
+  const listing = await queryUrlhaus("url", url, signal);
+  if (listing) {
+    const urlStatus =
+      typeof listing.url_status === "string" ? listing.url_status : null;
+    const threat = typeof listing.threat === "string" ? listing.threat : null;
+    const listedAt = parseAbuseChTimestamp(listing.date_added);
     return {
       match: {
-        feed: "urlhaus" as const,
+        feed: "urlhaus",
         matchedUrl: simplifyUrlForMatching(url),
         detail: urlhausUrlClause(threat, urlStatus),
-        confidence: "high" as const,
-        matchType: "url" as const,
+        confidence: "high",
+        matchType: "url",
         ...(listedAt ? { listedAt } : {}),
       },
       noListingObservation: false,
@@ -189,25 +202,12 @@ async function checkUrlhaus(
   }
 
   // Exact URL unknown; check whether the host itself carries listings.
-  if (queryStatus === "no_results") {
-    const hostMatch = await checkUrlhausHost(url, env.URLHAUS_AUTH_KEY, signal);
-    return {
-      match: hostMatch,
-      noListingObservation: hostMatch === null,
-    };
-  }
-
-  throw urlhausRefusal();
-}
-
-/** URLhaus answers 200 to a query it won't run ("invalid_url", "invalid_host"). */
-function urlhausRefusal() {
-  return new PublicError("lookup_failed", "URLhaus didn't accept this lookup.");
+  const hostMatch = await checkUrlhausHost(url, signal);
+  return { match: hostMatch, noListingObservation: hostMatch === null };
 }
 
 async function checkUrlhausHost(
   url: string,
-  authKey: string | undefined,
   signal?: AbortSignal,
 ): Promise<ThreatFeedsData["matches"][number] | null> {
   const hostname = new URL(url).hostname;
@@ -215,49 +215,19 @@ async function checkUrlhausHost(
   if (hostname.startsWith("[")) {
     return null;
   }
-  const response = await fetchWithTimeout(
-    "https://urlhaus-api.abuse.ch/v1/host/",
-    {
-      method: "POST",
-      signal,
-      headers: {
-        accept: "application/json",
-        "content-type": "application/x-www-form-urlencoded",
-        ...(authKey ? { "Auth-Key": authKey } : {}),
-      },
-      body: new URLSearchParams({ host: hostname }),
-    },
-  );
 
-  if (!response.ok) {
-    throw new PublicError(
-      "lookup_failed",
-      `URLhaus host lookup failed with status ${response.status}.`,
-    );
+  const listing = await queryUrlhaus("host", hostname, signal);
+  const urlCount = Number(listing?.url_count ?? 0);
+  if (!Number.isFinite(urlCount) || urlCount <= 0) {
+    return null;
   }
-
-  const payload = asRecord(await response.json());
-  const queryStatus =
-    typeof payload?.query_status === "string" ? payload.query_status : null;
-  const urlCount =
-    typeof payload?.url_count === "number"
-      ? payload.url_count
-      : Number(payload?.url_count ?? 0);
-
-  if (queryStatus === "ok" && Number.isFinite(urlCount) && urlCount > 0) {
-    return {
-      feed: "urlhaus",
-      matchedUrl: hostname,
-      detail: `lists ${countOf(urlCount, "malware link")} on this host`,
-      confidence: "medium",
-      matchType: "host",
-    };
-  }
-
-  if (queryStatus !== "ok" && queryStatus !== "no_results") {
-    throw urlhausRefusal();
-  }
-  return null;
+  return {
+    feed: "urlhaus",
+    matchedUrl: hostname,
+    detail: `lists ${countOf(urlCount, "malware link")} on this host`,
+    confidence: "medium",
+    matchType: "host",
+  };
 }
 
 /** The `detail` clause for an exact URLhaus listing (URLhaus is malware-only). */

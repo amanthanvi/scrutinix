@@ -1,6 +1,7 @@
 import { parse } from "tldts";
 import { describe, expect, it } from "vitest";
 
+import type { FeedMatch } from "@/lib/domain/feed-copy";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import {
   CONFIDENCE,
@@ -21,7 +22,6 @@ import type {
   PageContentFindings,
   RedirectData,
   SSLData,
-  ThreatFeedsData,
   VirusTotalData,
   WhoisData,
 } from "@/lib/domain/schemas";
@@ -95,8 +95,6 @@ const gsb =
       })),
     });
   };
-
-type FeedMatch = ThreatFeedsData["matches"][number];
 
 const feed =
   (match: Partial<FeedMatch> & Pick<FeedMatch, "feed">): Edit =>

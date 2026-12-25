@@ -1,5 +1,4 @@
-/** HTTP statuses that redirect; any other response's Location is ignored. */
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+import { REDIRECT_STATUSES } from "@/lib/domain/signal-severity";
 
 /**
  * A hop that redirects onto plain HTTP. A relative Location ("/b") is

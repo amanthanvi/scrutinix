@@ -1,4 +1,4 @@
-import type { ThreatFeedsData } from "@/lib/domain/schemas";
+import type { FeedMatch } from "@/lib/domain/feed-copy";
 import type { SignalResults } from "@/lib/domain/types";
 
 /**
@@ -16,8 +16,6 @@ export const VT_CONVICTION_ENGINES = 5;
 
 /** ThreatFox confidence (0-100) at which a listing counts as high confidence. */
 export const THREATFOX_HIGH_CONFIDENCE = 75;
-
-type FeedMatch = ThreatFeedsData["matches"][number];
 
 /**
  * Age of the VirusTotal analysis backing the verdict, in whole days, as of

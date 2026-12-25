@@ -13,7 +13,6 @@ vi.mock("@/lib/server/providers/dnsbl", () => ({
   queryDnsbls: vi.fn(async () => ({
     matches: [],
     warnings: [],
-    observations: [],
     answered: true,
   })),
 }));
@@ -24,7 +23,6 @@ beforeEach(() => {
   vi.mocked(queryDnsbls).mockResolvedValue({
     matches: [],
     warnings: [],
-    observations: [],
     answered: true,
   });
 });
@@ -210,7 +208,6 @@ describe("threat feed provider", () => {
         },
       ],
       warnings: [],
-      observations: [],
       answered: true,
     });
     stubThreatFeeds();
@@ -331,7 +328,6 @@ describe("threat feed provider", () => {
         },
       ],
       warnings: [],
-      observations: [],
       answered: true,
     });
 
@@ -351,7 +347,6 @@ describe("threat feed provider", () => {
       warnings: [
         "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
       ],
-      observations: [],
       answered: true,
     });
 
@@ -373,7 +368,6 @@ describe("threat feed provider", () => {
           "Spamhaus DBL lookups are unavailable from this runtime's DNS resolver.",
           "SURBL lookups are unavailable from this runtime's DNS resolver.",
         ],
-        observations: [],
         answered,
       });
     const failing = {

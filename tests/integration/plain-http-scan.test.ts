@@ -28,7 +28,6 @@ vi.mock("@/lib/server/providers/dnsbl", () => ({
   queryDnsbls: vi.fn(async () => ({
     matches: [],
     warnings: [],
-    observations: [],
   })),
 }));
 

@@ -2,23 +2,20 @@ import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { getEnv } from "@/lib/config/env";
-import { feedDisplayName } from "@/lib/domain/feed-copy";
-import type { ThreatFeedsData } from "@/lib/domain/types";
+import { feedDisplayName, type FeedMatch } from "@/lib/domain/feed-copy";
+import { errorCode } from "@/lib/server/http";
 import { logWarn } from "@/lib/server/logger";
-
-type FeedMatch = ThreatFeedsData["matches"][number];
 
 export interface DnsblOutcome {
   matches: FeedMatch[];
   warnings: string[];
-  observations: string[];
   /** At least one list gave a usable answer (listed or not) for this name. */
   answered: boolean;
 }
 
 interface DnsblZone {
   feed: "spamhaus-dbl" | "surbl";
-  zone: string;
+  zone: () => string;
   /** Documented test record that must return a listing for the zone to be trusted. */
   testRecord: string;
   describe: (
@@ -75,9 +72,7 @@ function spamhausZone(): string {
   return "dbl.spamhaus.org";
 }
 
-const ZONE_DEFINITIONS: Array<
-  Omit<DnsblZone, "zone"> & { zone: () => string }
-> = [
+const ZONES: DnsblZone[] = [
   {
     feed: "spamhaus-dbl",
     zone: spamhausZone,
@@ -119,7 +114,6 @@ const ZONE_DEFINITIONS: Array<
       const bits = codes
         .filter((code) => code.startsWith("127.0.0."))
         .map((code) => Number(code.split(".")[3]))
-        .filter((value) => Number.isFinite(value))
         .reduce((mask, value) => mask | value, 0);
 
       if (bits & 8) {
@@ -158,15 +152,6 @@ interface ZoneHealth {
 
 declare global {
   var __dnsblZoneHealth: Map<string, ZoneHealth> | undefined;
-}
-
-export function resetDnsblStateForTests() {
-  globalThis.__dnsblZoneHealth = undefined;
-  warnedMalformedKey = false;
-}
-
-function createResolver(): Resolver {
-  return new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
 }
 
 type LookupResult =
@@ -217,10 +202,7 @@ async function lookupZone(
     }
     return { status: "listed", codes };
   } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error
-        ? String((error as { code: unknown }).code)
-        : "";
+    const code = errorCode(error);
     if (code === "ENOTFOUND" || code === "ENODATA") {
       return { status: "clean" };
     }
@@ -240,15 +222,16 @@ async function lookupZone(
  */
 async function checkZoneHealth(
   resolver: Resolver,
-  zone: DnsblZone,
+  zone: string,
+  testRecord: string,
 ): Promise<ZoneHealth> {
   const health = (globalThis.__dnsblZoneHealth ??= new Map());
-  const cached = health.get(zone.zone);
+  const cached = health.get(zone);
   if (cached && Date.now() - cached.checkedAt < cached.ttlMs) {
     return cached;
   }
 
-  const result = await lookupZone(resolver, zone.testRecord, zone.zone);
+  const result = await lookupZone(resolver, testRecord, zone);
   const next: ZoneHealth = {
     checkedAt: Date.now(),
     healthy: result.status === "listed",
@@ -260,7 +243,7 @@ async function checkZoneHealth(
       ? { reason: result.reason }
       : {}),
   };
-  health.set(zone.zone, next);
+  health.set(zone, next);
   return next;
 }
 
@@ -271,7 +254,6 @@ export async function queryDnsbls(
   const outcome: DnsblOutcome = {
     matches: [],
     warnings: [],
-    observations: [],
     answered: false,
   };
 
@@ -284,16 +266,13 @@ export async function queryDnsbls(
     return outcome;
   }
 
-  const resolver = createResolver();
-  const zones: DnsblZone[] = ZONE_DEFINITIONS.map((definition) => ({
-    ...definition,
-    zone: definition.zone(),
-  }));
+  const resolver = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
 
   await Promise.all(
-    zones.map(async (zone) => {
-      const name = feedDisplayName(zone.feed);
-      const health = await checkZoneHealth(resolver, zone);
+    ZONES.map(async (list) => {
+      const name = feedDisplayName(list.feed);
+      const zone = list.zone();
+      const health = await checkZoneHealth(resolver, zone, list.testRecord);
       if (!health.healthy) {
         outcome.warnings.push(
           health.reason
@@ -303,7 +282,7 @@ export async function queryDnsbls(
         return;
       }
 
-      const result = await lookupZone(resolver, registrableDomain, zone.zone);
+      const result = await lookupZone(resolver, registrableDomain, zone);
 
       if (result.status === "unavailable") {
         outcome.warnings.push(`${name} lookup failed: ${result.reason}.`);
@@ -311,7 +290,7 @@ export async function queryDnsbls(
       }
 
       if (result.status === "listed") {
-        const described = zone.describe(result.codes);
+        const described = list.describe(result.codes);
         if (!described) {
           // Listed for something we can't name: not a match, nor clean.
           outcome.warnings.push(
@@ -320,7 +299,7 @@ export async function queryDnsbls(
           return;
         }
         outcome.matches.push({
-          feed: zone.feed,
+          feed: list.feed,
           matchedUrl: registrableDomain,
           detail: described.detail,
           confidence: described.confidence,
