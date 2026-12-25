@@ -6,6 +6,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { SIGNAL_COUNT } from "@/components/shared/scrutinix-types";
 import type { LinkParserStatus } from "@/hooks/use-link-anatomy";
 import { warmResultValidators } from "@/lib/client/result-validators";
+import { Button } from "@/components/ui/button";
 import { ScanNotice, linkWarning } from "@/components/scrutinix/input-panels";
 import { capitalize } from "@/lib/domain/copy";
 import { SHARE_MAX_AGE_WORDS } from "@/lib/domain/signal-signature";
@@ -35,15 +36,9 @@ import {
 } from "@/lib/domain/verdict-guidance";
 import { cn } from "@/lib/utils";
 
-/** Details section headings: secondary, but clearly headings. */
-const DETAIL_HEADING = "text-body font-semibold text-[var(--sx-text)]";
-
 /** Focus target when a stored result replaces the view or a scan lands. */
 export const VERDICT_HEADING_ID = "sx-verdict-heading";
 
-/**
- * The headline and its qualifications use the verdict's ink.
- */
 function bandStyle(verdict: Verdict | "pending"): CSSProperties {
   return {
     "--sx-band-fg": `var(--sx-${verdict}-fg)`,
@@ -52,22 +47,12 @@ function bandStyle(verdict: Verdict | "pending"): CSSProperties {
   } as CSSProperties;
 }
 
-/** Cancel while checking: a quiet button in the score's place. */
-const CANCEL_BUTTON =
-  "sx-btn-press text-body inline-flex min-h-11 items-center rounded-md px-[12px] font-medium";
-
-/** The shared scan and failed scan retry use the same space as their stand-ins. */
-const BAND_BUTTON =
-  "sx-btn-press text-body inline-flex min-h-12 items-center rounded-md px-5 font-semibold";
-
 /** Secondary text on the band: tinted from its hue, never plain gray. */
 const BAND_INK = "text-[var(--sx-band-ink)]";
 
-/** The neutral band's line for a link Scrutinix did not sign. */
 const UNVERIFIED_SHARE_LINE =
   "We can't confirm the result in this link came from Scrutinix. It may be old or edited, so we're not showing it.";
 
-/** The neutral band's line for a signed result past `SHARE_MAX_AGE`. */
 const EXPIRED_SHARE_LINE = `This shared result is more than ${SHARE_MAX_AGE_WORDS} old, so we're not showing it.`;
 
 /**
@@ -107,8 +92,6 @@ export function formatTimestamp(value: string, year?: "numeric"): string {
  * Every state renders the same element tree, so the heading node
  * survives the switch from "Checking" to the verdict and a focused heading
  * keeps focus when the result lands.
- *
- * The address directly below the verdict carries the registered domain.
  *
  * `room` marks a scan's band (Checking, the address check, and the verdict
  * it lands as). It holds the room the tallest verdict that can still land
@@ -182,13 +165,8 @@ const HELD = {
   ],
 };
 
-/**
- * Every word a scan's band can show. At a larger text size on a narrow
- * phone one word can wrap where another doesn't ("Checking" onto two lines,
- * "Safe" on one), so the band's own word slot holds the tallest of them
- * (`.sx-band-word`): the word and the instruction under it never move when
- * the verdict replaces "Checking".
- */
+/** At a larger text size one word can wrap where another doesn't, so
+ * `.sx-band-word` holds the tallest of these. */
 function wordsOf(outcomes: BandOutcomes): string[] {
   const { beside, across } = bandSays(outcomes);
   return [...beside.words, ...HELD.words, ...across.words];
@@ -206,8 +184,8 @@ function BandRoom({ outcomes }: { outcomes: BandOutcomes }) {
         />
       </p>
       <div className="sx-slot sx-note-room">
-        <span data-stand-in="Cancel scan" className={CANCEL_BUTTON} />
-        <span data-stand-in="Try again" className={BAND_BUTTON} />
+        <span data-stand-in="Cancel scan" className="sx-button" />
+        <span data-stand-in="Try again" className="sx-button" />
         <StandIns texts={across.notes} className="sx-band-line" />
       </div>
     </div>
@@ -286,14 +264,8 @@ export function VerdictScore({
   );
 }
 
-/**
- * The band before there is a verdict to state: "Checking" in soft ink on
- * the neutral surface and a progress line, in a band holding the room the
- * verdict will take (`room`), so the verdict changes the band's tone in
- * place rather than growing it. Called as a function, not rendered as a
- * component, so the root stays a `Band` and the heading node (and its
- * focus) survives.
- */
+/** Called as a function, not rendered as a component, so the root stays a
+ * `Band` and the heading node keeps its focus. */
 function heldBand({
   label,
   line,
@@ -325,7 +297,6 @@ function heldBand({
   );
 }
 
-/** The primary action for a shared link or a failed scan. */
 function BandButton({
   onClick,
   label,
@@ -338,20 +309,16 @@ function BandButton({
   describedBy?: string;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="primary"
       onClick={onClick}
       onPointerEnter={warmResultValidators}
       onFocus={warmResultValidators}
       aria-describedby={describedBy}
-      className={cn(
-        BAND_BUTTON,
-        "bg-[var(--sx-button)] text-[var(--sx-button-fg)] hover:bg-[var(--sx-button-hover)]",
-        className,
-      )}
+      className={className}
     >
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -398,7 +365,6 @@ function useRoom(phase: string | null, known: BandOutcomes): BandOutcomes {
       };
   if (
     held.phase !== phase ||
-    held.room.mismatch !== room.mismatch ||
     held.room.lookAlike !== room.lookAlike ||
     held.room.unconfirmed !== room.unconfirmed
   ) {
@@ -428,11 +394,6 @@ interface VerdictBandProps {
   /** Look-alike domain from the link anatomy; hedges Safe and Unknown. */
   impersonates?: string | null;
   mismatch?: string | null;
-  /**
-   * Whether `impersonates` is final. A Safe result holds in the Checking
-   * state while it is "pending" and reads "Unconfirmed" if it "failed";
-   * every other verdict shows at once.
-   */
   addressCheck?: LinkParserStatus;
   /**
    * The questions or rows below state the evidence, so the "because" line
@@ -446,9 +407,6 @@ interface VerdictBandProps {
   onRetry?: () => void;
 }
 
-/**
- * The verdict sets the headline color. Only scored results show a number.
- */
 export function VerdictBand({
   result,
   isStreaming,
@@ -477,26 +435,15 @@ export function VerdictBand({
       label: "Scanning URL",
       room,
       aside: onCancelScan ? (
-        <button
-          type="button"
-          onClick={onCancelScan}
-          className={cn(
-            "sx-band-aside",
-            CANCEL_BUTTON,
-            "text-[var(--sx-text-muted)] hover:bg-[var(--sx-subtle)] hover:text-[var(--sx-text)]",
-          )}
-        >
+        <Button size="sm" onClick={onCancelScan} className="sx-band-aside">
           Cancel scan
-        </button>
+        </Button>
       ) : null,
       line: `${completedSignals} of ${SIGNAL_COUNT} checks finished`,
     });
   }
 
   if (!result && sharedSnapshot) {
-    // Snapshots carry no score, so no meter is shown. The instruction is
-    // worded from the basis the server signed with the verdict, as the
-    // sender's band was; a snapshot without one keeps the hedged forms.
     const guidance = getSharedGuidance(sharedSnapshot, impersonates);
     const word = verdictWord({ verdict: sharedSnapshot.verdict, impersonates });
     return (
@@ -504,10 +451,7 @@ export function VerdictBand({
         label={`Scan result: ${word}`}
         tone={guidance.tone}
         heading={
-          <span
-            key={`shared-${sharedSnapshot.verdict}`}
-            className="sx-band-arrive"
-          >
+          <span key="shared" className="sx-band-arrive">
             {word}
           </span>
         }
@@ -584,18 +528,9 @@ export function VerdictBand({
 
   const threatInfo = result.threatInfo;
   const addressUnchecked = addressCheck === "failed";
-  const guidance = getVerdictGuidance({
-    ...result,
-    impersonates,
-    mismatch,
-    addressUnchecked,
-  });
-  const word = verdictWord({
-    verdict: result.verdict,
-    impersonates,
-    mismatch,
-    addressUnchecked,
-  });
+  const shown = { ...result, impersonates, mismatch, addressUnchecked };
+  const guidance = getVerdictGuidance(shown);
+  const word = verdictWord(shown);
   const [route, host, tail] = destinationNotice(result) ?? [];
   const caveat = getCoverageCaveat(result, Boolean(route));
   // A specific coverage or redirect warning beats a generic Safe
@@ -658,10 +593,34 @@ export function VerdictBand({
   );
 }
 
-/**
- * The full reasoning, closed by default: what we found, what to do,
- * caveats, why this confidence, and scan metadata.
- */
+function DetailList({
+  title,
+  items,
+  muted = false,
+}: {
+  title: string;
+  items: readonly string[];
+  muted?: boolean;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h3 className="text-body font-semibold text-[var(--sx-text)]">{title}</h3>
+      <ul
+        role="list"
+        className={cn(
+          "mt-1.5 space-y-1",
+          muted ? "text-[var(--sx-text-muted)]" : "text-[var(--sx-text)]",
+        )}
+      >
+        {items.map((item, index) => (
+          <li key={`${index}-${item}`}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function VerdictDetails({
   result,
   impersonates = null,
@@ -672,35 +631,19 @@ export function VerdictDetails({
   /** Look-alike domain from the link anatomy; hedges "What to do". */
   impersonates?: string | null;
   mismatch?: string | null;
-  /** As on the band: "failed" states the checks' own verdict and score. */
   addressCheck?: LinkParserStatus;
 }) {
   const addressUnchecked = addressCheck === "failed";
   const threatInfo = result.threatInfo;
   const confidenceLabel = threatInfo?.confidenceLabel ?? "low";
-  const reasons = threatInfo?.hasPositiveEvidence
-    ? (threatInfo?.reasons ?? [])
-    : [];
-  const recommendations = getVerdictRecommendations({
-    ...result,
-    impersonates,
-    mismatch,
-  });
+  const reasons = threatInfo?.hasPositiveEvidence ? threatInfo.reasons : [];
+  const shown = { ...result, impersonates, mismatch, addressUnchecked };
+  const recommendations = getVerdictRecommendations(shown);
   const limitations = threatInfo?.limitations ?? [];
-  const confidenceReasons = getConfidenceReasons({
-    ...result,
-    impersonates,
-    mismatch,
-    addressUnchecked,
-  });
+  const confidenceReasons = getConfidenceReasons(shown);
   // A Safe look-alike's band says "Look-alike" with no score (an unchecked
   // one "Unconfirmed"); its own verdict and score are stated here.
-  const underlying = getUnderlyingVerdictNote({
-    ...result,
-    impersonates,
-    mismatch,
-    addressUnchecked,
-  });
+  const underlying = getUnderlyingVerdictNote(shown);
   const metadata = result.metadata;
   const evidenceAt = metadata?.checkedAt || metadata?.completedAt;
   const completed = Object.values(result.signals).filter(
@@ -745,61 +688,20 @@ export function VerdictDetails({
           <p className="text-[var(--sx-text)]">{underlying}</p>
         ) : null}
 
-        {reasons.length > 0 ? (
-          <div>
-            <h3 className={DETAIL_HEADING}>What we found</h3>
-            <ul role="list" className="mt-1.5 space-y-1 text-[var(--sx-text)]">
-              {reasons.map((reason, index) => (
-                <li key={`${index}-${reason}`}>{reason}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {recommendations.length > 0 ? (
-          <div>
-            <h3 className={DETAIL_HEADING}>What to do</h3>
-            <ul role="list" className="mt-1.5 space-y-1 text-[var(--sx-text)]">
-              {recommendations.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {limitations.length > 0 ? (
-          <div>
-            <h3 className={DETAIL_HEADING}>Caveats</h3>
-            <ul
-              role="list"
-              className="mt-1.5 space-y-1 text-[var(--sx-text-muted)]"
-            >
-              {limitations.map((item, index) => (
-                <li key={`${index}-${item}`}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {confidenceReasons.length > 0 ? (
-          <div>
-            <h3 className={DETAIL_HEADING}>
-              {/* A look-alike's (or unconfirmed) band claims no confidence;
-                  this is the checks' own. */}
-              {underlying
-                ? `Why the checks have ${confidenceLabel} confidence`
-                : `Why ${confidenceLabel} confidence`}
-            </h3>
-            <ul
-              role="list"
-              className="mt-1.5 space-y-1 text-[var(--sx-text-muted)]"
-            >
-              {confidenceReasons.slice(0, 4).map((item, index) => (
-                <li key={`${index}-${item}`}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        <DetailList title="What we found" items={reasons} />
+        <DetailList title="What to do" items={recommendations} />
+        <DetailList title="Caveats" items={limitations} muted />
+        <DetailList
+          // A look-alike's (or unconfirmed) band claims no confidence; this
+          // is the checks' own.
+          title={
+            underlying
+              ? `Why the checks have ${confidenceLabel} confidence`
+              : `Why ${confidenceLabel} confidence`
+          }
+          items={confidenceReasons.slice(0, 4)}
+          muted
+        />
 
         {result.verdict !== "error" ? (
           <Link

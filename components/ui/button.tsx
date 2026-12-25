@@ -25,6 +25,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      type="button"
       data-slot="button"
       data-variant={variant}
       data-size={size}

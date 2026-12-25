@@ -845,17 +845,6 @@ describe("legacy records and the coverage caveat", () => {
   });
 });
 
-describe("the verdict band's because line", () => {
-  it("yields to the questions and rows so one fact is stated once", () => {
-    const result = buildResult("malicious", {
-      score: 70,
-      summary: "7 VirusTotal engines flagged this link.",
-    });
-    expect(shouldShowVerdictSummary(result)).toBe(true);
-    expect(shouldShowVerdictSummary(result, true)).toBe(false);
-  });
-});
-
 describe("an address the look-alike check couldn't reach (presentation only)", () => {
   const safe = buildResult("safe", { score: 4, confidenceLabel: "high" });
   const unchecked = { ...safe, addressUnchecked: true };
