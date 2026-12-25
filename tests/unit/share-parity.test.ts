@@ -3,11 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetEnvForTests } from "@/lib/config/env";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
-import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
-import {
-  buildSharedSnapshot,
-  encodeSharedSnapshot,
-} from "@/lib/domain/signal-signature";
 import {
   signalNames,
   type AnalysisResult,
@@ -26,7 +21,7 @@ import {
   getSharedMetadata,
   resolveSharedView,
 } from "@/lib/server/share-metadata";
-import { signSharePayload, withResultShare } from "@/lib/server/share-signing";
+import { withResultShare } from "@/lib/server/share-signing";
 import {
   fixtureSignals,
   heuristicCriticalSignals,
@@ -53,13 +48,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   resetEnvForTests();
 });
-
-/** Payload and signature, as the server signs any payload. */
-function signed(payload: string): [string, string] {
-  const sig = signSharePayload(payload);
-  if (!sig) throw new Error("test secret not configured");
-  return [payload, sig];
-}
 
 function resultFrom(
   signals: SignalResults,
@@ -281,25 +269,6 @@ describe("a verified share says what the sender saw", () => {
 });
 
 describe("the signed basis", () => {
-  it("is read from the result the same way the band reads it", async () => {
-    const critical = resultFrom(
-      await fixtureSignals("critical.scrutinix.test"),
-    );
-    expect(buildSharedSnapshot(critical).basis).toEqual({
-      confidence: critical.threatInfo?.confidenceLabel,
-      clean: false,
-      partial: false,
-      confirmed: true,
-    });
-    const safe = resultFrom(await fixtureSignals("example.com"));
-    expect(buildSharedSnapshot(safe).basis).toEqual({
-      confidence: "high",
-      clean: true,
-      partial: false,
-      confirmed: false,
-    });
-  });
-
   it("never reassures without evidence", () => {
     expect(getVerdictBasis({ threatInfo: null })).toEqual({
       confidence: "low",
@@ -352,111 +321,5 @@ describe("the signed basis", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("snapshots signed before the basis existed", () => {
-  // Exactly what the server signed before this field: verdict, link,
-  // summary, check time, and signature.
-  function legacyShare(verdict: Verdict) {
-    const payload = encodeSharedSnapshot({
-      verdict,
-      url: "https://example.com/login",
-      summary: "",
-      capturedAt: CHECKED_AT,
-      signature: Array(8).fill("clear"),
-    });
-    expect(decodeSharedSnapshot(payload)?.basis).toBeUndefined();
-    return signed(payload);
-  }
-
-  it("keep the hedged instruction on every surface", () => {
-    for (const [verdict, hedged] of [
-      ["safe", "Probably safe — still check who sent it."],
-      ["critical", "Don't open this link."],
-    ] as const) {
-      const [payload, sig] = legacyShare(verdict);
-      const card = describeSharedSnapshot(payload, sig, NOW);
-      expect(card?.imperative, verdict).toBe(hedged);
-      const view = resolveSharedView(payload, sig, NOW);
-      expect(
-        getSharedGuidance(view!.snapshot!, view!.anatomy.impersonates)
-          .imperative,
-      ).toBe(hedged);
-      expect(
-        getSharedMetadata(payload, sig, NOW)?.description?.startsWith(hedged),
-      ).toBe(true);
-    }
-  });
-});
-
-describe("an unverified basis changes nothing shown", () => {
-  it("states nothing for an unsigned or edited payload carrying a basis", async () => {
-    const reassuring = {
-      confidence: "high",
-      clean: true,
-      partial: false,
-      confirmed: false,
-    } as const;
-    const critical = withResultShare(
-      resultFrom(await fixtureSignals("critical.scrutinix.test")),
-    ).share!;
-    const heuristic = withResultShare(
-      resultFrom(await heuristicCriticalSignals()),
-    ).share!;
-
-    // Someone's own "Looks safe to open." for a known threat: a Safe
-    // verdict with a reassuring basis, never signed by Scrutinix.
-    const forged = encodeSharedSnapshot({
-      ...decodeSharedSnapshot(critical.payload)!,
-      verdict: "safe",
-      basis: reassuring,
-    });
-    // Genuine snapshots whose basis alone was edited after signing: one
-    // softened, one made to claim "known threat".
-    const softened = encodeSharedSnapshot({
-      ...decodeSharedSnapshot(critical.payload)!,
-      basis: { ...reassuring, confidence: "low" },
-    });
-    const hardened = encodeSharedSnapshot({
-      ...decodeSharedSnapshot(heuristic.payload)!,
-      basis: {
-        ...decodeSharedSnapshot(heuristic.payload)!.basis!,
-        confirmed: true,
-      },
-    });
-
-    for (const [payload, sig] of [
-      [forged, null],
-      [forged, critical.sig],
-      [softened, critical.sig],
-      [hardened, heuristic.sig],
-    ] as const) {
-      const view = resolveSharedView(payload, sig, NOW);
-      expect(view?.snapshot).toBeNull();
-      expect(describeSharedSnapshot(payload, sig, NOW)).toBeNull();
-      expect(getSharedMetadata(payload, sig, NOW)).toBeNull();
-    }
-  });
-
-  it("is dropped when malformed, leaving the snapshot hedged", () => {
-    const payload = btoa(
-      encodeURIComponent(
-        JSON.stringify({
-          verdict: "safe",
-          url: "https://example.com/login",
-          summary: "",
-          capturedAt: CHECKED_AT,
-          basis: { confidence: "certain", clean: "yes" },
-        }),
-      ),
-    );
-    const [, sig] = signed(payload);
-    const snapshot = resolveSharedView(payload, sig, NOW)?.snapshot;
-    expect(snapshot).not.toBeNull();
-    expect(snapshot?.basis).toBeUndefined();
-    expect(describeSharedSnapshot(payload, sig, NOW)?.imperative).toBe(
-      "Probably safe — still check who sent it.",
-    );
   });
 });

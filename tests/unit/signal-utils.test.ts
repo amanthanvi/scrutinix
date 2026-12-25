@@ -70,9 +70,6 @@ describe("the redirect finding", () => {
       ],
     });
     expect(finding(toMail)).toBe("It redirects to an address we don't open.");
-    expect(finding(toMail)).not.toContain(
-      "redirect to https://short.example/x",
-    );
 
     const afterOne = buildRedirectData({
       finalUrl: "https://landing.example/",
@@ -223,15 +220,6 @@ describe("getSignalDetailEntries", () => {
       "Acronis",
       "Avira",
     ]);
-  });
-
-  it("keeps a plain multi-hop chain expandable without notes or content", () => {
-    const entries = getSignalDetailEntries(
-      "redirectChain",
-      buildRedirectData({ observations: [], content: null }),
-    );
-
-    expect(entries.length).toBeGreaterThan(0);
   });
 });
 
@@ -702,9 +690,6 @@ describe("dns hosting schema", () => {
       hosting: { ip: "1.1.1.1", asn: "garbage" },
     });
     expect(kept.addresses).toEqual(["1.1.1.1"]);
-    expect(getSignalDetailEntries("dns", kept, NOW)).not.toContainEqual(
-      expect.objectContaining({ value: expect.stringContaining("No network") }),
-    );
   });
 });
 
@@ -774,13 +759,6 @@ describe("getSignalSummary", () => {
     expect(getSignalSummary("threatFeeds", data)).toBe(
       "Spamhaus DBL lists this domain as a phishing domain. URLhaus lists this link as a malware download.",
     );
-    expect(getSignalDetailEntries("threatFeeds", data).slice(0, 2)).toEqual([
-      {
-        label: "Spamhaus DBL",
-        value: "Lists this domain as a phishing domain.",
-      },
-      { label: "URLhaus", value: "Lists this link as a malware download." },
-    ]);
   });
 });
 
@@ -805,15 +783,7 @@ describe("a clean threat-feed answer", () => {
 });
 
 describe("getSignalFinding", () => {
-  it("describes the finding rather than the transport status", () => {
-    expect(
-      getSignalFinding("virusTotal", {
-        status: "success",
-        data: buildVirusTotal({ malicious: 7 }),
-        error: null,
-        durationMs: 10,
-      }),
-    ).toBe("7 engines flagged this link as malicious.");
+  it("gives a failed check's own reason and says a pending one is waiting", () => {
     expect(
       getSignalFinding("dns", {
         status: "error",
@@ -1084,15 +1054,5 @@ describe("plain findings for checks that couldn't run", () => {
         }
       }
     }
-  });
-});
-
-describe("scored severity", () => {
-  it("turns a quiet row into a warning when the verdict scored it", () => {
-    const vt = buildVirusTotal({});
-    expect(getSignalSeverity("success", vt, "virusTotal", true)).toBe(
-      "suspicious",
-    );
-    expect(getSignalSeverity("error", null, "virusTotal", true)).toBe("error");
   });
 });

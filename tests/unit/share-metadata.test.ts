@@ -64,7 +64,6 @@ describe("getSharedMetadata", () => {
     expect(metadata?.title).toBe(
       "Look-alike of paypal.com: secure-login.xyz — Scrutinix",
     );
-    expect(metadata?.title).not.toMatch(/^Safe/);
     expect(metadata?.openGraph?.title).not.toMatch(/^Safe/);
     expect(metadata?.twitter?.title).not.toMatch(/^Safe/);
     expect(metadata?.openGraph?.images).toEqual([
@@ -82,9 +81,6 @@ describe("getSharedMetadata", () => {
     // description states the real owner once.
     expect(metadata?.description).toBe(
       "Don't sign in or enter details here. This link belongs to secure-login.xyz, not paypal.com.",
-    );
-    expect(metadata?.description).toMatch(
-      /belongs to secure-login\.xyz, not paypal\.com/,
     );
   });
 

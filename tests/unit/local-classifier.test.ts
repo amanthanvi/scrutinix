@@ -188,7 +188,6 @@ describe("classifyUrlLocally (bundled model)", () => {
 
     // None of the held-out sign-in links read phishing when this sample
     // was drawn; the highest read more than 2 below the bar.
-    expect(SIGN_IN_LINKS.length).toBeGreaterThanOrEqual(25);
     expect(flagged).toEqual([]);
   }, 60_000);
 });

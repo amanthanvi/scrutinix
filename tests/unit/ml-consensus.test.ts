@@ -4,99 +4,42 @@ import { classifyConsensus } from "@/lib/domain/ml-consensus";
 import { buildThreatAssessment } from "@/lib/domain/verdict";
 import { createPendingSignalResults } from "@/lib/domain/types";
 
+const structure = (label: "benign" | "risky" | "malicious", score: number) => ({
+  label,
+  score,
+  reasons: ["The URL targets a literal IP address instead of a domain."],
+  model: "lexical-heuristic",
+});
+const model = (label: "benign" | "malicious", score: number) => ({
+  label,
+  score,
+  reasons: [
+    `The link pattern model read this link as ${label === "benign" ? "normal" : "phishing"}.`,
+  ],
+  model: "urlbert-tiny-v4-phishing-q8",
+});
+
 describe("classifyConsensus", () => {
-  it("floors ensemble risk when the transformer is benign but lexical is malicious", () => {
-    const result = classifyConsensus(
-      {
-        label: "benign",
-        score: 0.9,
-        reasons: ["Transformer model predicted benign."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      },
-      {
-        label: "malicious",
-        score: 0.8,
-        reasons: ["Literal IP and script path."],
-        model: "lexical-heuristic",
-      },
-    );
-
-    expect(result.label).toBe("malicious");
-    expect(result.score).toBeGreaterThanOrEqual(0.74);
-    expect(result.reasons.join(" ")).toMatch(
-      /risk was raised to match the structure/i,
-    );
-    expect(result.reasons.join(" ")).not.toMatch(
-      /disagreed, so this result is less certain/i,
-    );
-  });
-
-  it("floors ensemble risk when the transformer is benign but lexical is risky with meaningful score", () => {
-    const result = classifyConsensus(
-      {
-        label: "benign",
-        score: 0.7,
-        reasons: ["Transformer model predicted benign."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      },
-      {
-        label: "risky",
-        score: 0.52,
-        reasons: ["Structural cues."],
-        model: "lexical-heuristic",
-      },
-    );
-
-    expect(result.label).toBe("risky");
-    expect(result.score).toBeGreaterThanOrEqual(0.38);
-    expect(result.reasons.join(" ")).toMatch(
-      /risk was raised to match the structure/i,
-    );
-  });
-
-  it("does not elevate when transformer and lexical both agree on benign", () => {
-    const result = classifyConsensus(
-      {
-        label: "benign",
-        score: 0.6,
-        reasons: ["Transformer model predicted benign."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      },
-      {
-        label: "benign",
-        score: 0.08,
-        reasons: ["No suspicious lexical patterns were found."],
-        model: "lexical-heuristic",
-      },
-    );
-
-    expect(result.label).toBe("benign");
-    expect(result.reasons.join(" ")).toMatch(/structure checks agreed/i);
-  });
-
-  it("uses reduced-certainty wording when models disagree without the benign-transformer lexical boost", () => {
-    const result = classifyConsensus(
-      {
-        label: "malicious",
-        score: 0.85,
-        reasons: ["Transformer model predicted malicious."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      },
-      {
-        label: "benign",
-        score: 0.1,
-        reasons: ["No suspicious lexical patterns were found."],
-        model: "lexical-heuristic",
-      },
-    );
-
-    expect(result.reasons.join(" ")).toMatch(
-      /disagreed, so this result is less certain/i,
-    );
-    expect(result.reasons.join(" ")).not.toMatch(
-      /risk was raised to match the structure/i,
-    );
-  });
+  it.each([
+    ["benign", 0.9, "malicious", 0.8, "malicious", 0.74, "risk was raised"],
+    ["benign", 0.7, "risky", 0.52, "risky", 0.38, "risk was raised"],
+    ["benign", 0.6, "benign", 0.08, "benign", 0, "checks agreed"],
+    ["malicious", 0.85, "benign", 0.1, "risky", 0.38, "less certain"],
+  ] as const)(
+    "reads a %s model (%d) beside %s structure (%d) as %s",
+    (modelLabel, modelScore, label, score, expected, atLeast, note) => {
+      const result = classifyConsensus(
+        model(modelLabel, modelScore),
+        structure(label, score),
+      );
+      expect(result.label).toBe(expected);
+      expect(result.score).toBeGreaterThanOrEqual(atLeast);
+      const notes = ["risk was raised", "checks agreed", "less certain"];
+      expect(
+        notes.filter((text) => result.reasons.join(" ").includes(text)),
+      ).toEqual([note]);
+    },
+  );
 
   it("returns the lexical finding untouched when no transformer result exists", () => {
     const lexical = {
@@ -115,18 +58,8 @@ describe("classifyConsensus", () => {
   it.each([0.74, 0.75, 0.76, 0.77, 0.95])(
     "keeps structure that reads malicious at %s Suspicious when the model reads the link as normal",
     (score) => {
-      const transformerModel = {
-        label: "benign" as const,
-        score: 0.59,
-        reasons: ["The link pattern model read this link as normal."],
-        model: "urlbert-tiny-v4-phishing-q8",
-      };
-      const lexicalModel = {
-        label: "malicious" as const,
-        score,
-        reasons: ["The URL targets a literal IP address instead of a domain."],
-        model: "lexical-heuristic",
-      };
+      const transformerModel = model("benign", 0.59);
+      const lexicalModel = structure("malicious", score);
       const consensus = classifyConsensus(transformerModel, lexicalModel);
       expect(consensus.label).toBe("malicious");
 
@@ -161,24 +94,6 @@ describe("classifyConsensus", () => {
 });
 
 describe("classifyConsensus with the model's score as a distance from its bar", () => {
-  const structure = (
-    label: "benign" | "risky" | "malicious",
-    score: number,
-  ) => ({
-    label,
-    score,
-    reasons: ["The URL targets a literal IP address instead of a domain."],
-    model: "lexical-heuristic",
-  });
-  const model = (label: "benign" | "malicious", score: number) => ({
-    label,
-    score,
-    reasons: [
-      `The link pattern model read this link as ${label === "benign" ? "normal" : "phishing"}.`,
-    ],
-    model: "urlbert-tiny-v4-phishing-q8",
-  });
-
   it("never scores a model flag below the structure checks alone", () => {
     // A flag just past the bar has a score near 0.5. Before the floor
     // applied to flags too, agreeing with risky structure scored less
