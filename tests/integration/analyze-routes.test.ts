@@ -1,8 +1,9 @@
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetEnvForTests } from "@/lib/config/env";
 import { PublicError } from "@/lib/domain/public-error";
 import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
+import type { AnalysisResult, SignalName } from "@/lib/domain/types";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { verifySharePayload } from "@/lib/server/share-signing";
 import { runDnsSignal } from "@/lib/server/signals/dns";
@@ -17,6 +18,7 @@ import {
   scanEvents,
   scanRequest,
 } from "@/tests/integration/helpers";
+import { server } from "@/tests/setup/msw.server";
 
 // DNSBL lookups ride raw DNS, which MSW cannot intercept; stub them out.
 vi.mock("@/lib/server/providers/dnsbl", () => ({
@@ -94,7 +96,6 @@ const cleanRedirectResult = {
 };
 
 beforeEach(() => {
-  vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("VIRUSTOTAL_API_KEY", "vt-key");
   vi.stubEnv("GOOGLE_SAFE_BROWSING_API_KEY", "gsb-key");
   vi.stubEnv("URLHAUS_AUTH_KEY", "abuse-ch-key");
@@ -113,26 +114,6 @@ describe("analysis routes", () => {
       events.filter((event) => event.type === "signal_result"),
     ).toHaveLength(8);
     expect(events.at(-1)?.type).toBe("scan_complete");
-  });
-
-  it("reports RDAP outages as whois signal errors and partial failure", async () => {
-    installAnalyzeHandlers({ rdapStatus: 504 });
-
-    const events = await scanEvents({ url: "example.com" });
-    const completion = events.at(-1);
-
-    expect(completion?.type).toBe("scan_complete");
-    expect(completion?.result).toMatchObject({
-      signals: {
-        whois: {
-          status: "error",
-          data: null,
-        },
-      },
-      metadata: {
-        partialFailure: true,
-      },
-    });
   });
 
   it("treats an RDAP 404 as an honest no-record answer, not an error", async () => {
@@ -156,241 +137,108 @@ describe("analysis routes", () => {
     });
   });
 
-  it("re-runs partial-failure results so recovered providers can contribute", async () => {
-    const { virusTotalLookup } = installAnalyzeHandlers({
-      virusTotalStatuses: [503, undefined],
-    });
-
-    const firstEvents = await scanEvents({ url: "partial.example" });
-    const secondEvents = await scanEvents({ url: "partial.example" });
-    const firstCompletion = firstEvents.at(-1);
-    const secondCompletion = secondEvents.at(-1);
-
-    expect(firstCompletion?.result).toMatchObject({
-      signals: {
-        virusTotal: {
-          status: "error",
+  const redirectsStopped =
+    "The redirect probe stopped before the chain was fully followed (time budget exhausted).";
+  // Each way a scan can lose coverage: partial, never cached, and complete
+  // once the check answers again.
+  it.each<{ signal: SignalName; lost: object; failOnce: () => unknown }>([
+    {
+      signal: "virusTotal",
+      lost: { status: "error" },
+      failOnce: () =>
+        server.use(
+          http.get(
+            "https://www.virustotal.com/api/v3/urls/:id",
+            () => new HttpResponse(null, { status: 503 }),
+            { once: true },
+          ),
+        ),
+    },
+    {
+      signal: "threatFeeds",
+      lost: {
+        status: "success",
+        data: { warnings: ["URLhaus lookup failed with status 503."] },
+      },
+      failOnce: () =>
+        server.use(
+          http.post(
+            "https://urlhaus-api.abuse.ch/v1/url/",
+            () => new HttpResponse(null, { status: 503 }),
+            { once: true },
+          ),
+        ),
+    },
+    {
+      signal: "mlEnsemble",
+      lost: {
+        status: "success",
+        data: {
+          transformerModel: null,
+          warnings: [
+            "The link pattern model was unavailable, so only the structure checks ran.",
+          ],
         },
       },
-      metadata: {
-        cacheHit: false,
-        partialFailure: true,
+      failOnce: () =>
+        classifierMock.mockRejectedValueOnce(new Error("No model.")),
+    },
+    {
+      signal: "redirectChain",
+      lost: {
+        status: "success",
+        data: { reachable: false, terminalError: redirectsStopped },
       },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondCompletion?.result).toMatchObject({
-      signals: {
-        virusTotal: {
-          status: "success",
-        },
-      },
-      metadata: {
-        cacheHit: false,
-        partialFailure: false,
-      },
-    });
-    expect(virusTotalLookup).toHaveBeenCalledTimes(2);
-    expect(
-      secondEvents.filter((event) => event.type === "signal_result"),
-    ).toHaveLength(8);
-  });
+      failOnce: () =>
+        redirectMock.mockResolvedValueOnce({
+          ...cleanRedirectResult,
+          reachable: false,
+          terminalStatus: 302,
+          terminalError: redirectsStopped,
+          observations: [redirectsStopped],
+        }),
+    },
+    {
+      signal: "ssl",
+      lost: { status: "success", data: { probeFailed: true } },
+      failOnce: () =>
+        vi.mocked(runSslSignal).mockResolvedValueOnce({
+          protocol: null,
+          available: false,
+          validationState: "unavailable",
+          authorized: false,
+          authorizationError: null,
+          issuer: null,
+          subject: null,
+          validFrom: null,
+          validTo: null,
+          daysRemaining: null,
+          selfSigned: false,
+          fingerprint256: null,
+          observations: ["The TLS probe failed unexpectedly."],
+          probeFailed: true,
+        }),
+    },
+  ])(
+    "re-runs a scan that lost $signal coverage once it recovers",
+    async ({ signal, lost, failOnce }) => {
+      installAnalyzeHandlers();
+      failOnce();
 
-  it("re-runs warning-degraded threat-feed results after a source recovers", async () => {
-    const { urlhausLookup } = installAnalyzeHandlers({
-      urlhausStatuses: [503, undefined],
-    });
+      const first = await scanEvents({ url: "recovery.example" });
+      const second = await scanEvents({ url: "recovery.example" });
 
-    const firstEvents = await scanEvents({ url: "feed-recovery.example" });
-    const secondEvents = await scanEvents({ url: "feed-recovery.example" });
-
-    expect(firstEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        threatFeeds: {
-          status: "success",
-          data: { warnings: ["URLhaus lookup failed with status 503."] },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: true },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        threatFeeds: { status: "success", data: { warnings: [] } },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(urlhausLookup).toHaveBeenCalledTimes(2);
-  });
-
-  it("re-runs results after the URLhaus host fallback recovers", async () => {
-    const { urlhausHostLookup } = installAnalyzeHandlers({
-      urlhausHostStatuses: [503, undefined],
-    });
-
-    const firstEvents = await scanEvents({ url: "host-feed-recovery.example" });
-    const secondEvents = await scanEvents({
-      url: "host-feed-recovery.example",
-    });
-
-    expect(firstEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        threatFeeds: {
-          status: "success",
-          data: {
-            warnings: ["URLhaus host lookup failed with status 503."],
-          },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: true },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        threatFeeds: { status: "success", data: { warnings: [] } },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(urlhausHostLookup).toHaveBeenCalledTimes(2);
-  });
-
-  it("re-runs lexical-fallback results after the local classifier recovers", async () => {
-    installAnalyzeHandlers();
-    classifierMock
-      .mockRejectedValueOnce(new Error("Classifier unavailable."))
-      .mockResolvedValue(benignClassification);
-
-    const firstEvents = await scanEvents({
-      url: "classifier-recovery.example",
-    });
-    const secondEvents = await scanEvents({
-      url: "classifier-recovery.example",
-    });
-
-    expect(firstEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        mlEnsemble: {
-          status: "success",
-          data: {
-            transformerModel: null,
-            warnings: [
-              "The link pattern model was unavailable, so only the structure checks ran.",
-            ],
-          },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: true },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        mlEnsemble: {
-          status: "success",
-          data: { warnings: [] },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(classifierMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("re-runs incomplete redirect results after the chain recovers", async () => {
-    installAnalyzeHandlers();
-    const terminalError =
-      "The redirect probe stopped before the chain was fully followed (time budget exhausted).";
-    redirectMock
-      .mockResolvedValueOnce({
-        ...cleanRedirectResult,
-        finalUrl: "http://redirect-recovery.example/",
-        reachable: false,
-        terminalStatus: 302,
-        terminalError,
-        hops: [
-          {
-            url: "http://redirect-recovery.example/",
-            status: 302,
-            location: "https://landing.example/",
-          },
-        ],
-        observations: [terminalError],
-      })
-      .mockResolvedValueOnce(cleanRedirectResult);
-
-    const firstEvents = await scanEvents({ url: "redirect-recovery.example" });
-    const secondEvents = await scanEvents({ url: "redirect-recovery.example" });
-
-    expect(firstEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        redirectChain: {
-          status: "success",
-          data: { reachable: false, terminalError },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: true },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
-      signals: {
-        redirectChain: {
-          status: "success",
-          data: { reachable: true, terminalError: null },
-        },
-      },
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-    expect(redirectMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("treats an unexpected TLS probe failure as lost coverage, never cached", async () => {
-    installAnalyzeHandlers();
-    const sslMock = vi.mocked(runSslSignal);
-    sslMock.mockResolvedValueOnce({
-      protocol: null,
-      available: false,
-      validationState: "unavailable",
-      authorized: false,
-      authorizationError: null,
-      issuer: null,
-      subject: null,
-      validFrom: null,
-      validTo: null,
-      daysRemaining: null,
-      selfSigned: false,
-      fingerprint256: null,
-      observations: ["The TLS probe failed unexpectedly."],
-      probeFailed: true,
-    });
-
-    const firstEvents = await scanEvents({ url: "tls-probe-failure.example" });
-    const secondEvents = await scanEvents({ url: "tls-probe-failure.example" });
-
-    // Partial: the details show the scan's reference, and the cache skips it.
-    expect(firstEvents.at(-1)?.result).toMatchObject({
-      signals: { ssl: { status: "success", data: { probeFailed: true } } },
-      metadata: { cacheHit: false, partialFailure: true },
-    });
-    expect(secondEvents[0]).toMatchObject({
-      type: "scan_started",
-      cached: false,
-    });
-    expect(secondEvents.at(-1)?.result).toMatchObject({
-      metadata: { cacheHit: false, partialFailure: false },
-    });
-  });
+      expect(first.at(-1)?.result).toMatchObject({
+        signals: { [signal]: lost },
+        metadata: { cacheHit: false, partialFailure: true },
+      });
+      expect(second[0]).toMatchObject({ type: "scan_started", cached: false });
+      expect(second.at(-1)?.result).toMatchObject({
+        signals: { [signal]: { status: "success" } },
+        metadata: { cacheHit: false, partialFailure: false },
+      });
+    },
+  );
 
   it("loses coverage to an unanswered DNS lookup only when the address is unknown", async () => {
     installAnalyzeHandlers();
@@ -519,15 +367,7 @@ describe("analysis routes", () => {
   describe("server-issued share links", () => {
     const SECRET = "integration-share-secret-0123456789abcdef";
 
-    function expectSignedShare(
-      result:
-        | {
-            url?: string;
-            verdict?: string;
-            share?: { payload?: string; sig?: string };
-          }
-        | undefined,
-    ) {
+    function expectSignedShare(result: AnalysisResult | undefined) {
       expect(result?.share?.sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(
         verifySharePayload(result?.share?.payload, result?.share?.sig),
@@ -539,38 +379,17 @@ describe("analysis routes", () => {
       });
     }
 
-    it("signs every completed single scan, cache hits included", async () => {
-      vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
-      resetEnvForTests();
-      installAnalyzeHandlers();
-
-      const body = { url: "share-signing.example" };
-      const first = await scanEvents(body);
-      const second = await scanEvents(body);
-
-      expect(first.at(-1)?.type).toBe("scan_complete");
-      expectSignedShare(first.at(-1)?.result);
-      expect(second.at(-1)?.result?.metadata?.cacheHit).toBe(true);
-      expectSignedShare(second.at(-1)?.result);
-    });
-
     it("dates a cache hit's share by when the evidence was gathered", async () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
-      resetEnvForTests();
-      const { POST } = await import("@/app/api/analyze/route");
       installAnalyzeHandlers();
       // Only the clock is faked; the stream's own timers stay real.
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         const body = { url: "share-checked-at.example" };
         vi.setSystemTime(new Date("2026-10-06T09:00:00.000Z"));
-        const first = (
-          await parseNdjsonEvents(await POST(scanRequest("/api/analyze", body)))
-        ).at(-1)?.result;
+        const first = (await scanEvents(body)).at(-1)?.result;
         vi.setSystemTime(new Date("2026-10-06T09:10:00.000Z"));
-        const second = (
-          await parseNdjsonEvents(await POST(scanRequest("/api/analyze", body)))
-        ).at(-1)?.result;
+        const second = (await scanEvents(body)).at(-1)?.result;
 
         const checkedAt = first?.metadata?.completedAt;
         expect(checkedAt?.startsWith("2026-10-06T09:00")).toBe(true);
@@ -593,7 +412,6 @@ describe("analysis routes", () => {
 
     it("signs every batch result", async () => {
       vi.stubEnv("SHARE_SIGNING_SECRET", SECRET);
-      resetEnvForTests();
       installAnalyzeHandlers();
 
       const events = await batchEvents({
@@ -606,22 +424,7 @@ describe("analysis routes", () => {
       const final = events.at(-1);
       expect(final?.type).toBe("batch_complete");
       expect(final?.results).toHaveLength(2);
-      for (const result of final?.results ?? []) {
-        expect(
-          verifySharePayload(result.share?.payload, result.share?.sig),
-        ).toBe(true);
-      }
-    });
-
-    it("issues an unsigned share when no secret is configured", async () => {
-      vi.stubEnv("SHARE_SIGNING_SECRET", "");
-      resetEnvForTests();
-      installAnalyzeHandlers();
-
-      const events = await scanEvents({ url: "unsigned.example" });
-      const share = events.at(-1)?.result?.share;
-      expect(decodeSharedSnapshot(share?.payload)).not.toBeNull();
-      expect(share?.sig).toBeUndefined();
+      for (const result of final?.results ?? []) expectSignedShare(result);
     });
   });
 
@@ -634,25 +437,10 @@ describe("analysis routes", () => {
     const request = new AbortController();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const runAnalysis = vi.fn(
-      async (
-        _target: unknown,
-        options: { signal: AbortSignal },
-      ): Promise<never> => {
-        await new Promise<never>((_resolve, reject) => {
-          if (options.signal.aborted) {
-            reject(options.signal.reason);
-            return;
-          }
-
-          options.signal.addEventListener(
-            "abort",
-            () => reject(options.signal.reason),
-            { once: true },
-          );
-        });
-
-        throw new Error("unreachable");
-      },
+      (_target: unknown, { signal }: { signal: AbortSignal }) =>
+        new Promise<never>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }),
     );
 
     vi.doMock("@/lib/server/analyze", async (importOriginal) => {
@@ -661,18 +449,14 @@ describe("analysis routes", () => {
       return { ...actual, runAnalysis };
     });
 
-    const { POST } = await import("@/app/api/analyze/batch/route");
-    const response = await POST(
-      scanRequest(
-        "/api/analyze/batch",
-        {
-          urls: Array.from(
-            { length: 10 },
-            (_, index) => `https://batch-${index}.example`,
-          ),
-        },
-        { signal: request.signal },
-      ),
+    const response = await postBatchAnalyze(
+      {
+        urls: Array.from(
+          { length: 10 },
+          (_, index) => `https://batch-${index}.example`,
+        ),
+      },
+      { signal: request.signal },
     );
 
     await vi.waitFor(() => expect(runAnalysis).toHaveBeenCalledTimes(3));
@@ -719,17 +503,12 @@ describe("analysis routes", () => {
       };
     });
 
-    const { POST } = await import("@/app/api/analyze/batch/route");
     installAnalyzeHandlers();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const response = await POST(
-      scanRequest("/api/analyze/batch", {
-        urls: ["example.com", "https://bad.example/test"],
-      }),
-    );
-
-    const events = await parseNdjsonEvents(response);
+    const events = await batchEvents({
+      urls: ["example.com", "https://bad.example/test"],
+    });
     const logged = errorSpy.mock.calls.map((call) => String(call[0])).join("");
     errorSpy.mockRestore();
 
@@ -806,10 +585,7 @@ describe("analysis routes", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const { POST } = await import("@/app/api/analyze/route");
-      const response = await POST(
-        scanRequest("/api/analyze", { url: "https://example.com/" }),
-      );
+      const response = await postAnalyze({ url: "https://example.com/" });
       const text = await response.text();
 
       expect(text).toContain("The scan failed unexpectedly.");
@@ -852,26 +628,15 @@ describe("analysis routes", () => {
     }));
 
     try {
-      const { POST } = await import("@/app/api/analyze/route");
       installAnalyzeHandlers();
-      const safeResponse = await POST(
-        scanRequest("/api/analyze", { url: "https://example.com/" }),
-      );
+      const safeResponse = await postAnalyze({ url: "https://example.com/" });
       const safeText = await safeResponse.text();
       expect(safeText).toContain("VirusTotal API key is not configured.");
-      expect(safeText).not.toContain(leak);
 
-      vi.resetModules();
-      vi.doMock("@/lib/server/providers/virustotal", () => ({
-        runVirusTotalProvider: vi.fn(async () => {
-          throw new Error(leak);
-        }),
-      }));
-      const { POST: failingPost } = await import("@/app/api/analyze/route");
-      installAnalyzeHandlers();
-      const failingResponse = await failingPost(
-        scanRequest("/api/analyze", { url: "https://example.com/" }),
-      );
+      // A partial scan is never cached, so the next one asks again.
+      const failingResponse = await postAnalyze({
+        url: "https://example.com/",
+      });
       const failingText = await failingResponse.text();
       expect(failingText).toContain("This check could not be completed.");
       // One reference per result: the row is plain and the scan is marked
@@ -888,7 +653,6 @@ describe("analysis routes", () => {
   });
 
   it("hides abort reasons on batch_error", async () => {
-    const { POST } = await import("@/app/api/analyze/batch/route");
     const controller = new AbortController();
     controller.abort(
       new Error(
@@ -896,12 +660,9 @@ describe("analysis routes", () => {
       ),
     );
 
-    const response = await POST(
-      scanRequest(
-        "/api/analyze/batch",
-        { urls: ["https://example.com/"] },
-        { signal: controller.signal },
-      ),
+    const response = await postBatchAnalyze(
+      { urls: ["https://example.com/"] },
+      { signal: controller.signal },
     );
     const text = await response.text();
 

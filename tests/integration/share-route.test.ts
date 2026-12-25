@@ -65,6 +65,7 @@ describe("POST /share", () => {
     // Only a prefill: no cookie, and nothing else in the address that
     // could ask the page to start the scan itself.
     expect(response.headers.getSetCookie()).toEqual([]);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(paramsOf(response)).toEqual(["url"]);
   });
 
@@ -193,13 +194,6 @@ describe("POST /share", () => {
       }),
     );
     expect(plain.headers.get("location")).toBe(NO_LINK);
-  });
-
-  it("is never cached", async () => {
-    const response = await POST(
-      shareRequest({ text: "https://parcel-help.example/" }, { site: "none" }),
-    );
-    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });
 

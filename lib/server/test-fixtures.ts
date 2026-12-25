@@ -87,8 +87,24 @@ function buildFixtureSignals(target: NormalizedUrl): SignalPayloadMap {
     addresses: [FLAGGED_HOSTING.ip],
     hosting: FLAGGED_HOSTING,
   };
-  // Relative to now so the "Listed … ago" row reads the same on every run.
-  const listedAt = new Date(Date.now() - 6 * HOUR_MS).toISOString();
+  const engineHits = [
+    { engine: "FixtureAV", category: "malicious", result: "phishing" },
+    { engine: "FixtureGuard", category: "malicious", result: "malware" },
+  ];
+  const urlhausListing: SignalPayloadMap["threatFeeds"] = {
+    ...clean.threatFeeds,
+    matches: [
+      {
+        feed: "urlhaus",
+        matchedUrl: target.normalizedUrl,
+        detail: "lists this link as active malware distribution",
+        confidence: "high",
+        matchType: "url",
+        // Relative to now so the "Listed … ago" row reads the same on every run.
+        listedAt: new Date(Date.now() - 6 * HOUR_MS).toISOString(),
+      },
+    ],
+  };
 
   switch (target.hostname) {
     case "malicious.scrutinix.test":
@@ -100,14 +116,7 @@ function buildFixtureSignals(target: NormalizedUrl): SignalPayloadMap {
           suspicious: 2,
           harmless: 40,
           undetected: 21,
-          results: [
-            { engine: "FixtureAV", category: "malicious", result: "phishing" },
-            {
-              engine: "FixtureGuard",
-              category: "malicious",
-              result: "malware",
-            },
-          ],
+          results: engineHits,
         },
         dns: flaggedDns,
       };
@@ -156,14 +165,7 @@ function buildFixtureSignals(target: NormalizedUrl): SignalPayloadMap {
           suspicious: 4,
           harmless: 30,
           undetected: 12,
-          results: [
-            { engine: "FixtureAV", category: "malicious", result: "phishing" },
-            {
-              engine: "FixtureGuard",
-              category: "malicious",
-              result: "malware",
-            },
-          ],
+          results: engineHits,
         },
         googleSafeBrowsing: {
           ...clean.googleSafeBrowsing,
@@ -180,37 +182,13 @@ function buildFixtureSignals(target: NormalizedUrl): SignalPayloadMap {
             },
           ],
         },
-        threatFeeds: {
-          ...clean.threatFeeds,
-          matches: [
-            {
-              feed: "urlhaus",
-              matchedUrl: target.normalizedUrl,
-              detail: "lists this link as active malware distribution",
-              confidence: "high",
-              matchType: "url",
-              listedAt,
-            },
-          ],
-        },
+        threatFeeds: urlhausListing,
         dns: flaggedDns,
       };
     case "feed-hit.scrutinix.test":
       return {
         ...clean,
-        threatFeeds: {
-          ...clean.threatFeeds,
-          matches: [
-            {
-              feed: "urlhaus",
-              matchedUrl: target.normalizedUrl,
-              detail: "lists this link as active malware distribution",
-              confidence: "high",
-              matchType: "url",
-              listedAt,
-            },
-          ],
-        },
+        threatFeeds: urlhausListing,
         dns: flaggedDns,
       };
     case "long-hop.scrutinix.test": {
