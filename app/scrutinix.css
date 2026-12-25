@@ -2262,20 +2262,6 @@
   margin-top: 0.625rem;
 }
 
-.sx-recipients {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.25rem 1.5rem;
-}
-
-.sx-recipients dt {
-  font-weight: 600;
-}
-
-.sx-recipients dd {
-  color: var(--sx-text-muted);
-}
-
 .sx-score-bands {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2337,11 +2323,6 @@
 
   .sx-reading-body h2 {
     font-size: 2.125rem;
-  }
-
-  .sx-recipients {
-    grid-template-columns: 10rem minmax(0, 1fr);
-    row-gap: 1rem;
   }
 
   .sx-terms dt:not(:first-child) {

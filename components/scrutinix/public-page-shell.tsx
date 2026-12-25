@@ -8,7 +8,10 @@ import { AppHeader } from "@/components/scrutinix/app-header";
 
 /** Around 70 characters in the reading face. Tables get the full column. */
 export const PROSE_MEASURE = "max-w-[35rem]";
-export const LIST_MEASURE = "max-w-[46rem]";
+export const TERMS =
+  "sx-terms grid max-w-[46rem] grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-2 wrap-break-word sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-5";
+export const DT = "font-semibold text-[var(--sx-text)]";
+export const DD = "text-[var(--sx-text-muted)]";
 export const PROSE = `${PROSE_MEASURE} text-pretty text-[var(--sx-text-muted)]`;
 
 export interface ReadingSection {
