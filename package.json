@@ -25,7 +25,7 @@
     "node": "24.x"
   },
   "allowScripts": {
-    "onnxruntime-node": true
+    "onnxruntime-node": false
   },
   "scripts": {
     "dev": "next dev",
