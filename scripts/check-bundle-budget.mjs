@@ -58,7 +58,8 @@ async function main() {
   let browser;
   try {
     let ready = false;
-    for (let attempt = 0; attempt < 300; attempt += 1) {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
       if (server.exitCode !== null)
         throw new Error("Budget server exited before it was ready.");
       try {
