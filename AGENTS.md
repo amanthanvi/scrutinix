@@ -73,7 +73,7 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 - Keep server-side logic in reusable modules under `lib/` so route handlers stay thin and testable.
 - Keep external provider adapters behind stable interfaces. No provider-specific response shapes should leak into UI components.
 - Sanitize and normalize URLs once, centrally. Never duplicate validation logic in route handlers and UI.
-- Never log raw URLs server-side. Log hashes, scan IDs, timings, and result classes only.
+- Never log raw URLs server-side. Log hashes, scan IDs, and result classes only. `/privacy` says what a log line keeps, so a new field needs a sentence there too.
 - Default to deterministic test fixtures and mocked provider responses. Do not depend on live third-party services in automated tests. The e2e suite runs fully offline: `SCRUTINIX_TEST_FIXTURES=1` (set by `scripts/run-e2e.mjs`) swaps the analyze orchestrator's providers for the per-hostname scenarios in `lib/server/test-fixtures.ts`.
 
 ## Patterns To Follow
