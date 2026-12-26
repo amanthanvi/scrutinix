@@ -58,6 +58,56 @@ describe("normalizeUrlInput", () => {
     expect(normalizeUrlInput("http://localhost").ok).toBe(false);
   });
 
+  it.each([
+    "http://app.localhost:3000/reset?token=abc",
+    "app.localhost:3000",
+    "localhost:3000/admin",
+    "https://printer.local/",
+    "https://home.arpa/reset?token=abc",
+    "https://router.home.arpa/",
+    "https://wiki.internal/page?key=abc",
+  ])("keeps %s on this computer or network", (input) => {
+    expect(normalizeUrlInput(input)).toEqual({
+      ok: false,
+      error: "Links to your own computer or private network can't be checked.",
+    });
+  });
+
+  it.each([
+    "https://notlocalhost.com/",
+    "https://localhost.example.com/",
+    "https://internal.example.com/",
+    "https://thelocal.se/",
+  ])("still checks %s, a public name that only sounds private", (input) => {
+    expect(normalizeUrlInput(input).ok).toBe(true);
+  });
+
+  it.each([
+    ["example.com:8080/login", "https://example.com:8080/login"],
+    ["example.com:8080", "https://example.com:8080/"],
+    ["Sub.Example.com:443?a=1", "https://sub.example.com/?a=1"],
+    ["93.184.216.34:8080/login", "https://93.184.216.34:8080/login"],
+  ])("reads %s as a site and its port", (input, normalizedUrl) => {
+    expect(normalizeUrlInput(input)).toMatchObject({
+      ok: true,
+      value: { normalizedUrl },
+    });
+  });
+
+  it.each([
+    "mailto:someone@example.com",
+    "javascript:alert(1)",
+    "javascript:1/2",
+    "tel:12345",
+    "data:text/html,x",
+    "example.com:8080@evil.example",
+  ])("does not turn %s into a web link", (input) => {
+    expect(normalizeUrlInput(input)).toEqual({
+      ok: false,
+      error: "Only web links (http or https) can be checked.",
+    });
+  });
+
   it("rejects reserved, CGNAT, TEST-NET, and multicast destinations", () => {
     expect(normalizeUrlInput("http://100.64.0.1").ok).toBe(false);
     expect(normalizeUrlInput("http://192.0.2.1").ok).toBe(false);

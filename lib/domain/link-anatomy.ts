@@ -43,9 +43,9 @@ export interface LinkAnatomy {
   path: string;
   isIp: boolean;
   /**
-   * A different domain spelled inside the subdomain, as "paypal.com" in
-   * paypal.com.secure-login.xyz: what the link pretends to be. Null when
-   * nothing impersonates.
+   * A different domain spelled inside the subdomain or the login name, as
+   * "paypal.com" in paypal.com.secure-login.xyz: what the link pretends to
+   * be. Null when nothing impersonates.
    */
   impersonates: string | null;
 }
@@ -105,10 +105,10 @@ export function splitLinkAnatomy(
     port: parsed.port ? `:${parsed.port}` : "",
     path: rawPath === "/" ? "" : rawPath,
     isIp,
-    impersonates: isIp
-      ? null
-      : (findImpersonatedDomain(parse, subdomain, registeredDomain) ??
-        findImpersonatedLogin(parse, userinfo, registeredDomain)),
+    // An IP address has no subdomain, but its link can carry a login name.
+    impersonates:
+      findImpersonatedDomain(parse, subdomain, registeredDomain) ??
+      findImpersonatedLogin(parse, userinfo, registeredDomain),
   };
 }
 
@@ -126,16 +126,28 @@ function decodeUserinfo(username: string): string {
  * https://www.paypal.com@secure-login.xyz/. Unlike the subdomain search, a
  * single whole run ("paypal.com") counts, because the login name is not
  * part of the host at all.
+ *
+ * Characters a hostname can't hold separate one name from the next, so
+ * "https://www.paypal.com/signin" and "paypal.com:443" (written with %2F
+ * and %3A) count. "@" doesn't separate: an email address used as a login
+ * ("me@gmail.com") is no look-alike. NFKC turns full-width letters and
+ * dots into the ones they pass for.
  */
 function findImpersonatedLogin(
   parse: ParseHostname,
   userinfo: string,
   registeredDomain: string,
 ): string | null {
-  const labels = userinfo.toLowerCase().replace(/\.$/, "").split(".");
-  if (labels.some((label) => !label)) return null;
-
-  return findDomainInLabels(parse, labels, registeredDomain);
+  const names = userinfo
+    .normalize("NFKC")
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}.。_@-]+/u);
+  for (const name of names) {
+    const labels = name.split(/[.。]/).filter(Boolean);
+    const found = findDomainInLabels(parse, labels, registeredDomain);
+    if (found) return found;
+  }
+  return null;
 }
 
 /**
@@ -189,8 +201,12 @@ function findDomainInLabels(
 ): string | null {
   for (let start = 0; start < labels.length - 1; start += 1) {
     let candidate = labels[start]!;
-    // "www.us" in www.us.example.com is a host prefix and "en.us" a locale.
-    if (candidate.length < 3 || candidate === "www") continue;
+    // "www.com" in www.com.example.com is a host prefix, not a site.
+    if (candidate === "www") continue;
+    // A one- or two-letter name reads as a website before "com" or "co"
+    // (x.com, hp.com, ee.co.uk). Anywhere else it is an ordinary hostname
+    // far more often (qa.net.example.com, la.ca.us.example.com).
+    if (candidate.length < 3 && !/^com?$/.test(labels[start + 1]!)) continue;
 
     // A login can be much longer than a hostname. tldts rejects names over
     // 255 characters. Keep the longest match at the earliest starting label.

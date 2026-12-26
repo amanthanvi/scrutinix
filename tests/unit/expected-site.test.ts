@@ -1,7 +1,10 @@
 import { parse } from "tldts";
 import { describe, expect, it } from "vitest";
 
-import { compareExpectedSite } from "@/lib/domain/expected-site";
+import {
+  compareExpectedSite,
+  expectedAddress,
+} from "@/lib/domain/expected-site";
 import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 
 function anatomyOf(url: string) {
@@ -88,6 +91,31 @@ describe("compareExpectedSite", () => {
       expect(answer(url, name)).toMatchObject({ outcome: "unknown" });
     }
     expect(compareExpectedSite(parse, real, "!!")).toBeNull();
+  });
+
+  it("doesn't mistake a name with a dot in it for an address", () => {
+    const eon = anatomyOf("https://www.eon.com/");
+    for (const name of ["E.ON", "Dr.Martens"]) {
+      expect(compareExpectedSite(parse, eon, name), name).toMatchObject({
+        outcome: "unknown",
+      });
+      // Nothing to hold the link to when it is submitted either.
+      expect(expectedAddress(parse, name), name).toBeNull();
+    }
+    // An ending we don't know is an address when written as a link, or when
+    // it is the link's own. Real endings in any script always are.
+    expect(expectedAddress(parse, "https://shop.expected.example/a")).toBe(
+      "expected.example",
+    );
+    expect(
+      compareExpectedSite(
+        parse,
+        anatomyOf("https://www.fixture.test/"),
+        "fixture.test",
+      ),
+    ).toMatchObject({ outcome: "match" });
+    expect(expectedAddress(parse, "пример.рф")).toBe("xn--e1afmkfd.xn--p1ai");
+    expect(expectedAddress(parse, "you.github.io")).toBe("you.github.io");
   });
 
   it("answers a name in any script, still without confirming or denying it", () => {

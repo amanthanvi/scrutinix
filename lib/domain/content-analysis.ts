@@ -4,6 +4,8 @@ import type { PageContentFindings } from "@/lib/domain/types";
 const MAX_TITLE_LENGTH = 200;
 const MAX_FORM_HOSTS = 5;
 const MAX_HINTS = 6;
+/** What one kind of tag may read past a ">" in a page (see `readTags`). */
+const MAX_ATTRIBUTES_PAST_BRACKET = 5_000;
 
 /**
  * Regex-based phishing heuristics over the first chunk of a page's HTML.
@@ -36,7 +38,9 @@ function extractTitle(html: string): string | null {
   const rest = html.slice(open.index + open[0].length);
   const end = rest.search(/<\/title>/i);
   if (end < 0) return null;
-  const title = rest.slice(0, end).replace(/\s+/g, " ").trim();
+  const title = decodeReferences(rest.slice(0, end))
+    .replace(/\s+/g, " ")
+    .trim();
   return title ? title.slice(0, MAX_TITLE_LENGTH) : null;
 }
 
@@ -66,22 +70,20 @@ function extractFormFindings(
   const passwordHosts = new Set<string>();
   const passwordInputs = extractPasswordInputs(html);
   const submitControls = extractSubmitControls(html);
-  const formPattern = /<form\b[^>]*>/gi;
   const closePattern = /<\/form\s*>/gi;
   let contentEnd = 0;
-  let form: RegExpExecArray | null;
 
-  while ((form = formPattern.exec(html)) !== null) {
-    const action = extractAttribute(form[0], "action");
+  for (const form of readTags(html, "form")) {
+    const action = form.attributes.get("action");
     const destinations = action?.trim() ? [action] : [];
 
     // Consecutive opening tags can share a close or the end of the capture.
-    const contentStart = formPattern.lastIndex;
+    const contentStart = form.end;
     if (contentEnd < contentStart) {
       closePattern.lastIndex = contentStart;
       contentEnd = closePattern.exec(html)?.index ?? html.length;
     }
-    const formId = extractAttribute(form[0], "id");
+    const formId = form.attributes.get("id");
     const owns = (control: FormControl) =>
       control.ownerId !== null
         ? Boolean(formId) && control.ownerId === formId
@@ -136,56 +138,41 @@ interface SubmitControl extends FormControl {
   formAction: string;
 }
 
-// The displayed count includes partial inputs. Form ownership below
-// requires a complete input with an exact type attribute.
+// The displayed count includes an input the capture cut off. Form ownership
+// below requires a complete one.
 function countPasswordInputs(html: string): number {
-  let count = 0;
-  for (const [tag] of html.matchAll(/<input\b[^>]*/gi)) {
-    if (/type\s*=\s*["']?password/i.test(tag)) count += 1;
-  }
-  return count;
+  return readTags(html, "input").filter(isPasswordInput).length;
+}
+
+function isPasswordInput({ attributes }: Tag): boolean {
+  return attributes.get("type")?.toLowerCase() === "password";
 }
 
 function extractPasswordInputs(html: string): FormControl[] {
-  const inputs: FormControl[] = [];
-  const inputPattern = /<input\b[^>]*>/gi;
-  let input: RegExpExecArray | null;
-
-  while ((input = inputPattern.exec(html)) !== null) {
-    if (extractAttribute(input[0], "type")?.toLowerCase() === "password") {
-      inputs.push({
-        index: input.index,
-        ownerId: extractAttribute(input[0], "form"),
-      });
-    }
-  }
-
-  return inputs;
+  return readTags(html, "input")
+    .filter(isPasswordInput)
+    .map(({ index, attributes }) => ({
+      index,
+      ownerId: attributes.get("form") ?? null,
+    }));
 }
 
 function extractSubmitControls(html: string): SubmitControl[] {
   const controls: SubmitControl[] = [];
-  const controlPattern = /<(button|input)\b[^>]*>/gi;
-  let control: RegExpExecArray | null;
 
-  while ((control = controlPattern.exec(html)) !== null) {
-    const tag = control[0];
-    const tagName = control[1]?.toLowerCase();
-    if (!tagName) {
-      continue;
-    }
-    if (!isSubmitControl(tag, tagName) || hasAttribute(tag, "disabled")) {
+  for (const tag of readTags(html, "button|input")) {
+    if (!isSubmitControl(tag) || tag.attributes.has("disabled")) {
       continue;
     }
 
-    const formAction = extractAttribute(tag, "formaction")?.trim();
+    const formAction = tag.attributes.get("formaction")?.trim();
     if (!formAction) {
       continue;
     }
 
     controls.push({
-      index: control.index,
-      ownerId: extractAttribute(tag, "form"),
+      index: tag.index,
+      ownerId: tag.attributes.get("form") ?? null,
       formAction,
     });
   }
@@ -193,9 +180,9 @@ function extractSubmitControls(html: string): SubmitControl[] {
   return controls;
 }
 
-function isSubmitControl(tag: string, tagName: string): boolean {
-  const type = extractAttribute(tag, "type")?.toLowerCase();
-  if (tagName === "input") {
+function isSubmitControl({ name, attributes }: Tag): boolean {
+  const type = attributes.get("type")?.toLowerCase();
+  if (name === "input") {
     return type === "submit" || type === "image";
   }
 
@@ -205,16 +192,13 @@ function isSubmitControl(tag: string, tagName: string): boolean {
   if (type === "button" || type === "reset") {
     return false;
   }
-  return !hasAttribute(tag, "command") && !hasAttribute(tag, "commandfor");
+  return !attributes.has("command") && !attributes.has("commandfor");
 }
 
 function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
-  const basePattern = /<base\b[^>]*>/gi;
-  let base: RegExpExecArray | null;
-
-  while ((base = basePattern.exec(html)) !== null) {
-    const href = extractAttribute(base[0], "href");
-    if (href === null) {
+  for (const { attributes } of readTags(html, "base")) {
+    const href = attributes.get("href");
+    if (href === undefined) {
       continue;
     }
 
@@ -232,32 +216,39 @@ function extractDocumentBaseUrl(html: string, fallbackUrl: URL): URL {
 }
 
 function countHiddenIframes(html: string): number {
-  const iframePattern = /<iframe\b[^>]*>/gi;
-  let count = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = iframePattern.exec(html)) !== null) {
-    const tag = match[0];
-    if (
-      /display\s*:\s*none/i.test(tag) ||
-      /visibility\s*:\s*hidden/i.test(tag) ||
-      /\b(?:width|height)\s*=\s*["']?0(?:px)?["'\s>]/i.test(tag)
-    ) {
-      count += 1;
-    }
-  }
-
-  return count;
+  return readTags(html, "iframe").filter(
+    ({ attributes }) =>
+      /display\s*:\s*none|visibility\s*:\s*hidden/i.test(
+        attributes.get("style") ?? "",
+      ) ||
+      ["width", "height"].some((side) =>
+        /^\s*0(?![\d.])/.test(attributes.get(side) ?? ""),
+      ),
+  ).length;
 }
 
+/**
+ * Each sign is a fact of its own: a decoder, or a long encoded payload.
+ * `document.write(unescape(…))` is one decoder call, not two signs, because
+ * ordinary loaders are written that way (Google Analytics' old ga.js). The
+ * phishing wrapper that writes a whole page like that still shows two: the
+ * decoder and the payload.
+ */
 const OBFUSCATION_PATTERNS: Array<{ pattern: RegExp; hint: string }> = [
   { pattern: /\beval\s*\(/, hint: "eval() call" },
   { pattern: /\bunescape\s*\(/, hint: "unescape() call" },
   { pattern: /\batob\s*\(/, hint: "atob() base64 decoding" },
   { pattern: /String\.fromCharCode/, hint: "String.fromCharCode decoding" },
   {
-    pattern: /document\.write\s*\(\s*(?:unescape|atob|String\.fromCharCode)/,
-    hint: "document.write of decoded content",
+    // A string that opens with an escaped tag and holds ten or more. A
+    // loader has two for each script; an inline SVG opens with "data:".
+    pattern: /["'`](?:\s|%0[9ad]|%20)*%3c(?:(?:(?!%3c)[^"'`<>\n])*%3c){9}/i,
+    hint: "long percent-escaped markup",
+  },
+  {
+    // Longer than the hidden email links ordinary pages write this way.
+    pattern: /String\.fromCharCode\s*\(\s*(?:\d+\s*,\s*){200}/,
+    hint: "long list of character codes",
   },
   {
     pattern: /(?:\\x[0-9a-fA-F]{2}){40,}/,
@@ -282,45 +273,165 @@ function extractObfuscationHints(html: string): string[] {
   return hints;
 }
 
+/**
+ * A refresh's content as browsers read it: a time, then optionally a target
+ * with or without "url=" before it. The target runs to the end, so a "url="
+ * inside it ("0; https://a.example/?url=…") is part of it.
+ */
+const REFRESH = /^\s*[\d.]+(?:(?:\s*[;,]|\s)\s*(?:url\s*=\s*)?(.*))?$/is;
+
 function extractMetaRefreshTarget(
   html: string,
   finalUrl: string,
 ): string | null {
-  const meta = html
-    .match(/<meta\b[^>]*>/gi)
-    ?.find((tag) => /http-equiv\s*=\s*["']?refresh/i.test(tag));
-  if (!meta) {
-    return null;
-  }
+  for (const { attributes } of readTags(html, "meta")) {
+    if (attributes.get("http-equiv")?.toLowerCase() !== "refresh") continue;
+    const refresh = REFRESH.exec(attributes.get("content") ?? "");
+    // Browsers skip a refresh they can't read and take the next.
+    if (!refresh) continue;
 
-  const content = extractAttribute(meta, "content");
-  const urlPart = content ? /url\s*=\s*['"]?([^'">\s]+)/i.exec(content) : null;
-  if (!urlPart?.[1]) {
-    return null;
-  }
+    const written = refresh[1] ?? "";
+    const quoted = /^(["'])(.*?)(?:\1|$)/s.exec(written);
+    const target = (quoted?.[2] ?? written).trim();
+    // Only a time: the page reloads itself.
+    if (!target) return null;
 
-  try {
-    const pageUrl = new URL(finalUrl);
-    const documentBaseUrl = extractDocumentBaseUrl(html, pageUrl);
-    const target = new URL(urlPart[1], documentBaseUrl);
-    if (target.protocol !== "http:" && target.protocol !== "https:") {
-      return null;
+    try {
+      const url = new URL(
+        target,
+        extractDocumentBaseUrl(html, new URL(finalUrl)),
+      );
+      return url.protocol === "http:" || url.protocol === "https:"
+        ? url.toString()
+        : null;
+    } catch {
+      continue;
     }
-    return target.toString();
-  } catch {
-    return null;
   }
+  return null;
 }
 
-function extractAttribute(tag: string, name: string): string | null {
-  const pattern = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-    "i",
+interface Tag {
+  name: string;
+  /** Where "<" stands. */
+  index: number;
+  /** Just past the ">" that closes the tag. */
+  end: number;
+  /** Names in lower case, values decoded. The first of a repeated name. */
+  attributes: ReadonlyMap<string, string>;
+}
+
+/**
+ * One attribute, as browsers split them: whitespace, "/" or the end of a
+ * quoted value comes before a name. A quote that never closes is read to
+ * the next space.
+ */
+const ATTRIBUTE =
+  /[\s/]*([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|["']?([^\s>]*)))?/y;
+
+/**
+ * The opening tags with one of these names (`"button|input"`), in order. A
+ * ">" inside a quoted value doesn't end a tag, but the search goes on right
+ * after it: an unclosed quote in a script must not hide the tags that
+ * follow. Pages are adversarial, and such tags could each read to the end
+ * of the page, so what they read past their first ">" has a limit.
+ */
+function readTags(html: string, names: string): Tag[] {
+  const opening = new RegExp(`<(${names})(?=[\\s/>])`, "gi");
+  const tags: Tag[] = [];
+  let allowance = MAX_ATTRIBUTES_PAST_BRACKET;
+  let open: RegExpExecArray | null;
+
+  while ((open = opening.exec(html)) !== null) {
+    const bracket = html.indexOf(">", opening.lastIndex);
+    const attributes = new Map<string, string>();
+    let end = opening.lastIndex;
+
+    while (bracket < 0 || end <= bracket || allowance-- > 0) {
+      ATTRIBUTE.lastIndex = end;
+      const attribute = ATTRIBUTE.exec(html);
+      if (!attribute) break;
+      end = ATTRIBUTE.lastIndex;
+      const name = attribute[1]!.toLowerCase();
+      if (!attributes.has(name)) {
+        attributes.set(
+          name,
+          decodeReferences(attribute[2] ?? attribute[3] ?? attribute[4] ?? ""),
+        );
+      }
+    }
+
+    tags.push({
+      name: open[1]!.toLowerCase(),
+      index: open.index,
+      end: html.indexOf(">", end) + 1 || html.length,
+      attributes,
+    });
+    if (bracket < 0) break;
+    opening.lastIndex = bracket + 1;
+  }
+
+  return tags;
+}
+
+/**
+ * The named references that matter here: the punctuation of a link, which
+ * can hide where a form sends, and what titles commonly use. Any other
+ * name stays as written.
+ */
+const NAMED_REFERENCES = new Map([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["apos", "'"],
+  ["nbsp", "\u00a0"],
+  ["Tab", "\t"],
+  ["NewLine", "\n"],
+  ["colon", ":"],
+  ["sol", "/"],
+  ["bsol", "\\"],
+  ["period", "."],
+  ["quest", "?"],
+  ["equals", "="],
+  ["num", "#"],
+  ["percnt", "%"],
+  ["commat", "@"],
+  ["lowbar", "_"],
+  ["semi", ";"],
+  ["comma", ","],
+  ["ndash", "–"],
+  ["mdash", "—"],
+  ["lsquo", "‘"],
+  ["rsquo", "’"],
+  ["ldquo", "“"],
+  ["rdquo", "”"],
+  ["laquo", "«"],
+  ["raquo", "»"],
+  ["middot", "·"],
+  ["bull", "•"],
+  ["hellip", "…"],
+  ["copy", "©"],
+  ["reg", "®"],
+  ["trade", "™"],
+]);
+
+/** HTML reads numbers 128 to 159 as Windows-1252: &#128; is the euro sign. */
+const WINDOWS_1252 = new TextDecoder("windows-1252");
+
+/** Character references as a browser decodes them, once. */
+function decodeReferences(text: string): string {
+  return text.replace(
+    /&(?:#x([\da-f]+);?|#(\d+);?|([a-z]+);)/gi,
+    (reference, hex?: string, decimal?: string, name?: string) => {
+      if (name) return NAMED_REFERENCES.get(name) ?? reference;
+      const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+      if (code >= 0x80 && code <= 0x9f) {
+        return WINDOWS_1252.decode(Uint8Array.of(code));
+      }
+      const valid =
+        code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return valid ? String.fromCodePoint(code) : "\ufffd";
+    },
   );
-  const match = pattern.exec(tag);
-  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
-}
-
-function hasAttribute(tag: string, name: string): boolean {
-  return new RegExp(`(?:^|\\s)${name}(?=\\s|=|/?>)`, "i").test(tag);
 }

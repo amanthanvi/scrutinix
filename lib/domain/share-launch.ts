@@ -33,10 +33,27 @@ export interface SharedFields {
   title?: string | null;
 }
 
+/**
+ * Chinese and Japanese punctuation, full-width ASCII marks included: 、。「」
+ * 【】（），！. No space follows these, so each one ends a link in prose.
+ */
+const CJK_MARKS =
+  "\\u3001-\\u3003\\u3008-\\u3011\\u3014-\\u301f\\uff01\\uff02\\uff07-\\uff09\\uff0c\\uff0e\\uff1a\\uff1b\\uff1f\\uff3b\\uff3d\\uff5b\\uff5d\\uff5f-\\uff64";
+/**
+ * The site in a link. Browsers read an ideographic full stop there as a dot
+ * (https://bit。ly/x opens bit.ly), so one before a Latin letter or digit,
+ * or before a name that a plain dot continues (例子。公司.cn), stays in:
+ * cutting the link at it would name another site. Before other text it ends
+ * a sentence.
+ */
+const LINK_SITE = `https?://(?:[^\\s<>"\`/?#${CJK_MARKS}]|[。．｡](?=[a-z\\d]|[^\\x00-\\x7f\\s${CJK_MARKS}]+\\.[a-z\\d]))+`;
 /** A link written into prose. `'` is a valid URL character, so it stays in. */
-const LINK_PATTERN = /https?:\/\/[^\s<>"`]+/i;
+const LINK_PATTERN = new RegExp(
+  `${LINK_SITE}(?:[/?#][^\\s<>"\`${CJK_MARKS}]*)?`,
+  "i",
+);
 /** A whole field that is nothing but one link. */
-const STANDALONE_LINK = /^https?:\/\/\S+$/i;
+const STANDALONE_LINK = new RegExp(`^${LINK_SITE}(?:[/?#]\\S*)?$`, "i");
 const TRAILING_PUNCTUATION = new Set(".,;:!?'\"»”’");
 type Closer = ")" | "]" | "}";
 const OPENERS: Record<string, Closer> = { "(": ")", "[": "]", "{": "}" };
@@ -49,7 +66,7 @@ function isCloser(char: string | undefined): char is Closer {
  * A link as it ends inside prose: drop sentence punctuation and unpaired
  * closers (`(https://a.example/x)` loses its `)`, `…/Mercury_(planet)`
  * keeps it). Only for links found in prose: a link that is the whole
- * field is taken as written, since `!`, `'`, or `)` may end a real path.
+ * field is taken as written, since `!`, `'`, `)` or `」` may end a real path.
  * Linear: the closers each kind has spare are counted once, and trimming
  * one spends one (a link is up to 16 KiB of shared text, all of it `)`).
  */
