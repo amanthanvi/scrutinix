@@ -8,8 +8,10 @@ import {
 import {
   encodeSharedPayload,
   gotoApp,
+  holdScanStream,
   pressShiftTab,
   pressTab,
+  releaseScanLines,
   settleAnimations,
   sharedPath,
   signSharedPayload,
@@ -74,6 +76,41 @@ test("forced colors keep the selected mode and view legible without loading the 
     "none",
   );
   expect(drawings).toEqual([]);
+});
+
+test("reduced motion draws marks and turns chevrons in place", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const moved: string[] = [];
+    Object.assign(window, { __moved: moved });
+    // Both bubble from ::before and ::after too. Colours may still fade.
+    document.addEventListener("animationstart", (event) =>
+      moved.push(event.animationName),
+    );
+    document.addEventListener("transitionrun", ({ propertyName, target }) => {
+      if (/^(transform|translate|rotate|scale)$/.test(propertyName))
+        moved.push(`${propertyName} on ${(target as Element).className}`);
+    });
+  });
+  await holdScanStream(page);
+  await gotoApp(page);
+  const note = page.getByRole("button", { name: "Public links only" });
+  await note.click();
+  await expect(note).toHaveAttribute("aria-expanded", "true");
+  await submitSingleScan(page, "https://malicious.scrutinix.test/still");
+  await openChecks(page);
+  await releaseScanLines(page, 8);
+  await expect(page.getByText("8 of 8 checks finished")).toBeVisible();
+  await releaseScanLines(page, 1);
+  await expect(page.getByLabel(/^scan result: malicious$/i)).toBeVisible();
+  await settleAnimations(page);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __moved: string[] }).__moved,
+    ),
+  ).toEqual([]);
 });
 
 test("result view accessibility @smoke", async ({ page }) => {

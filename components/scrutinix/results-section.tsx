@@ -29,7 +29,7 @@ import {
 } from "@/components/scrutinix/summary-questions";
 import {
   VERDICT_HEADING_ID,
-  formatSnapshotTime,
+  formatTimestamp,
   VerdictBand,
   VerdictDetails,
   VerdictScore,
@@ -123,8 +123,11 @@ function prefersReducedMotion(): boolean {
  * instruction.
  */
 function bringVerdictIntoView(heading: HTMLElement) {
+  // The first one is the hidden room, as tall as the longest instruction.
   const answer =
-    heading.closest("section")?.querySelector(".sx-band-imperative") ?? heading;
+    heading
+      .closest("section")
+      ?.querySelector(".sx-band-imperative:not(.sx-slot)") ?? heading;
   const top = heading.getBoundingClientRect().top;
   const bottom = answer.getBoundingClientRect().bottom;
   if (top >= 0 && bottom <= window.innerHeight) return;
@@ -416,19 +419,22 @@ const Results = memo(function Results({
       addressCheck={addressCheck}
     />
   ) : null;
-  const details = active ? (
-    <div className="mt-2">
-      <VerdictDetails
-        result={active}
-        impersonates={impersonates}
-        mismatch={mismatch}
-        addressCheck={addressCheck}
-      />
-    </div>
-  ) : scan.state.isStreaming ? (
-    // Keep saved scans in place when the reasoning becomes available.
-    <div className="mt-2 min-h-11" aria-hidden="true" />
-  ) : null;
+  // A held Safe states no confidence anywhere, the closed details included.
+  const held = active?.verdict === "safe" && addressCheck === "pending";
+  const details =
+    active && !held ? (
+      <div className="mt-2">
+        <VerdictDetails
+          result={active}
+          impersonates={impersonates}
+          mismatch={mismatch}
+          addressCheck={addressCheck}
+        />
+      </div>
+    ) : held || scan.state.isStreaming ? (
+      // Keep saved scans in place when the reasoning becomes available.
+      <div className="mt-2 min-h-11" aria-hidden="true" />
+    ) : null;
 
   return (
     <section aria-label="Results" className="flex flex-col">
@@ -863,7 +869,7 @@ function ReportSource({
         {batchIndex !== undefined
           ? `Link ${batchIndex + 1} of ${total}`
           : checked
-            ? `Checked ${formatSnapshotTime(checked)}`
+            ? `Checked ${formatTimestamp(checked, "numeric")}`
             : "Saved scan"}
       </span>
     </div>

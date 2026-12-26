@@ -21,7 +21,7 @@ import { getToast } from "@/components/ui/lazy-toaster";
 
 import { Button, ButtonTooltip } from "@/components/ui/button";
 import { warmLinkParser } from "@/hooks/use-link-anatomy";
-import { Input } from "@/components/ui/input";
+import { Input, isComposing } from "@/components/ui/input";
 import { linkFromMessage } from "@/lib/domain/share-launch";
 import { mayBeOneTimeLink } from "@/lib/domain/url";
 import { SCAN_NOTICE } from "@/lib/domain/copy";
@@ -38,11 +38,39 @@ function useCanReadClipboard(): boolean {
 // A reserved example domain. Fill the normal field, so people can use
 // the real address breakdown without a request to the scan endpoint.
 const EXAMPLE = "https://paypal.com.example.org/login";
+const REVIEW = "Review it before scanning.";
 const EXAMPLE_NOTICE =
   "Example link filled in. Review the address below or press Analyze to check it.";
 
+const USED_UP = "A scan could use it up.";
+
 export function linkWarning(url: string) {
-  return mayBeOneTimeLink(url) ? "This may be a one-time link." : undefined;
+  return mayBeOneTimeLink(url)
+    ? `This may be a one-time link. ${USED_UP}`
+    : undefined;
+}
+
+/** The same for the ten links a batch can hold, by the line it sits on. */
+export function listWarning(list: string) {
+  let links = 0;
+  const index = list.split("\n").findIndex((line) => {
+    const url = line.trim();
+    return url && links++ < 10 && mayBeOneTimeLink(url);
+  });
+  return index < 0
+    ? undefined
+    : `Line ${index + 1} may contain a one-time link. ${USED_UP}`;
+}
+
+/**
+ * Speak a warning when an edit brings it up, through the page's own status
+ * region: VoiceOver says nothing for a region inserted with its text. Take
+ * it back when an edit removes it.
+ */
+export function sayWarning(before?: string, after?: string) {
+  if (after === before) return;
+  if (after) announce(after);
+  else if (before) retract(before);
 }
 
 export function ScanNotice({
@@ -61,9 +89,7 @@ export function ScanNotice({
   return (
     <p hidden={hidden} id={id} className={className}>
       {warning ? (
-        <strong role="status" className="sx-private-warning">
-          {warning} A scan could use it up.
-        </strong>
+        <strong className="sx-private-warning">{warning}</strong>
       ) : null}
       {SCAN_NOTICE}
       {children}
@@ -213,6 +239,11 @@ export function SingleInput({
   const edit = (value: string) => {
     pasteRequest.current++;
     onUrlChange(value);
+    // A report's own link shows no notice until it is edited.
+    sayWarning(
+      showingResult ? undefined : linkWarning(url),
+      linkWarning(value),
+    );
   };
 
   // A text input would silently join the lines into one different URL.
@@ -227,7 +258,12 @@ export function SingleInput({
       if (link) {
         edit(link);
         analyzeRef.current?.focus();
-        announce("One link found in your message. Review it before scanning.");
+        // One message at a time: the warning goes inside this one.
+        announce(
+          ["One link found in your message.", linkWarning(link), REVIEW]
+            .filter(Boolean)
+            .join(" "),
+        );
         return true;
       }
     }
@@ -335,12 +371,9 @@ export function SingleInput({
             // look-alike sentence) is in place before the strip appears.
             onFocus={warmLinkParser}
             onKeyDown={(e) => {
-              if (e.key === "Escape" && streaming) {
-                onCancel();
-                return;
-              }
-              if (e.key === "Enter" && !e.nativeEvent.isComposing && !streaming)
-                onSubmit();
+              if (isComposing(e)) return;
+              if (e.key === "Escape" && streaming) onCancel();
+              if (e.key === "Enter" && !streaming) onSubmit();
             }}
             placeholder="Paste a link or message"
             aria-label="URL to analyze"
@@ -387,7 +420,11 @@ export function SingleInput({
           aria-label="Analyze URL"
           aria-describedby={showHelp ? "sx-scan-notice" : undefined}
           onClick={() => {
-            if (!streaming) onSubmit();
+            if (streaming) return;
+            onSubmit();
+            // Every edit clears the error, so this press fails the same way
+            // and changes nothing the effect above would see.
+            if (error) inputRef.current?.focus();
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && streaming) onCancel();

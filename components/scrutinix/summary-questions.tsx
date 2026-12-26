@@ -66,7 +66,7 @@ function QuestionRow({
     <li
       data-question={question.id}
       aria-busy={pending || undefined}
-      className="sx-enter sx-question wrap-anywhere"
+      className="sx-question wrap-anywhere"
     >
       <h4 id={questionHeadingId(question.id)} tabIndex={-1}>
         {pending ? (

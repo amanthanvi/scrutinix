@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -61,14 +62,19 @@ function ShareLinkField({ link }: { link: string }) {
   );
 }
 
-/** The toast for a share link without a Scrutinix signature. */
-export const UNVERIFIED_SHARE_TITLE = "Link copied, but it isn't verified";
-const UNVERIFIED_SHARE_NOTE =
-  "Whoever opens it is asked to check the link themselves; it won't show this result.";
+/** What a sender is told about a share link without a Scrutinix signature. */
+const UNVERIFIED_SHARE = {
+  but: "it isn't verified",
+  lead: "It isn't verified.",
+  note: "Whoever opens it is asked to check the link themselves; it won't show this result.",
+};
 
-/** The toast for a signed result already past `SHARE_MAX_AGE`. */
-export const EXPIRED_SHARE_TITLE = "Link copied, but this result has expired";
-const EXPIRED_SHARE_NOTE = `Shared results show for ${SHARE_MAX_AGE_WORDS} after the check, so whoever opens it is asked to check the link themselves.`;
+/** And about a signed result already past `SHARE_MAX_AGE`. */
+const EXPIRED_SHARE = {
+  but: "this result has expired",
+  lead: "This result has expired.",
+  note: `Shared results show for ${SHARE_MAX_AGE_WORDS} after the check, so whoever opens it is asked to check the link themselves.`,
+};
 
 /** The one line a sender needs about a verified link. */
 export const VERIFIED_SHARE_NOTE = `It shows this result for ${SHARE_MAX_AGE_WORDS} after the check.`;
@@ -269,6 +275,20 @@ function useCreateAnalyzerRuntime(
     [scan, showReportUrl],
   );
 
+  // The notice outlives this page: the root layout draws it. "Scan again"
+  // needs the page, so its notice leaves with it. Pressed on About, it sent
+  // the link for a scan nobody would see.
+  const onPage = useRef(true);
+  const closeRescanNotice = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+      closeRescanNotice.current?.();
+      closeRescanNotice.current = null;
+    };
+  }, []);
+
   // A result (a fresh scan, or one opened from history or a batch) has
   // replaced what the page opened on.
   const hasActive = active !== null;
@@ -316,32 +336,26 @@ function useCreateAnalyzerRuntime(
               label: "Scan again",
               onClick: () => void rescanUrl(result.url),
             };
-      const notice =
-        signed && !expired
-          ? null
-          : expired
-            ? {
-                title: EXPIRED_SHARE_TITLE,
-                lead: "This result has expired.",
-                note: EXPIRED_SHARE_NOTE,
-              }
-            : {
-                title: UNVERIFIED_SHARE_TITLE,
-                lead: "It isn't verified.",
-                note: UNVERIFIED_SHARE_NOTE,
-              };
-      const tellNotice = async () => {
+      const notice = expired ? EXPIRED_SHARE : signed ? null : UNVERIFIED_SHARE;
+      const tellNotice = async (done: "copied" | "shared") => {
         if (!notice) return;
-        (await getToast())(notice.title, {
+        const toast = await getToast();
+        const action = onPage.current ? scanAgain : undefined;
+        const id = toast(`Link ${done}, but ${notice.but}`, {
           description: notice.note,
-          ...(scanAgain ? { action: scanAgain } : {}),
+          ...(action ? { action } : {}),
         });
+        if (action) {
+          // The new notice replaces an older one, so none is left behind.
+          closeRescanNotice.current?.();
+          closeRescanNotice.current = () => toast.dismiss(id);
+        }
       };
 
       try {
         await navigator.clipboard.writeText(link);
         if (notice) {
-          await tellNotice();
+          await tellNotice("copied");
         } else {
           (await getToast()).success("Link copied to clipboard", {
             description: VERIFIED_SHARE_NOTE,
@@ -353,7 +367,7 @@ function useCreateAnalyzerRuntime(
         if (typeof navigator.share === "function") {
           try {
             await navigator.share({ url: link });
-            await tellNotice();
+            await tellNotice("shared");
             return;
           } catch (error) {
             if (error instanceof DOMException && error.name === "AbortError") {

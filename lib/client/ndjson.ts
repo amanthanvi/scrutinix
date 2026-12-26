@@ -11,7 +11,8 @@ export async function readNdjsonStream(
   if (!reader) {
     throw new PublicError(
       "stream_unavailable",
-      "Readable response body is not available.",
+      "The results didn't arrive. Try again.",
+      { retryable: true },
     );
   }
 
@@ -20,7 +21,8 @@ export async function readNdjsonStream(
   let skipped = 0;
 
   // A single malformed line is skipped rather than killing the stream; only
-  // repeated corruption aborts.
+  // repeated corruption aborts. A last line cut short is the end of the
+  // stream, for the caller to word.
   const handleLine = (line: string, final = false) => {
     if (!line.trim()) {
       return;
@@ -30,17 +32,13 @@ export async function readNdjsonStream(
     try {
       event = JSON.parse(line);
     } catch {
-      if (final) {
-        throw new PublicError(
-          "stream_truncated",
-          "The result stream ended before completing.",
-        );
-      }
+      if (final) return;
       skipped += 1;
       if (skipped > MAX_SKIPPED_LINES) {
         throw new PublicError(
           "stream_corrupt",
-          "The result stream contained too many malformed lines.",
+          "The results arrived damaged. Try again.",
+          { retryable: true },
         );
       }
       return;

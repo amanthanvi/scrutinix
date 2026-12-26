@@ -10,14 +10,28 @@ type NoticeOptions = {
   duration?: number;
   closeButton?: boolean;
 };
-let fallbackNotice: { title: ReactNode; options?: NoticeOptions } | null = null;
-function showFallback(title: ReactNode, options?: NoticeOptions) {
-  fallbackNotice = { title, options };
+type NoticeId = string | number;
+let notices = 0;
+let fallbackNotice: {
+  id: NoticeId;
+  title: ReactNode;
+  options?: NoticeOptions;
+} | null = null;
+function showFallback(title: ReactNode, options?: NoticeOptions): NoticeId {
+  fallbackNotice = { id: ++notices, title, options };
+  listeners.forEach((listener) => listener());
+  return notices;
+}
+/** Take down that notice, never a newer one that replaced it. */
+function dismissFallback(id: NoticeId) {
+  if (fallbackNotice?.id !== id) return;
+  fallbackNotice = null;
   listeners.forEach((listener) => listener());
 }
 const fallbackToast = Object.assign(showFallback, {
   success: showFallback,
   error: showFallback,
+  dismiss: dismissFallback,
 });
 let loaded: ReturnType<typeof loadToaster> | undefined;
 function loadToaster() {
@@ -42,7 +56,7 @@ let markReady: (() => void) | undefined;
  * region is muted (`components/ui/sonner.tsx`), since VoiceOver ignored it
  * and TalkBack read it twice.
  */
-function spoken(show: (title: ReactNode, options?: NoticeOptions) => unknown) {
+function spoken(show: (title: ReactNode, options?: NoticeOptions) => NoticeId) {
   return (title: ReactNode, options?: NoticeOptions) => {
     announce(
       [title, options?.description]
@@ -68,6 +82,7 @@ export async function getToast() {
   return Object.assign(spoken(toast), {
     success: spoken(toast.success),
     error: spoken(toast.error),
+    dismiss: (id: NoticeId) => void toast.dismiss(id),
   });
 }
 
@@ -108,31 +123,33 @@ function FallbackToaster() {
   );
   useEffect(toasterReady, []);
   if (!notice) return null;
+  const { id, title, options } = notice;
   // Spoken by the status region, like every notification.
   return (
     <div
       data-notice=""
       className="text-meta fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-md border border-[var(--sx-control)] bg-[var(--sx-surface)] p-4 text-[var(--sx-text)] shadow-[0_6px_20px_-8px_rgb(0_0_0/0.25)]"
     >
-      <p className="font-medium">{notice.title}</p>
-      <div className="mt-2">{notice.options?.description}</div>
+      <p className="font-medium">{title}</p>
+      <div className="mt-2">{options?.description}</div>
       <div className="mt-2 flex gap-3">
-        {notice.options?.action ? (
+        {options?.action ? (
           <button
             type="button"
             className="min-h-11 underline"
-            onClick={notice.options.action.onClick}
+            onClick={() => {
+              // Acted on, the message no longer holds. Sonner closes its own.
+              dismissFallback(id);
+              options.action?.onClick();
+            }}
           >
-            {notice.options.action.label}
+            {options.action.label}
           </button>
         ) : null}
         <button
           type="button"
           className="min-h-11 underline"
-          onClick={() => {
-            fallbackNotice = null;
-            listeners.forEach((listener) => listener());
-          }}
+          onClick={() => dismissFallback(id)}
         >
           Dismiss
         </button>

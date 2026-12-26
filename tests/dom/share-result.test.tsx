@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AnalyzerRuntimeProvider,
-  EXPIRED_SHARE_TITLE,
-  UNVERIFIED_SHARE_TITLE,
   VERIFIED_SHARE_NOTE,
   useAnalyzerRuntime,
 } from "@/components/scrutinix/analyzer-runtime";
@@ -15,7 +13,10 @@ import {
 } from "@/lib/domain/types";
 
 const toastMock = vi.hoisted(() =>
-  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  Object.assign(
+    vi.fn(() => "notice"),
+    { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+  ),
 );
 vi.mock("sonner", () => ({ toast: toastMock }));
 
@@ -55,12 +56,15 @@ function Share({ result }: { result: AnalysisResult }) {
   );
 }
 
+let leavePage = () => {};
+
 async function share(result: AnalysisResult): Promise<URL> {
-  render(
+  const { unmount } = render(
     <AnalyzerRuntimeProvider>
       <Share result={result} />
     </AnalyzerRuntimeProvider>,
   );
+  leavePage = unmount;
   await act(async () => {
     screen.getByRole("button", { name: "share" }).click();
   });
@@ -75,6 +79,7 @@ beforeEach(() => {
   toastMock.mockClear();
   toastMock.success.mockClear();
   toastMock.error.mockClear();
+  toastMock.dismiss.mockClear();
   writeText.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 });
@@ -106,7 +111,7 @@ describe("shareResult", () => {
     expect(link.searchParams.get("sig")).toBe(SIG);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock).toHaveBeenCalledWith(
-      EXPIRED_SHARE_TITLE,
+      "Link copied, but this result has expired",
       expect.objectContaining({
         description: expect.stringContaining("3 days after the check"),
         // A new scan is signed with a current check time.
@@ -121,7 +126,7 @@ describe("shareResult", () => {
     expect(link.searchParams.get("shared")).toBeTruthy();
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock).toHaveBeenCalledWith(
-      UNVERIFIED_SHARE_TITLE,
+      "Link copied, but it isn't verified",
       expect.objectContaining({
         description: expect.stringContaining("check the link themselves"),
         // Saved before the server issued shares: a rescan can sign it.
@@ -136,9 +141,67 @@ describe("shareResult", () => {
     expect(link.searchParams.get("shared")).toBe(payload);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock).toHaveBeenCalledTimes(1);
-    const options = toastMock.mock.calls[0]![1] as Record<string, unknown>;
-    expect(toastMock.mock.calls[0]![0]).toBe(UNVERIFIED_SHARE_TITLE);
+    const [title, options] = toastMock.mock.calls[0]! as unknown[];
+    expect(title).toBe("Link copied, but it isn't verified");
     expect(options).not.toHaveProperty("action");
+    // Nothing in it needs the page, so it stays when the visitor leaves.
+    leavePage();
+    expect(toastMock.dismiss).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["it isn't verified", base],
+    ["this result has expired", { ...base, share: { payload, sig: SIG } }],
+  ])(
+    "never says a link was copied when the share sheet took it (%s)",
+    async (but, result) => {
+      vi.setSystemTime(new Date("2026-10-09T00:00:02.000Z"));
+      writeText.mockRejectedValue(new DOMException("", "NotAllowedError"));
+      const sheet = vi.fn(async () => {});
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: { writeText },
+        share: sheet,
+      });
+      await share(result);
+      expect(sheet).toHaveBeenCalledOnce();
+      expect(toastMock).toHaveBeenCalledExactlyOnceWith(
+        `Link shared, but ${but}`,
+        expect.anything(),
+      );
+      expect(toastMock.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("takes Scan again away with the page it scans on", async () => {
+    await share(base);
+    expect(toastMock.dismiss).not.toHaveBeenCalled();
+    leavePage();
+    expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith("notice");
+  });
+
+  it("keeps one Scan again notice, so an older one can't outlast the page", async () => {
+    toastMock.mockReturnValueOnce("first").mockReturnValueOnce("second");
+    await share(base);
+    await act(async () => {
+      screen.getByRole("button", { name: "share" }).click();
+    });
+    expect(toastMock).toHaveBeenCalledTimes(2);
+    expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith("first");
+    leavePage();
+    expect(toastMock.dismiss).toHaveBeenLastCalledWith("second");
+  });
+
+  it("offers no Scan again if the visitor left before the notice loaded", async () => {
+    let copied = () => {};
+    writeText.mockReturnValue(new Promise((resolve) => (copied = resolve)));
+    await share(base);
+    leavePage();
+    await act(async () => copied());
+    expect(toastMock).toHaveBeenCalledExactlyOnceWith(
+      "Link copied, but it isn't verified",
+      expect.not.objectContaining({ action: expect.anything() }),
+    );
   });
 });
 

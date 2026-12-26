@@ -140,6 +140,84 @@ describe("the scan mode tabs", () => {
   });
 });
 
+describe("the one-time link warning", () => {
+  const ONE_TIME = "This may be a one-time link. A scan could use it up.";
+  const link = "https://example.org/reset-password";
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: /^URLs? to an/ }), {
+      target: { value },
+    });
+  const paste = (text: string) =>
+    fireEvent.paste(screen.getByRole("textbox", { name: "URL to analyze" }), {
+      clipboardData: { getData: () => text },
+    });
+  /** What the region says after the edit, once it has had time to. */
+  const said = () => {
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    return screen.getByRole("status").textContent;
+  };
+
+  it("is spoken by the page's own region when an edit brings it up", () => {
+    vi.useFakeTimers();
+    renderApp();
+    type(link);
+    // On screen beside the field, in no region of its own: VoiceOver
+    // ignores one inserted with its message.
+    expect(
+      screen.getByText(ONE_TIME).closest("[role='status'], [aria-live]"),
+    ).toBeNull();
+    expect(said()).toBe(ONE_TIME);
+    act(() => {
+      vi.advanceTimersByTime(ANNOUNCEMENT_MS);
+    });
+    // Said once, not for every letter that follows.
+    type(`${link}/a`);
+    expect(said()).toBe("");
+  });
+
+  it("is taken back when the edit goes", () => {
+    vi.useFakeTimers();
+    renderApp();
+    type(link);
+    expect(said()).toBe(ONE_TIME);
+    type("https://example.org/");
+    expect(said()).toBe("");
+  });
+
+  it("is said with the news of a pasted message or list, not over it", () => {
+    vi.useFakeTimers();
+    renderApp();
+    paste(`Is this one safe?\n${link}`);
+    expect(said()).toBe(
+      `One link found in your message. ${ONE_TIME} Review it before scanning.`,
+    );
+    // Cleared, none of it holds any more.
+    fireEvent.click(screen.getByRole("button", { name: "Clear link" }));
+    expect(said()).toBe("");
+    paste(`example.org\n\n${link}`);
+    expect(said()).toBe(
+      "Links pasted into Batch. Line 3 may contain a one-time link. A scan could use it up. Review the list before starting.",
+    );
+  });
+
+  it("names the line in Batch, again when it moves", async () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Batch" }));
+    await screen.findByRole("textbox", { name: /^URLs to analyze/ });
+    vi.useFakeTimers();
+    const warning = (line: number) =>
+      `Line ${line} may contain a one-time link. A scan could use it up.`;
+    type(`example.org\n${link}`);
+    expect(said()).toBe(warning(2));
+    type(`example.org\n\n${link}`);
+    expect(said()).toBe(warning(3));
+    type("example.org");
+    expect(said()).toBe("");
+  });
+});
+
 describe("the result's live region", () => {
   it("says a scan started, not every check that finishes", async () => {
     const stream = stubScanStream();

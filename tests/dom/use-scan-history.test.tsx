@@ -440,7 +440,10 @@ describe("useScanHistory", () => {
     await waitFor(() => expect(ids()).toEqual(["other", "new"]));
 
     const upgraded = await openDB("scrutinix-v2");
-    const cursor = vi.spyOn(IDBObjectStore.prototype, "openCursor");
+    // The save looks its link up in the index: IDBIndex, not the store.
+    const walks = (["getAll", "openCursor"] as const).map((method) =>
+      vi.spyOn(IDBObjectStore.prototype, method),
+    );
     try {
       expect(await upgraded.count("scans")).toBe(3);
       await act(() =>
@@ -450,9 +453,9 @@ describe("useScanHistory", () => {
       );
       expect(ids()).toEqual(["rescan", "other"]);
       expect(await upgraded.getAllKeys("scans")).toEqual(["other", "rescan"]);
-      expect(cursor).not.toHaveBeenCalled();
+      for (const walk of walks) expect(walk).not.toHaveBeenCalled();
     } finally {
-      cursor.mockRestore();
+      for (const walk of walks) walk.mockRestore();
       upgraded.close();
     }
   });
