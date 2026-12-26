@@ -50,13 +50,11 @@ Project-local operating notes for agents working in this repository. Keep this f
 
 ### Keep browser runs cheap
 
-Browser tests cost more than every other check combined: a full three-engine run takes over ten CPU-minutes, against about one for lint, types, formatting and all the Vitest suites. From December 6 to 24, 2026, 37 full three-engine runs made up 73% of the browser tests agents ran here, and CI repeats all three engines on every pull request.
-
-- **While working**, run each spec file you add or change, and any that cover the behavior you touched, in all three engines: `npm run test:e2e:engines -- tests/e2e/<file>.spec.ts`. Do this before pushing too: it is the check "Engine-portable e2e tests" asks for below.
-- **Before pushing**, also run the full Chromium suite once on the commit you push. CI runs the full Firefox and WebKit suites. Run those two in full locally when you're reproducing an engine failure or changing layout that every page shares.
-- **Reuse the build** with `SKIP_BUILD=1` until a file outside `tests/` changes.
-- **One full browser suite at a time per machine**, other worktrees included. When `uptime` shows more load than the machine has cores, add `--workers=2`. The timeouts recorded here came at loads of 27 and up; rerun a timed-out test alone before treating it as a regression.
-- **New worktree**: copy `node_modules` from a worktree whose `package-lock.json` is identical (`cp -cR` on macOS takes seconds and shares disk blocks). Otherwise `npm ci`.
+- **While working**, run added or changed specs and those covering the behavior you touched in all three engines, e.g. `npm run test:e2e:engines -- tests/e2e/scanner-controls.spec.ts`. A pass on the final changes satisfies the targeted check below.
+- **Before pushing**, run the full Chromium suite once on the outgoing revision. A successful `npm run check` on branches that provide it already covers Chromium. `npm run check -- --fast` skips browsers. For Chromium alone, run `npm run test:e2e`. CI covers full Firefox and WebKit runs. Run those locally in full for engine failures or shared layout changes.
+- **Reuse a build** with `SKIP_BUILD=1` on either direct browser command only if this worktree has a successful production build and its inputs (app, dependencies, configuration and build environment) are unchanged, as after a spec-only edit. If unsure, omit `SKIP_BUILD`. A full `npm run check` builds first and reuses that build.
+- **On a busy machine**, stagger full suites across worktrees. Limit Playwright with `npm run test:e2e -- --workers=2` or `npm run test:e2e:engines -- --workers=2 tests/e2e/scanner-controls.spec.ts`. `npm run check` limits concurrent checks under load and does not forward `--workers`. For parallel runs, give direct commands distinct free `E2E_PORT` values. `npm run check` picks a free port unless you set one. Rerun a timed-out test alone before diagnosing a regression.
+- **In a new worktree**, copy `node_modules` only from a known-current install with identical `package.json` and `package-lock.json`, matching Node version, platform, architecture and install options. On macOS, `cp -cR` can share disk blocks. Otherwise run `npm ci`.
 
 ## Verification
 
