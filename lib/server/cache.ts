@@ -32,6 +32,8 @@ interface CacheEntry {
  * write finishes. Revalidate remote values with the domain schema on read.
  */
 export class ResultCache {
+  private readonly pendingReads = new Map<string, Promise<CacheEntry | null>>();
+
   constructor(
     private readonly maxEntries = 200,
     private readonly getRemote: () => RemoteCacheStore | null = getSharedRedisStore,
@@ -39,17 +41,44 @@ export class ResultCache {
   ) {}
 
   async get(key: string): Promise<AnalysisResult | null> {
-    const local = this.getLocal(key);
-    if (local) {
+    const { localKey, namespace } = cacheKeys(key);
+    const local = this.getLocal(localKey);
+    if (local || !namespace) {
       return local;
     }
 
-    const remote = this.getRemote();
-    const namespacedKey = remoteKey(key);
-    if (!remote || !namespacedKey) {
-      return null;
-    }
+    let read = this.pendingReads.get(localKey);
+    if (!read) {
+      const remote = this.getRemote();
+      if (!remote) return null;
 
+      read = this.readRemote(remote, remoteKey(key, namespace)).then(
+        (entry) => {
+          // Only the current read can hydrate the LRU or remove itself.
+          // A concurrent write may have already supplied a newer result.
+          if (this.pendingReads.get(localKey) !== read) {
+            return this.entries.get(localKey) ?? null;
+          }
+          this.pendingReads.delete(localKey);
+          if (entry && entry.expiresAt > Date.now()) {
+            this.setLocal(localKey, entry);
+          }
+          return entry;
+        },
+      );
+      this.pendingReads.set(localKey, read);
+    }
+    const entry = await read;
+    return entry && entry.expiresAt > Date.now() ? clone(entry.result) : null;
+  }
+
+  private async readRemote(
+    remote: RemoteCacheStore,
+    namespacedKey: string,
+  ): Promise<CacheEntry | null> {
+    // PTTL was sampled during this request. Count from its start so neither
+    // transit time nor a later caller gives the result extra life.
+    const startedAt = Date.now();
     try {
       const entry = await withTimeout(
         remote.get(namespacedKey),
@@ -61,12 +90,7 @@ export class ResultCache {
       }
 
       const result = sanitizeAnalysisResult(entry.value);
-      if (!result) {
-        return null;
-      }
-
-      this.setLocal(key, result, entry.ttlMs);
-      return result;
+      return result ? { result, expiresAt: startedAt + entry.ttlMs } : null;
     } catch {
       return null;
     }
@@ -79,17 +103,21 @@ export class ResultCache {
   ): Promise<void> {
     // A scan can return before the shared write finishes. An immediate
     // repeat in this process must hit, so keep this before the first await.
-    this.setLocal(key, result, ttlMs);
+    const { localKey, namespace } = cacheKeys(key);
+    this.pendingReads.delete(localKey);
+    this.setLocal(localKey, {
+      result: clone(result),
+      expiresAt: Date.now() + ttlMs,
+    });
 
     const remote = this.getRemote();
-    const namespacedKey = remoteKey(key);
-    if (!remote || !namespacedKey) {
+    if (!remote || !namespace) {
       return;
     }
 
     try {
       await withTimeout(
-        remote.set(namespacedKey, result, ttlMs),
+        remote.set(remoteKey(key, namespace), result, ttlMs),
         REMOTE_CACHE_TIMEOUT_MS,
         "Shared cache write",
       );
@@ -99,6 +127,7 @@ export class ResultCache {
   }
 
   clear() {
+    this.pendingReads.clear();
     this.entries.clear();
   }
 
@@ -118,12 +147,9 @@ export class ResultCache {
     return clone(entry.result);
   }
 
-  private setLocal(key: string, result: AnalysisResult, ttlMs: number) {
+  private setLocal(key: string, entry: CacheEntry) {
     this.entries.delete(key);
-    this.entries.set(key, {
-      result: clone(result),
-      expiresAt: Date.now() + ttlMs,
-    });
+    this.entries.set(key, entry);
 
     while (this.entries.size > this.maxEntries) {
       const oldestKey = this.entries.keys().next().value;
@@ -146,7 +172,12 @@ if (!globalThis.__analysisCache) {
   globalThis.__analysisCache = analysisCache;
 }
 
-/** Hash cache keys so raw scanned URLs never appear as Redis keys. */
+// Keep local hits and callers joining a read off the Redis hashing path.
+function cacheKeys(key: string) {
+  const namespace = cacheNamespace();
+  return { localKey: `${namespace ?? ""}:${key}`, namespace };
+}
+
 /**
  * Bump when cached results written by older code must not be replayed: the
  * production namespace outlives releases. v2: results from before public
@@ -157,12 +188,9 @@ if (!globalThis.__analysisCache) {
  */
 const RESULT_CACHE_VERSION = "v3";
 
-/** Null when no isolated namespace is available; the shared cache is then skipped. */
-function remoteKey(key: string) {
-  const namespace = cacheNamespace();
-  return namespace
-    ? `sx:result:${RESULT_CACHE_VERSION}:${namespace}:${createHash("sha256").update(key).digest("hex")}`
-    : null;
+/** Hash cache keys so raw scanned URLs never appear as Redis keys. */
+function remoteKey(key: string, namespace: string) {
+  return `sx:result:${RESULT_CACHE_VERSION}:${namespace}:${createHash("sha256").update(key).digest("hex")}`;
 }
 
 /**
