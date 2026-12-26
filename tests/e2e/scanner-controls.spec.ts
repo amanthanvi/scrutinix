@@ -710,6 +710,18 @@ test("Back from scoring restores the report and draft in memory without a second
   await expect(scoring).toBeInViewport({ ratio: 1 });
   await page.goBack();
   await expect(band.getByRole("heading", { level: 2 })).toBeFocused();
+  // The browser can still glide back to the old offset, so look only once
+  // the page has stopped moving.
+  await page.evaluate(
+    () =>
+      new Promise<void>((settled) => {
+        let still = setTimeout(settled, 1_000);
+        window.addEventListener("scroll", () => {
+          clearTimeout(still);
+          still = setTimeout(settled, 1_000);
+        });
+      }),
+  );
   await expect(band.getByText(/Don't open this link/)).toBeInViewport({
     ratio: 1,
   });
