@@ -99,7 +99,7 @@ hooks/
   use-scan-stream.ts      # NDJSON consumer for one scan
   use-batch-stream.ts     # NDJSON consumer for batch scans
   use-scan-history.ts     # Serialized history operations and search across all saved links
-  use-link-anatomy.ts     # Lazy parser chunk (preloadLinkParser, getLoadedLinkParser) + memoized anatomy and ready flag
+  use-link-anatomy.ts     # Lazy parser chunk (preloadLinkParser, getLoadedLinkParser) + memoized anatomy and status (pending, ready, failed)
 
 lib/
   brand-mark.ts           # Mark geometry: header, OG cards, scripts/generate-icons.mjs
@@ -111,12 +111,12 @@ lib/
     reputation.ts         # Client-safe reputation thresholds + hasConfirmedReputationHit
     signal-severity.ts    # Per-signal severity ("clear" = found nothing; scored => warning; a feed is "flagged" only for a high-quality listing)
     certificate.ts        # describeCertificateProblem: a certificate's problem in plain words, never the raw code (probe stores it as ssl.problem for the row/Summary; the lazy engine words its reason)
-    signal-signature.ts   # Eight-cell signature, legacy-record check, share snapshot encode/decode
+    signal-signature.ts   # Eight-cell signature, legacy-record check, share snapshot build/encode and expiry (runtime-safety.ts decodes)
     link-anatomy.ts       # Isomorphic URL anatomy + look-alike detection (tldts passed in)
     expected-site.ts      # "Were you expecting…?": compare an expected domain (or IP) with the link's registered domain (names never confirmed or denied)
     impersonated-brands.ts # Shared brand list (look-alike ccTLD runs, structure-risk scoring)
     lure-words.ts         # Structure checks' lure words; the model keeps an ID-like run that spells one
-    registrable-domain.ts # Server wrapper over link-anatomy's registrableDomainOf
+    registrable-domain.ts # registrableDomainOf with tldts bound; the browser runs it too (history backfill), so no node: imports
     copy.ts               # countOf / formatList / capitalize / formatAge for user-facing copy
     share-launch.ts       # Share-target link extraction (extractSharedLink) and ?url= prefill (resolvePrefill)
     methodology.ts        # /about's scoring tables, rules, bands, confidence caps (engine-checked by tests/unit/methodology.test.ts)
@@ -398,8 +398,8 @@ tests/
   `getSharedGuidance` gives the band, metadata, and card the instruction
   the sender's band showed ("Looks safe to open.", "… it's a known
   threat."; `tests/unit/share-parity.test.ts` checks every verdict). A
-  payload signed before it (or with a malformed basis), including a
-  history entry saved before it and shared again, keeps the hedged forms.
+  payload signed before it (or with a malformed basis) keeps the hedged
+  forms.
   One deliberate difference: a sender whose link parser failed saw
   "Unconfirmed"; the recipient gets the server's own anatomy instead. The
   shared band drops a summary that only repeats its instruction
@@ -453,7 +453,7 @@ tests/
   "Check another link", with an `sr-only` h1; the order holds for the
   visit, so a fresh scan replaces the band in place. Once any result
   replaces what the page opened on, `clearLaunchParams` drops `shared`,
-  `sig`, and `url` from the address. `resolveSharedView` returns null for
+  `sig`, `url`, and `nolink` from the address. `resolveSharedView` returns null for
   a link `normalizeUrlInput` rejects (private/local hosts), signed or not.
 - **Speech**: every message a screen reader should hear goes through a
   region already on the page: the results live region (scan start and

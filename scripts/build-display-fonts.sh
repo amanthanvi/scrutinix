@@ -7,7 +7,7 @@
 # uses, and the same cuts are written as TTF for the share images (Satori
 # reads TTF/OTF/WOFF, not WOFF2):
 #
-#   400 at opsz 16  - reading-size serif (answers, imperative, lead)
+#   400 at opsz 16  - reading-size serif (look-alike owner sentence, "/100")
 #   600 at opsz 60  - display serif (headline, verdict, domain, titles)
 #
 # Needs fontTools with brotli (for example Homebrew's `fonttools`). Run

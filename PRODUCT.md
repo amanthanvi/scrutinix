@@ -101,10 +101,13 @@ Honesty is the mechanism a neighboring scanner cannot truthfully copy:
 ## Evidence on Hand
 
 - Real product behavior and deterministic offline fixtures
-  (`lib/server/test-fixtures.ts`: malicious, feed-hit, unreachable, benign).
+  (the scenarios listed at the top of `lib/server/test-fixtures.ts`).
 - Method and privacy copy on `/about` and `/privacy`.
-- No testimonials, customer logos, usage numbers, or benchmarks exist; do not
-  fabricate any. (Inferred from the repository: none are present.)
+- Measured rates for the link pattern model, printed on `/about` from
+  `PATTERN_MODEL_EVALUATION` (`lib/domain/methodology.ts`). The method and
+  tables are in `lib/server/ml/model/README.md`.
+- No testimonials, customer logos, usage numbers, or other benchmarks exist; do
+  not fabricate any. (Inferred from the repository: none are present.)
 
 ## Product Principles
 

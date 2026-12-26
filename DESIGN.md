@@ -319,7 +319,7 @@ components:
     textColor: "{colors.accent}"
   registered-domain:
     backgroundColor: "{colors.lamp}"
-    textColor: "{colors.ink}"
+    textColor: "{colors.lamp-ink}"
     rounded: "0.2em"
   verdict-malicious:
     textColor: "{colors.malicious-fg}"
@@ -392,7 +392,7 @@ The web interface loads 400 and 600 Newsreader locally. The regular cut is set a
 
 ### Hierarchy
 
-- **Display** puts the opening question in 600 Newsreader (4.25rem at wide widths, 3.5rem at medium widths and 2.75rem on phones). The compact phone layout reduces it further to 2.3125rem.
+- **Display** puts the opening question in 600 Newsreader (4.25rem at wide widths, 3.5rem at medium widths and `clamp(2.5rem, 11.75vw, 3.375rem)` on phones). Screens up to 22rem wide use 2.3125rem.
 - **Verdict** is 600 Newsreader at `clamp(2rem, 16cqi, 5.75rem)` with a 0.95 line height. Let a long verdict wrap when necessary.
 - **Guidance** uses medium-weight sans at `clamp(1.1875rem, 3cqi, 1.5rem)`. In the expanded report, set the threat score in 1.5rem semibold Newsreader with tabular numerals and a 1.2 line height.
 - **Section titles and questions** use semibold Newsreader. Sections step from 1.375rem to 1.75rem in the scanner. Evidence questions step from 1.25rem to 1.3125rem, with answers in sans at 1rem.

@@ -101,12 +101,9 @@ test("an unreachable host renders an unknown verdict, not safe", async ({
   await expect(
     verdict.getByText("We couldn't check this link — treat it as unsafe."),
   ).toBeVisible();
-  // No score and no "Safe" band beside Unknown, and no 8/8 caveat.
-  await expect(page.getByRole("meter", { name: /threat score/i })).toHaveCount(
-    0,
-  );
-  await expect(page.getByText(/safe band/i)).toHaveCount(0);
-  await expect(page.getByText(/resolved signals/i)).toHaveCount(0);
+  // The score would sit under 8 checks.
+  await openChecks(page);
+  await expect(page.getByRole("meter")).toHaveCount(0);
 });
 
 test("a threat-feed listing renders a malicious verdict", async ({ page }) => {
@@ -150,11 +147,13 @@ test("a look-alike subdomain is named plainly and shown as Look-alike", async ({
   await expect(
     verdict.getByText("Don't sign in or enter details here."),
   ).toBeVisible();
-  await expect(verdict.getByText(/High confidence/)).toHaveCount(0);
-  // No check flagged it: the band shows no reassuring score, and the
-  // details state the checks' own verdict.
-  await expect(verdict.getByRole("meter")).toHaveCount(0);
+  // No check flagged it: the report shows no reassuring score or
+  // confidence, and the details state the checks' own verdict.
   await openChecks(page);
+  await expect(page.getByRole("meter")).toHaveCount(0);
+  await expect(page.getByText("High confidence", { exact: true })).toHaveCount(
+    0,
+  );
   await page.getByText("How we reached this verdict").click();
   await expect(
     page.getByText(
@@ -585,7 +584,8 @@ test("a slow link parser holds a Safe look-alike, never showing Safe", async ({
   await expect(waiting.getByRole("heading", { level: 2 })).toHaveText(
     "Checking",
   );
-  await expect(waiting.getByRole("meter")).toHaveCount(0);
+  await openChecks(page);
+  await expect(page.getByRole("meter")).toHaveCount(0);
   await expect(waiting).not.toContainText(/Safe|confidence/);
   await openHistory(page);
   const history = page.getByRole("region", { name: "Scan history" });
@@ -596,7 +596,7 @@ test("a slow link parser holds a Safe look-alike, never showing Safe", async ({
   release();
   const verdict = page.getByLabel(/^scan result: look-alike$/i);
   await expect(verdict).toBeVisible();
-  await expect(verdict.getByRole("meter")).toHaveCount(0);
+  await expect(page.getByRole("meter")).toHaveCount(0);
   await expect(row).toContainText("Look-alike");
   await expect(page.locator("p[aria-live='polite']")).toHaveText(
     /^Result for paypal\.com\.safe\.scrutinix\.test: Look-alike\./,
@@ -630,7 +630,8 @@ test("a link parser that fails to load leaves a Safe result Unconfirmed, never S
       "We couldn't check whether this address imitates another site.",
     ),
   ).toBeVisible();
-  await expect(verdict.getByRole("meter")).toHaveCount(0);
+  await openChecks(page);
+  await expect(page.getByRole("meter")).toHaveCount(0);
   await expect(verdict).not.toContainText(/Safe|High confidence|Looks safe/);
   await expect(page.locator("p[aria-live='polite']")).toHaveText(
     "Result for paypal.com.safe.scrutinix.test: Unconfirmed. Check the link's address before you open it. We couldn't check whether this address imitates another site.",

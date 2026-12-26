@@ -19,7 +19,7 @@ OWN-WORLD: Blue sky and deep water, a working lighthouse, firm navy type, white 
 
 STORY: Paste a link or try an example. See which site it belongs to. Choose Analyze, then read the verdict, the advice and the checks behind it.
 
-FIRST VIEWPORT: Wordmark and navigation across the top. Center the question over a short explanation, mode tabs and a broad combined input and action. Keep the coastal silhouette below the controls. Once scanning starts, give that space to the verdict and its supporting evidence.
+FIRST VIEWPORT: Wordmark and navigation across the top. Center the question over the mode tabs and a broad combined input and action. Keep the coastal silhouette below the controls. Once scanning starts, give that space to the verdict and its supporting evidence.
 
 FORM: Harbor lookout, fifth of seven locally developed directions. The concept roll stopped at a global telemetry prompt before issuing a seed or an availability receipt. No telemetry choice was made.
 
