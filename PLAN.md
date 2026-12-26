@@ -53,6 +53,8 @@ and `CLAUDE.md` for the component map.
 - Intentional baseline decision:
   - `package-lock.json` drift from the platform refresh bootstrap was kept intentionally because the project was fully re-scaffolded onto the new dependency graph.
 
+- [x] The narrow-phone Batch test waits for the results to finish sliding into place before comparing the report button with its row. Chromium rounded the two heights differently in one of ten runs. In Chromium, Firefox and WebKit the settled button covered the full row except its one-pixel separator. The check rejected a button one pixel too short or too narrow in each engine.
+
 ## Earlier verification and deployment results
 
 Completed local verification:
