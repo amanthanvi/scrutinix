@@ -1,12 +1,17 @@
 name: Lighthouse
 
+# By hand only. Verify runs the same bundle and Lighthouse gates on every pull
+# request, so a weekly run would re-audit a commit that already passed.
 on:
-  schedule:
-    - cron: "0 8 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64.
+# The URL model runs on the CPU libraries already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
   lighthouse:

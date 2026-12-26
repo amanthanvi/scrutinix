@@ -13,6 +13,11 @@ concurrency:
   group: verify-smoke-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64.
+# The URL model runs on the CPU libraries already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   smoke:
     name: Doctor, smoke, and drive

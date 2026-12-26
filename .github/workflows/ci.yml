@@ -21,6 +21,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64.
+# The URL model runs on the CPU libraries already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   # Audit runs as its own job rather than as a step in Verify. A failing audit
   # used to short-circuit the job and skip lint, typecheck, tests, build, and
@@ -119,13 +124,22 @@ jobs:
       - name: Function trace check
         run: npm run check:trace
 
+      # Keyed on Playwright's version, which picks the browser builds, so an
+      # unrelated dependency bump doesn't download them again.
+      - name: Read Playwright version
+        run: |
+          node -p "'PLAYWRIGHT_VERSION=' + require('@playwright/test/package.json').version" >> "$GITHUB_ENV"
+
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-chromium-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install Playwright browsers
+        # Normally under a minute. On 2026-10-26 apt stalled here and held
+        # runners until the job's 30-minute limit.
+        timeout-minutes: 5
         run: npx playwright install --with-deps chromium
 
       - name: Export Chromium path
@@ -185,13 +199,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Keyed on Playwright's version, which picks the browser builds, so an
+      # unrelated dependency bump doesn't download them again.
+      - name: Read Playwright version
+        run: |
+          node -p "'PLAYWRIGHT_VERSION=' + require('@playwright/test/package.json').version" >> "$GITHUB_ENV"
+
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.engine }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ matrix.engine }}-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install Playwright browser
+        # Normally under a minute. On 2026-10-26 apt stalled here and held
+        # runners until the job's 30-minute limit.
+        timeout-minutes: 5
         run: npx playwright install --with-deps "$ENGINE"
 
       - name: E2E tests (offline fixtures)
