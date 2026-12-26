@@ -449,6 +449,42 @@ test("paste keeps a list on separate lines, leaves both drafts intact and waits 
   expect(scans).toBe(1);
 });
 
+test("Enter in the link field refuses what can't be checked and scans what can", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  let requests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/analyze") requests++;
+  });
+  const field = page.getByRole("textbox", { name: "URL to analyze" });
+  const error = page.locator("#sx-url-error");
+  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+  await field.fill("   ");
+  await field.press("Enter");
+  await expect(error).toHaveText("Paste a link to check.");
+  // Taken apart once the parser is here, so its absence below is a refusal.
+  await field.fill("example.org");
+  await expect(anatomy).toContainText("example.org");
+  for (const [link, message] of [
+    ["javascript:alert(1)", /^Only web links/],
+    ["http://127.0.0.1/admin", /private network can't be checked/],
+    ["https://", /^That doesn't look like a web link/],
+  ] as const) {
+    await field.fill(link);
+    await expect(anatomy).toHaveCount(0);
+    await field.press("Enter");
+    await expect(error).toHaveText(message);
+  }
+  expect(requests).toBe(0);
+  await field.fill("example.org");
+  await field.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Scan result: Safe" }),
+  ).toBeVisible();
+  expect(requests).toBe(1);
+});
+
 test("batch validation selects the right line through blanks and never sends a bad list", async ({
   page,
 }) => {
@@ -465,11 +501,13 @@ test("batch validation selects the right line through blanks and never sends a b
     field.evaluate((node: HTMLTextAreaElement) =>
       node.value.slice(node.selectionStart, node.selectionEnd),
     );
-  await field.fill("first.example.org\n  \nlocalhost\n\nlast.example.org");
-  await field.press("Control+Enter");
   const error = page
     .getByRole("tabpanel", { name: "Batch" })
     .getByRole("alert");
+  await field.press("Control+Enter");
+  await expect(error).toHaveText("Paste at least one link to check.");
+  await field.fill("first.example.org\n  \nlocalhost\n\nlast.example.org");
+  await field.press("Control+Enter");
   await expect(error).toHaveText(/^Line 3: Links to/);
   await expect(field).toBeFocused();
   expect(await selected()).toBe("localhost");
@@ -488,7 +526,9 @@ test("batch validation selects the right line through blanks and never sends a b
   ).join("\n");
   await field.fill("\n" + list);
   await page.getByRole("button", { name: "Start batch" }).click();
-  await expect(error).toContainText("starting on line 12.");
+  await expect(error).toHaveText(
+    "That's 11 links. A batch checks up to 10. Remove the extra links starting on line 12.",
+  );
   await expect(field).toBeFocused();
   expect(await selected()).toBe("test.example.org/11");
   expect(requests).toBe(0);
@@ -645,6 +685,8 @@ test("the history disclosure under a batch keeps its filter and the list stays e
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(history.getByRole("searchbox")).toBeHidden();
   await toggle.press("Enter");
+  await history.getByRole("searchbox").fill("no-such-host");
+  await expect(history.getByText("No scans match this filter.")).toBeVisible();
   await history.getByRole("searchbox").fill("two");
   await expect(history.getByRole("listitem")).toHaveCount(1);
   await toggle.click();

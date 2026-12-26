@@ -789,8 +789,10 @@ test("Share copies a signed link that opens as a verified result @smoke", async 
   await expect(statusRegion(page)).toHaveText(
     "Link copied to clipboard. It shows this result for 3 days after the check.",
   );
+  const toast = page.locator("[data-sonner-toast]");
+  await expect(toast.getByText("Link copied to clipboard")).toBeVisible();
   await expect(
-    page.locator("[data-sonner-toast]").getByText("Link copied to clipboard"),
+    toast.getByText("It shows this result for 3 days after the check."),
   ).toBeVisible();
   await expect(page.locator("section[aria-live]")).toHaveCount(0);
   const link = new URL(String(await copied.jsonValue()));
