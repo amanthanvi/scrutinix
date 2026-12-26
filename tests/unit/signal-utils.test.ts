@@ -111,7 +111,7 @@ describe("the redirect finding", () => {
       ],
     });
     expect(finding(blocked)).toBe(
-      "We followed 1 redirect but couldn't reach the end.",
+      "We saw 1 redirect but couldn't reach the end.",
     );
 
     const silent = buildRedirectData({
@@ -274,6 +274,54 @@ describe("evidence rows", () => {
         "5 records: SPF, Google site verification, Microsoft 365 verification, domain verification, and 1 other",
     });
     expect(JSON.stringify(rows)).not.toMatch(/located|abc|xyz|opaque/);
+  });
+
+  it("never prints a DNS lookup that got no answer as none", () => {
+    // Nothing scored was missed: the check is complete and found nothing.
+    const evidenceOnly = buildDns({
+      unanswered: ["AAAA", "CNAME", "MX", "NS", "TXT"],
+    });
+    expect(getSignalSeverity("success", evidenceOnly, "dns")).toBe("clear");
+    expect(getSignalSummary("dns", evidenceOnly)).toBe(
+      "1 address; we couldn't check for mail records.",
+    );
+    expect(rowsOf(getSignalDetailEntries("dns", evidenceOnly, NOW))).toEqual({
+      "A records": "93.184.216.34",
+      "IPv6 addresses": "Couldn't check",
+      CNAME: "Couldn't check",
+      "MX records": "Couldn't check",
+      Nameservers: "Couldn't check",
+      "TXT records": "Couldn't check",
+    });
+
+    // The address itself is unknown, whatever else answered.
+    const unknown = buildDns({
+      addresses: [],
+      cnames: ["edge.example-cdn.net"],
+      unanswered: ["A"],
+      observations: ["We couldn't find the hostname's addresses."],
+      warnings: ["The DNS lookup for A records got no answer."],
+    });
+    expect(getSignalSeverity("success", unknown, "dns")).toBe("neutral");
+    expect(getSignalSummary("dns", unknown)).toBe(
+      "We couldn't look up this name's address.",
+    );
+    expect(rowsOf(getSignalDetailEntries("dns", unknown, NOW))).toMatchObject({
+      "A records": "Couldn't check",
+      "MX records": "None",
+      Warnings: "The DNS lookup for A records got no answer.",
+    });
+
+    // Reverse DNS of an IP link.
+    expect(
+      rowsOf(
+        getSignalDetailEntries(
+          "dns",
+          buildDns({ subjectType: "ip", unanswered: ["PTR"] }),
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ "Reverse DNS": "Couldn't check" });
   });
 
   it("omits empty DNS rows and words the hosting edge cases", () => {

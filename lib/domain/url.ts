@@ -164,6 +164,8 @@ export function simplifyUrlForMatching(url: string) {
   try {
     const parsed = new URL(url);
     parsed.hash = "";
+    // "https://listed.example./" opens the same site as without the dot.
+    parsed.hostname = parsed.hostname.replace(/\.$/, "");
     const withoutTrailingSlash = parsed.toString().replace(/\/$/, "");
     return withoutTrailingSlash;
   } catch {

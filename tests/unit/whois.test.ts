@@ -149,6 +149,73 @@ describe("runWhoisSignal", () => {
     }
   });
 
+  it("rejects a 200 answer that isn't a JSON object, never an empty record", async () => {
+    for (const body of ["null", "[]", '"ok"']) {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(body, { status: 200 }),
+      );
+
+      await expect(
+        runWhoisSignal("https://example.com"),
+        body,
+      ).rejects.toMatchObject({
+        message: "The RDAP response could not be parsed.",
+      });
+    }
+  });
+
+  it("reports a 200 body that stalls as the timeout it is", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+        stalledResponse(init?.signal),
+      );
+
+      const pending = runWhoisSignal("https://example.com");
+      const rejection = expect(pending).rejects.toThrow(
+        "Timed out after 8000ms.",
+      );
+      await vi.advanceTimersByTimeAsync(8_000);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts whole days of domain age, never rounded up", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const now = Date.parse("2026-12-24T12:00:00.000Z");
+      vi.setSystemTime(now);
+      const HOUR = 1000 * 60 * 60;
+      const DAY = 24 * HOUR;
+      for (const [registeredAt, ageDays] of [
+        // 29.6 days is still "less than 30 days ago".
+        [now - (29 * DAY + 14 * HOUR), 29],
+        [now - 30 * DAY, 30],
+        [now - (179 * DAY + 23 * HOUR), 179],
+        // A registry clock a little ahead of ours.
+        [now + HOUR, 0],
+      ] as const) {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+          registeredOn(new Date(registeredAt).toISOString()),
+        );
+        const result = await runWhoisSignal("https://example.com");
+        expect(result.ageDays).toBe(ageDays);
+      }
+
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        registeredOn("not a date"),
+      );
+      expect(await runWhoisSignal("https://example.com")).toMatchObject({
+        registeredAt: null,
+        ageDays: null,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("propagates RDAP server errors as signal errors", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(null, { status: 504 }),
@@ -262,3 +329,24 @@ describe("runWhoisSignal", () => {
     ).rejects.toBeInstanceOf(SignalSkipError);
   });
 });
+
+function registeredOn(eventDate: string) {
+  return Response.json({
+    events: [{ eventAction: "registration", eventDate }],
+  });
+}
+
+/** Headers arrive, then the body stops partway until the request is aborted. */
+function stalledResponse(signal: AbortSignal | null | undefined) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"handle":'));
+        signal?.addEventListener("abort", () =>
+          controller.error(signal.reason),
+        );
+      },
+    }),
+    { status: 200 },
+  );
+}

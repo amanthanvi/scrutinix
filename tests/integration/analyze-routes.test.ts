@@ -5,6 +5,7 @@ import { PublicError } from "@/lib/domain/public-error";
 import { decodeSharedSnapshot } from "@/lib/domain/runtime-safety";
 import { classifyUrlLocally } from "@/lib/server/ml/local-classifier";
 import { verifySharePayload } from "@/lib/server/share-signing";
+import { runDnsSignal } from "@/lib/server/signals/dns";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";
 import { runSslSignal } from "@/lib/server/signals/ssl";
 import {
@@ -208,8 +209,9 @@ describe("analysis routes", () => {
       { url: "example.com" },
       {
         headers: {
-          host: "127.0.0.1:3000",
-          origin: "http://127.0.0.1:3000",
+          // Not the app URL the test setup allows (port 3000).
+          host: "127.0.0.1:4000",
+          origin: "http://127.0.0.1:4000",
         },
       },
     );
@@ -516,6 +518,66 @@ describe("analysis routes", () => {
     });
   });
 
+  it("loses coverage to an unanswered DNS lookup only when the address is unknown", async () => {
+    installAnalyzeHandlers();
+    const dnsMock = vi.mocked(runDnsSignal);
+    const located = {
+      subjectType: "hostname" as const,
+      addresses: ["93.184.216.34"],
+      cnames: [],
+      mx: [],
+      txt: [],
+      nameservers: [],
+      reverseHostnames: [],
+      anomalies: [],
+      observations: [],
+      unanswered: ["MX"],
+    };
+
+    // Mail records feed no score: complete, cached, and no hedge.
+    dnsMock.mockResolvedValueOnce(located);
+    const [first, repeat] = [
+      await scanEvents({ url: "mx-timeout.example" }),
+      await scanEvents({ url: "mx-timeout.example" }),
+    ];
+    expect(first.at(-1)?.result).toMatchObject({
+      verdict: "safe",
+      metadata: { partialFailure: false },
+      threatInfo: {
+        limitations: [],
+        summary: "No check flagged this link.",
+      },
+    });
+    expect(repeat[0]).toMatchObject({ type: "scan_started", cached: true });
+
+    const warning = "The DNS lookup for A records got no answer.";
+    dnsMock.mockResolvedValueOnce({
+      ...located,
+      addresses: [],
+      unanswered: ["A"],
+      observations: [
+        "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.",
+      ],
+      warnings: [warning],
+    });
+    const [missed, rescan] = [
+      await scanEvents({ url: "a-timeout.example" }),
+      await scanEvents({ url: "a-timeout.example" }),
+    ];
+    const partial = missed.at(-1)?.result;
+    expect(partial?.metadata).toMatchObject({ partialFailure: true });
+    expect(partial?.threatInfo?.limitations).toContain(
+      `DNS Profile: ${warning}`,
+    );
+    expect(partial?.threatInfo?.confidenceReasons).toContainEqual(
+      expect.stringMatching(/^DNS Profile /),
+    );
+    expect(rescan[0]).toMatchObject({ type: "scan_started", cached: false });
+    expect(rescan.at(-1)?.result).toMatchObject({
+      metadata: { cacheHit: false, partialFailure: false },
+    });
+  });
+
   it("replays signal_result events and sets cached on cache hits", async () => {
     installAnalyzeHandlers();
 
@@ -689,8 +751,14 @@ describe("analysis routes", () => {
     });
   });
 
-  it("stops dispatching queued URLs after the client disconnects", async () => {
+  it.each([
+    ["the stream is cancelled", "stream"],
+    // The request's own signal can fire first, with the stream still open.
+    ["the request is aborted", "request"],
+  ])("stops dispatching queued URLs when %s", async (_when, cancelledBy) => {
     vi.resetModules();
+    const request = new AbortController();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const runAnalysis = vi.fn(
       async (
         _target: unknown,
@@ -721,22 +789,37 @@ describe("analysis routes", () => {
 
     const { POST } = await import("@/app/api/analyze/batch/route");
     const response = await POST(
-      scanRequest("/api/analyze/batch", {
-        urls: Array.from(
-          { length: 10 },
-          (_, index) => `https://batch-${index}.example`,
-        ),
-      }),
+      scanRequest(
+        "/api/analyze/batch",
+        {
+          urls: Array.from(
+            { length: 10 },
+            (_, index) => `https://batch-${index}.example`,
+          ),
+        },
+        { signal: request.signal },
+      ),
     );
 
-    const reader = response.body?.getReader();
-    expect(reader).toBeDefined();
-    await reader?.read();
-    await reader?.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await vi.waitFor(() => expect(runAnalysis).toHaveBeenCalledTimes(3));
+    if (cancelledBy === "stream") {
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    } else {
+      request.abort(new Error("The request was aborted."));
+      const events = await parseNdjsonEvents(response);
+      expect(events.at(-1)?.type).toBe("batch_error");
+    }
 
     expect(runAnalysis).toHaveBeenCalledTimes(3);
+    // An ordinary cancel is not an internal failure.
+    expect(
+      errorSpy.mock.calls.filter(([line]) =>
+        String(line).includes("batch.failed"),
+      ),
+    ).toEqual([]);
 
+    errorSpy.mockRestore();
     vi.doUnmock("@/lib/server/analyze");
     vi.resetModules();
   });

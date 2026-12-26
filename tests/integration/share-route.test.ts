@@ -122,10 +122,12 @@ describe("POST /share", () => {
         "content-length": String(20_000),
         "sec-fetch-site": "none",
       },
-      body: `text=${"a".repeat(19_990)}`,
+      // Short, and it holds a link: only the declared length refuses it.
+      body: `text=${encodeURIComponent("https://parcel-help.example/")}`,
     });
     const response = await POST(big);
     expect(response.headers.get("location")).toBe(NO_LINK);
+    expect(big.bodyUsed).toBe(false);
   });
 
   it("stops reading a streamed body at 16 KiB, whatever its Content-Length says", async () => {
