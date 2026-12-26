@@ -111,6 +111,9 @@ async function expectReflow(
   sizes: ReadonlyArray<readonly [standard: number, width: number]>,
   open: (standard: number, options: BrowserContextOptions) => Promise<Page>,
 ) {
+  // Each size opens its own page, in Firefox its own browser. On a busy
+  // machine that alone has passed the default 30 seconds.
+  test.setTimeout(60_000);
   // Three saved scans; the first result below makes four, which brings up
   // the history filter.
   await gotoApp(seed);
