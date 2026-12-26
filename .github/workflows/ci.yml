@@ -95,14 +95,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Format
-        run: npm run format:check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
+      # xargs waits for all three scripts and fails if any one fails.
+      # Keep the Vitest worker pools separate on the four-core runner.
+      - name: Format, lint and typecheck
+        run: printf '%s\n' format:check lint typecheck | xargs -n 1 -P 3 npm run
 
       - name: Unit tests
         run: npm run test:unit -- --run
