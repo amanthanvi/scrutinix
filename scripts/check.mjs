@@ -5,11 +5,10 @@ import { availableParallelism, loadavg, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// `npm run check`: the checks CI's Verify job runs one after another, side by
-// side, with one line each and the output of only those that failed. Every
-// check runs even after a failure, so one run reports everything there is to
-// fix. `--fast` stops before the build. Lighthouse stays out: its score
-// drops on a busy machine.
+// `npm run check`: run Verify's checks side by side, with one line each and
+// the output of only those that failed. Every check runs even after a failure,
+// so one run reports everything there is to fix. `--fast` stops before the
+// build. Lighthouse stays out: its score drops on a busy machine.
 
 const TAIL_LINES = 60;
 // Vitest starts a worker per core by default, and three suites run at once.
