@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import { maxWorkers } from "./tests/setup/max-workers";
+
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 const config = defineConfig({
@@ -19,6 +21,7 @@ const config = defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    maxWorkers,
     include: ["tests/dom/**/*.test.{ts,tsx}"],
     setupFiles: ["./tests/setup/dom.ts"],
     testTimeout: 20_000,
