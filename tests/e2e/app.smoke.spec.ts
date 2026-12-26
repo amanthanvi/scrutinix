@@ -864,7 +864,7 @@ test("a tampered shared link opens the neutral view @smoke", async ({
     { maxRedirects: 0 },
   );
   expect(image.status()).toBe(302);
-  expect(image.headers().location).toContain("/opengraph-image");
+  expect(image.headers().location).toBe("/opengraph-image");
 
   // "Scan this link" checks the link for real.
   await page.getByRole("button", { name: "Scan this link" }).click();
@@ -908,7 +908,7 @@ test("a signed result older than three days opens the neutral view @smoke", asyn
     { maxRedirects: 0 },
   );
   expect(image.status()).toBe(302);
-  expect(image.headers().location).toContain("/opengraph-image");
+  expect(image.headers().location).toBe("/opengraph-image");
 });
 
 test("a link shared before signing opens the neutral view @smoke", async ({

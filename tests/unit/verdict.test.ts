@@ -6,6 +6,7 @@ import { getSignalSeverity } from "@/lib/domain/signal-severity";
 import { getSummaryQuestions } from "@/lib/domain/summary-questions";
 import {
   buildThreatAssessment,
+  CONFIDENCE_POLICY,
   getScoredSignals,
   withScoredSignals,
 } from "@/lib/domain/verdict";
@@ -287,15 +288,22 @@ describe("a plain-HTTP link with no certificate in its path", () => {
       },
       3,
     );
-    const skipped = structuredClone(signals);
-    skipped.ssl = skippedSignal("Not applicable.", 3);
+    // /about's arithmetic: the cell says "didn't apply", so it adds what a
+    // check that didn't apply adds, not what a certificate we couldn't read
+    // does. A listed link, so Safe's 97% ceiling can't hide the difference.
+    const confidenceWith = (noHttps: boolean) => {
+      const listed = structuredClone(signals);
+      withSafeBrowsing(listed, ["MALWARE"]);
+      listed.ssl.data!.noHttps = noHttps;
+      return buildThreatAssessment(listed).threatInfo?.confidence ?? Number.NaN;
+    };
+    const { perSkippedCheck, perThinCheck, perLimitation } = CONFIDENCE_POLICY;
+    expect(confidenceWith(true) - confidenceWith(false)).toBeCloseTo(
+      perSkippedCheck - (perThinCheck - perLimitation),
+      5,
+    );
 
     const { verdict, threatInfo } = buildThreatAssessment(signals);
-    // /about's arithmetic: the cell says "didn't apply", so it adds what a
-    // check that didn't apply adds.
-    expect(threatInfo?.confidence).toBe(
-      buildThreatAssessment(skipped).threatInfo?.confidence,
-    );
     expect(verdict).toBe("safe");
     expect(threatInfo?.limitations).toEqual([]);
     expect(threatInfo?.confidenceReasons.join(" ")).not.toMatch(/TLS/);
@@ -397,7 +405,7 @@ describe("buildThreatAssessment", () => {
     expect(["malicious", "critical"]).toContain(result.verdict);
     expect(result.threatInfo?.confidence).toBeLessThan(0.85);
     expect(result.threatInfo?.confidenceReasons.join(" ")).toMatch(
-      /other major reputation source.* found nothing|partial results/,
+      /other major reputation source.* found nothing|full answer/,
     );
   });
 
@@ -644,9 +652,7 @@ describe("buildThreatAssessment", () => {
     expect(info?.reasons.join(" ")).not.toContain(
       "years of registration history",
     );
-    expect(info?.confidenceReasons.join(" ")).not.toContain(
-      "returned clean results",
-    );
+    expect(info?.confidenceReasons.join(" ")).not.toContain("found nothing");
   });
 
   it("convicts on an exact URLhaus listing but not on a host-level listing", () => {
@@ -1114,11 +1120,11 @@ describe("verdict copy", () => {
     );
 
     expect(buildThreatAssessment(signals).threatInfo?.summary).toBe(
-      "An invalid certificate makes this link look risky, and the link pattern model flagged it.",
+      "An invalid certificate makes this link look risky, and the structure checks flagged it.",
     );
 
     // A stronger source leads, but the certificate (28) still outweighs
-    // the link pattern model (about 11), so it isn't dropped while the
+    // the structure checks (about 11), so it isn't dropped while the
     // weaker source is named.
     withSafeBrowsing(signals, ["MALWARE"], {
       checkedAt: "2026-10-25T00:00:00.000Z",
@@ -1126,7 +1132,7 @@ describe("verdict copy", () => {
     });
     const listed = buildThreatAssessment(signals).threatInfo;
     expect(listed?.summary).toBe(
-      "Google Safe Browsing and the link pattern model flagged this link, and an invalid certificate makes it look risky too.",
+      "Google Safe Browsing and the structure checks flagged this link, and an invalid certificate makes it look risky too.",
     );
 
     // A source that outweighs the signs still leads alone, by everything
@@ -1140,6 +1146,101 @@ describe("verdict copy", () => {
     expect(assessment.threatInfo?.summary).toBe(
       "1 VirusTotal engine flagged this link.",
     );
+  });
+
+  it("credits only the pattern member that flagged the link", () => {
+    const summaryFor = (
+      model: ClassificationFinding["label"] | null,
+      structure: ClassificationFinding["label"],
+      listed = false,
+    ) => {
+      const signals = createPendingSignalResults();
+      withMlEnsemble(signals, {
+        transformerModel: model && { label: model },
+        lexicalModel: { label: structure },
+        consensusLabel: "malicious",
+        consensusScore: 0.8,
+        reasons: [],
+      });
+      if (listed) withSafeBrowsing(signals, ["MALWARE"]);
+      const info = buildThreatAssessment(signals).threatInfo;
+      return [info?.summary, info?.reasons.at(listed ? 1 : 0)];
+    };
+
+    // https://1.2.3.4:8443/x.sh: the model reads it as normal, or never ran.
+    for (const model of ["benign", null] as const) {
+      expect(summaryFor(model, "malicious")).toEqual([
+        "The structure checks flagged this link.",
+        "The structure checks flagged this link as malicious.",
+      ]);
+    }
+    expect(summaryFor("malicious", "benign")).toEqual([
+      "The link pattern model flagged this link.",
+      "The link pattern model flagged this link as malicious.",
+    ]);
+    expect(summaryFor("malicious", "risky")).toEqual([
+      "The link pattern model and the structure checks flagged this link.",
+      "The link pattern model and the structure checks flagged this link as malicious.",
+    ]);
+    // One list, never "A and B and C".
+    expect(summaryFor("malicious", "risky", true)[0]).toBe(
+      "Google Safe Browsing, the link pattern model, and the structure checks flagged this link.",
+    );
+  });
+
+  it("names a sign only as far as the check saw it, in the singular", () => {
+    /** A redirect to another site whose page holds these frames. */
+    const framed = (iframeCount: number, hiddenIframeCount: number) => {
+      const signals = cleanSignals();
+      withDomainAge(signals, 10);
+      withLureRedirect(signals);
+      Object.assign(signals.redirectChain.data!.content!, {
+        iframeCount,
+        hiddenIframeCount,
+      });
+      signals.redirectChain.data!.hops = [
+        {
+          url: "https://short.example/a",
+          status: 302,
+          location: "https://lure.example/landing",
+        },
+        { url: "https://lure.example/landing", status: 200 },
+      ];
+      signals.redirectChain.data!.finalUrl = "https://lure.example/landing";
+      return signals;
+    };
+    // Three ordinary video embeds: nothing is hidden.
+    expect(buildThreatAssessment(framed(3, 0)).threatInfo?.summary).toBe(
+      "A domain less than a month old, a redirect to a different site, and a page with 3 embedded frames make this link look risky.",
+    );
+    expect(buildThreatAssessment(framed(2, 2)).threatInfo?.summary).toBe(
+      "A domain less than a month old, a redirect to a different site, and a page with 2 hidden frames make this link look risky.",
+    );
+
+    // Alone beside a source, the sign takes a singular verb.
+    const lone = createPendingSignalResults();
+    withVirusTotal(lone, { malicious: 1 });
+    withMlEnsemble(lone, {
+      lexicalModel: { label: "risky" },
+      consensusScore: 0.42,
+      reasons: [],
+    });
+    withRedirectChain(lone, {
+      content: analyzePageContent(
+        '<iframe src="https://a.example/" style="display:none"></iframe>',
+        "https://example.com/",
+      ),
+    });
+    expect(buildThreatAssessment(lone).threatInfo?.summary).toBe(
+      "1 VirusTotal engine and the structure checks flagged this link, and a page with 1 hidden frame makes it look risky too.",
+    );
+
+    // Punycode is only how the name is written: no check found a look-alike.
+    const punycode = framed(0, 0);
+    withDns(punycode, { anomalies: ["The hostname uses punycode encoding."] });
+    const summary = buildThreatAssessment(punycode).threatInfo?.summary;
+    expect(summary).toContain("a name written in punycode");
+    expect(summary).not.toMatch(/look-alike/i);
   });
 
   it("tailors what to do to the threat the lists name", () => {
@@ -1331,7 +1432,7 @@ describe("confidence reasons and coverage", () => {
     );
     for (const reason of threatInfo?.confidenceReasons ?? []) {
       expect(reason).not.toMatch(
-        /of 8 checks finished|returned full results|didn't finish|partial results/,
+        /of 8 checks finished|returned full results|didn't finish|full answer/,
       );
     }
     expect(threatInfo?.limitations).toEqual([]);
@@ -1351,12 +1452,45 @@ describe("confidence reasons and coverage", () => {
       "VirusTotal and DNS Profile didn't finish, which capped confidence.",
     );
 
+    // Only Safe and Unknown have a cap; a risky result just loses points.
+    const listed = structuredClone(signals);
+    withSafeBrowsing(listed, ["MALWARE"]);
+    listed.threatFeeds.data!.warnings = ["URLhaus lookup failed."];
+    const risky = buildThreatAssessment(listed);
+    expect(risky.verdict).toBe("malicious");
+    expect(risky.threatInfo?.confidenceReasons).toEqual(
+      expect.arrayContaining([
+        "VirusTotal and DNS Profile didn't finish, which lowers confidence.",
+        "Threat Feeds only partly finished, which lowers confidence.",
+      ]),
+    );
+
     signals.virusTotal = (await fixtureSignals("example.com")).virusTotal;
     signals.mlEnsemble.data!.warnings = ["The local model was unavailable."];
     reasons = buildThreatAssessment(signals).threatInfo?.confidenceReasons;
-    expect(reasons).toContain(
-      "Link Pattern Model returned only partial results.",
-    );
+    expect(reasons).toContain("Link Pattern Model didn't give a full answer.");
+  });
+});
+
+describe("a link to a bare IP address", () => {
+  it("isn't told its DNS check was partial: zone records don't apply", async () => {
+    const signals = await fixtureSignals("example.com");
+    const before = buildThreatAssessment(signals).threatInfo;
+    withDns(signals, {
+      subjectType: "ip",
+      addresses: ["1.1.1.1"],
+      mx: [],
+      nameservers: [],
+      reverseHostnames: ["one.one.one.one"],
+      observations: [
+        "DNS zone records do not apply to literal IP targets.",
+        "Reverse DNS returned one.one.one.one.",
+      ],
+    });
+    expect(getSignalSeverity("success", signals.dns.data, "dns")).toBe("clear");
+    expect(
+      buildThreatAssessment(signals).threatInfo?.confidenceReasons,
+    ).toEqual(before?.confidenceReasons);
   });
 });
 
@@ -1377,7 +1511,41 @@ describe("Safe recommendations", () => {
       signals.threatFeeds = skippedSignal("No feeds.");
     });
 
-    for (const result of [limited, moderate]) {
+    // Confident and unscored, but the browser goes on to an address nobody
+    // opened, or the TLS probe broke.
+    const refreshed = await safeResult((signals) => {
+      signals.redirectChain.data!.content!.metaRefreshTarget =
+        "https://example.com/home";
+    });
+    const handedOff = await safeResult((signals) => {
+      signals.redirectChain.data!.hops = [
+        {
+          url: "https://example.com/",
+          status: 302,
+          location: "mailto:a@example.com",
+        },
+      ];
+    });
+    for (const result of [refreshed, handedOff]) {
+      expect(result.threatInfo).toMatchObject({
+        confidenceLabel: "high",
+        hasPositiveEvidence: false,
+      });
+    }
+    const brokenProbe = {
+      ...(await safeResult((signals) => {
+        withUnavailableSsl(signals, { probeFailed: true });
+      })),
+      metadata: { partialFailure: true },
+    };
+
+    for (const result of [
+      limited,
+      moderate,
+      refreshed,
+      handedOff,
+      brokenProbe,
+    ]) {
       expect(result.verdict).toBe("safe");
       expect(getVerdictGuidance(result).imperative).toMatch(/who sent/i);
       for (const item of result.threatInfo?.recommendations ?? []) {
@@ -1448,6 +1616,29 @@ describe("limited coverage: summary and caveat agree", () => {
     expect(summary).toMatch(LIMITED);
     expect(caveat).toBe("TLS Certificate couldn't be fully verified.");
   });
+
+  it.each([
+    ["got no answer", {}],
+    ["failed unexpectedly", { probeFailed: true }],
+  ] as const)(
+    "names a certificate it couldn't read because the probe %s",
+    async (_reason, data) => {
+      const signals = await fixtureSignals("example.com");
+      withUnavailableSsl(signals, data);
+
+      const { verdict, threatInfo, summary, caveat } = assess(signals);
+      expect(verdict).toBe("safe");
+      expect(summary).toMatch(LIMITED);
+      expect(caveat).toBe("TLS Certificate couldn't be checked.");
+      expect(threatInfo?.limitations).toEqual([
+        "TLS Certificate: The host did not complete a TLS handshake.",
+      ]);
+      // Nothing came back, so nothing here may call it partial.
+      expect(threatInfo?.confidenceReasons).toContain(
+        "TLS Certificate didn't give a full answer.",
+      );
+    },
+  );
 
   it("names a redirect chain that couldn't reach the site", async () => {
     const signals = await fixtureSignals("example.com");
@@ -1540,7 +1731,7 @@ describe("limited coverage: summary and caveat agree", () => {
     expect(summary).toMatch(/didn't respond/);
     expect(summary).not.toMatch(/some checks were limited/);
     expect(getCoverageCaveat({ verdict, signals }) ?? "").not.toMatch(
-      /couldn't reach the site/,
+      /couldn't reach the site|TLS Certificate/,
     );
   });
 });

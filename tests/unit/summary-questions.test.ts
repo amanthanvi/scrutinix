@@ -1002,7 +1002,7 @@ describe("Any other warnings?", () => {
 });
 
 describe("Has it been reported?", () => {
-  it("says which list didn't answer", () => {
+  it("says which list couldn't be checked, whether it failed or was never asked", () => {
     const signals = cleanSignals();
     signals.virusTotal = {
       status: "error",
@@ -1010,21 +1010,22 @@ describe("Has it been reported?", () => {
       error: "Timed out.",
       durationMs: 1,
     };
+    // How a missing key arrives: the provider throws before any request.
     signals.googleSafeBrowsing = {
-      status: "skipped",
+      status: "error",
       data: null,
       error: "Google Safe Browsing API key is not configured.",
       durationMs: 0,
     };
     expect(byId(ask(signals), "reported")).toMatchObject({
       answer:
-        "The threat feeds have no match. VirusTotal didn't answer. Safe Browsing wasn't checked.",
-      why: "A list that didn't answer can't rule out a known threat.",
+        "The threat feeds have no match. VirusTotal and Safe Browsing couldn't be checked.",
+      why: "A list we couldn't check can't rule out a known threat.",
     });
 
     signals.threatFeeds.data!.warnings = ["URLhaus timed out."];
     expect(byId(ask(signals), "reported").answer).toBe(
-      "The feeds that answered have no match. VirusTotal didn't answer. Safe Browsing wasn't checked. Some threat feeds didn't answer.",
+      "The feeds that answered have no match. VirusTotal and Safe Browsing couldn't be checked. Some threat feeds couldn't be checked.",
     );
 
     signals.threatFeeds = {
@@ -1082,8 +1083,8 @@ describe("Has it been reported?", () => {
     };
     // Never "None of these lists could be checked": the feeds answered.
     expect(byId(ask(signals), "reported")).toMatchObject({
-      answer: `${setAside} VirusTotal and Safe Browsing didn't answer.`,
-      why: "A list that didn't answer can't rule out a known threat.",
+      answer: `${setAside} VirusTotal and Safe Browsing couldn't be checked.`,
+      why: "A list we couldn't check can't rule out a known threat.",
     });
   });
 

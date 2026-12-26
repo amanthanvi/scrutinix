@@ -111,6 +111,24 @@ describe("threat feed provider", () => {
     );
   });
 
+  it.each([
+    ["malware_download", "online", "lists this link as a malware download"],
+    [null, "online", "lists this link as malware (online)"],
+    [null, null, "lists this link as malware"],
+  ])(
+    "words an exact URLhaus listing (threat %s, status %s) as a clause",
+    async (threat, url_status, detail) => {
+      stubThreatFeeds({
+        urlhausUrl: () =>
+          HttpResponse.json({ query_status: "ok", threat, url_status }),
+      });
+
+      const result = await runThreatFeedsProvider("https://evil.example/x");
+
+      expect(result.matches.map((match) => match.detail)).toEqual([detail]);
+    },
+  );
+
   it("falls back to URLhaus host-level listings when the exact URL is unknown", async () => {
     stubThreatFeeds({
       urlhausHost: () =>

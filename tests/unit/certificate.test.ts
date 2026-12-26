@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeCertificateProblem,
   otherSiteCertificateNote,
+  STAYS_ON_HTTP_CERTIFICATE_NOTE,
 } from "@/lib/domain/certificate";
 import type { SSLData } from "@/lib/domain/types";
 import { getSummaryQuestions } from "@/lib/domain/summary-questions";
@@ -171,21 +172,27 @@ describe("describeCertificateProblem", () => {
     );
   });
 
-  it("keeps the note naming another site's certificate out of the limitations", async () => {
-    const signals = await fixtureSignals("example.com");
-    signals.ssl.data = {
-      ...signals.ssl.data!,
-      validationState: "warning",
-      authorizationError: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-      otherSite: "landing.example",
-      observations: [
-        otherSiteCertificateNote("landing.example"),
-        "The certificate chain could not be fully verified from the scanning runtime.",
-      ],
-    };
+  it.each([
+    ["another site's", otherSiteCertificateNote("landing.example"), true],
+    ["a plain-HTTP link's", STAYS_ON_HTTP_CERTIFICATE_NOTE, false],
+  ])(
+    "keeps the note naming %s certificate out of the limitations",
+    async (_whose, note, elsewhere) => {
+      const signals = await fixtureSignals("example.com");
+      signals.ssl.data = {
+        ...signals.ssl.data!,
+        validationState: "warning",
+        authorizationError: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+        ...(elsewhere ? { otherSite: "landing.example" } : {}),
+        observations: [
+          note,
+          "The certificate chain could not be fully verified from the scanning runtime.",
+        ],
+      };
 
-    expect(buildThreatAssessment(signals).threatInfo?.limitations).toEqual([
-      "TLS Certificate: The certificate chain could not be fully verified from the scanning runtime.",
-    ]);
-  });
+      expect(buildThreatAssessment(signals).threatInfo?.limitations).toEqual([
+        "TLS Certificate: The certificate chain could not be fully verified from the scanning runtime.",
+      ]);
+    },
+  );
 });

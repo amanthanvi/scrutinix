@@ -648,13 +648,44 @@ describe("/about scoring tables", () => {
     expect(threatScoreToVerdict(CONVICTS_AT - 1)).toBe("suspicious");
   });
 
-  it("caps every check of the link itself at the stated maximum", () => {
+  it("caps every finding about the link itself at the stated maximum", () => {
     const linkPoints = rows
       .filter((row) => row.table === "link")
       .flatMap((row) => SCENARIOS[row.id] ?? [])
       .map((scenario) => scenario.points);
     expect(Math.max(...linkPoints)).toBe(LINK_CHECK_MAX);
     expect(LINK_CHECK_MAX).toBeLessThan(CONVICTS_AT);
+
+    // "even from one check": Redirects holds up to seven findings.
+    const signals = createPendingSignalResults();
+    redirect({
+      totalHops: 3,
+      finalUrl: "https://landing-page.com/",
+      hops: [
+        {
+          url: "https://short-link.com/x",
+          status: 301,
+          location: "http://short-link.com/y",
+        },
+        { url: "https://landing-page.com/", status: 200 },
+      ],
+      content: {
+        title: null,
+        crossOriginFormHosts: ["collect.com"],
+        crossOriginPasswordFormHosts: ["collect.com"],
+        passwordInputCount: 1,
+        iframeCount: 1,
+        hiddenIframeCount: 1,
+        obfuscationHints: [],
+        metaRefreshTarget: null,
+      },
+    })(signals);
+    expect([...getScoredSignals(signals)]).toEqual(["redirectChain"]);
+    expect(buildThreatAssessment(signals).verdict).toBe("malicious");
+    const link = SCORING_TABLES.find((table) => table.id === "link");
+    expect(link?.notes[0]).toBe(
+      `No single finding here can make a link Malicious: the most any one adds is ${LINK_CHECK_MAX}. Several together can, even from one check.`,
+    );
   });
 
   it("calls weak signs exactly the findings the engine weighs as weak", () => {

@@ -1,6 +1,7 @@
 import {
   describeCertificateProblem,
   otherSiteCertificateNote,
+  STAYS_ON_HTTP_CERTIFICATE_NOTE,
 } from "@/lib/domain/certificate";
 import { capitalize, countOf, formatAge, formatList } from "@/lib/domain/copy";
 import { getLimitedChecks } from "@/lib/domain/coverage";
@@ -10,6 +11,7 @@ import {
   feedDisplayName,
   isElsewhereOnHost,
 } from "@/lib/domain/feed-copy";
+import { patternFlaggedBy } from "@/lib/domain/pattern-copy";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 import { redirectsOverHttp } from "@/lib/domain/redirects";
 import {
@@ -21,6 +23,7 @@ import {
 import {
   FRESH_CERTIFICATE_DAYS,
   getSignalSeverity,
+  hasUnfollowedRedirect,
   LONG_REDIRECT_CHAIN_HOPS,
   MANY_FRAMES,
   NEW_DOMAIN_DAYS,
@@ -39,8 +42,15 @@ import { threatScoreToVerdict } from "@/lib/domain/score-bands";
 import { evidenceTimeOf } from "@/lib/domain/verdict-basis";
 import { NOTHING_FLAGGED_SUMMARY } from "@/lib/domain/verdict-guidance";
 
+interface Subject {
+  /** More than one name joins the sentence's own list. */
+  text: string | readonly string[];
+  kind: "source" | "sign";
+  group: string;
+}
+
 interface Contribution {
-  /** The check this evidence came from; drives the Summary row selection. */
+  /** The check this evidence came from, for `scoredSignals`. */
   signal: SignalName;
   score: number;
   category: string;
@@ -50,10 +60,11 @@ interface Contribution {
    * How the one-line summary names this evidence. "source" subjects are
    * reputation sources that flagged the link ("7 VirusTotal engines");
    * "sign" subjects are warning signs found in the link itself ("a newly
-   * registered domain"). Contributions sharing a group collapse to the
+   * registered domain"), always a singular phrase, so one sign "makes" and
+   * several "make". Contributions sharing a group collapse to the
    * highest-scoring subject. Negative (exculpatory) evidence has none.
    */
-  subject?: { text: string; kind: "source" | "sign"; group: string };
+  subject?: Subject;
 }
 
 /** What a scorer returns; `collectContributions` tags it with its signal. */
@@ -106,10 +117,10 @@ export function scoredFindings(
 }
 
 /**
- * The checks that added score to the verdict. The Summary view shows
- * exactly these (plus failures), so it can never say "All 8 checks found
- * nothing." under a verdict those checks raised. Exculpatory (negative)
- * evidence is not a driver.
+ * The checks that added score to the verdict. The strip and the Full rows
+ * never draw one of these as "found nothing", and Summary highlights their
+ * source numbers; its questions and answers read the signals only.
+ * Exculpatory (negative) evidence is not a driver.
  */
 export function getScoredSignals(
   signals: SignalResults,
@@ -141,10 +152,10 @@ export function getScoredFindings(
 
 /**
  * Fills `threatInfo.scoredSignals` on a result saved before the field
- * existed, so Summary shows the checks that drove its verdict instead of
- * guessing from row severity. Only the missing list is derived: the stored
- * verdict, score, and copy stay as saved, and an explicit list (even an
- * empty one) is kept. Judged as of the entry's check time
+ * existed, so the strip and rows mark the checks that drove its verdict
+ * instead of guessing from row severity. Only the missing list is derived:
+ * the stored verdict, score, and copy stay as saved, and an explicit list
+ * (even an empty one) is kept. Judged as of the entry's check time
  * (`evidenceTimeOf`), as its verdict was: a certificate days old then is
  * not weeks old now.
  */
@@ -244,6 +255,7 @@ export function buildThreatAssessment(
 
   const confidenceLabel = scoreToConfidenceLabel(confidence);
   const hasPositiveEvidence = contributions.some((item) => item.score > 0);
+  const chain = signals.redirectChain.data;
   const threatInfo: ThreatInfo = {
     verdict,
     confidence: Number(confidence.toFixed(2)),
@@ -259,9 +271,13 @@ export function buildThreatAssessment(
     reasons: reasons.length ? reasons : [NOTHING_FLAGGED_SUMMARY],
     recommendations: buildRecommendations(verdict, {
       limitedCoverage,
-      // Same rule as the "Probably safe" imperative, so the first "What
-      // to do" item never repeats it.
-      provisional: confidenceLabel !== "high" || hasPositiveEvidence,
+      // Same rule as the "Probably safe" imperative (`isProvisionalSafe`),
+      // so the first "What to do" item never repeats it. A check that
+      // failed or only partly finished is `limitedCoverage`.
+      provisional:
+        confidenceLabel !== "high" ||
+        hasPositiveEvidence ||
+        Boolean(chain && hasUnfollowedRedirect(chain)),
       threat: listedThreatKind(signals),
     }),
     limitations,
@@ -478,6 +494,11 @@ function scoreMlEnsemble(signals: SignalResults): ScoredItem[] {
 
   const contributions: ScoredItem[] = [];
   const consensusReason = (signal.data.reasons ?? []).find(Boolean);
+  // Whichever member flagged it; the check's own name when neither did and
+  // only their combined reading does.
+  const members = patternFlaggedBy(signal.data);
+  const flaggedBy = members.length > 0 ? members : ["the link pattern model"];
+  const subject: Subject = { text: flaggedBy, kind: "source", group: "ml" };
 
   if (signal.data.consensusLabel === "malicious") {
     contributions.push({
@@ -485,18 +506,19 @@ function scoreMlEnsemble(signals: SignalResults): ScoredItem[] {
       category: "Behavioral Model",
       reason:
         consensusReason ??
-        "The link pattern model flagged this link as malicious.",
+        `${capitalize(formatList(flaggedBy))} flagged this link as malicious.`,
       quality: "medium",
-      subject: { text: "the link pattern model", kind: "source", group: "ml" },
+      subject,
     });
   } else if (signal.data.consensusLabel === "risky") {
     contributions.push({
       score: Math.round(signal.data.consensusScore * 16),
       category: "Behavioral Model",
       reason:
-        consensusReason ?? "The link pattern model found this link risky.",
+        consensusReason ??
+        `${capitalize(formatList(flaggedBy))} found this link risky.`,
       quality: "medium",
-      subject: { text: "the link pattern model", kind: "source", group: "ml" },
+      subject,
     });
   }
 
@@ -585,11 +607,17 @@ function scoreDns(signals: SignalResults): ScoredItem[] {
     quality: "low" as const,
     subject: anomaly.includes("punycode")
       ? {
-          text: "a look-alike domain name",
+          // How the name is written, not what it imitates: "look-alike" is
+          // the link anatomy's finding.
+          text: "a name written in punycode",
           kind: "sign" as const,
           group: "dns-punycode",
         }
-      : { text: "unusual DNS records", kind: "sign" as const, group: "dns" },
+      : {
+          text: "an unusual set of DNS records",
+          kind: "sign" as const,
+          group: "dns",
+        },
   }));
 }
 
@@ -692,7 +720,10 @@ function scoreRedirects(signals: SignalResults): ScoredItem[] {
             : `The final page embeds ${countOf(content.iframeCount, "iframe")}.`,
         quality: "low",
         subject: {
-          text: "hidden embedded frames",
+          text:
+            content.hiddenIframeCount >= 1
+              ? `a page with ${countOf(content.hiddenIframeCount, "hidden frame")}`
+              : `a page with ${countOf(content.iframeCount, "embedded frame")}`,
           kind: "sign",
           group: "page-iframes",
         },
@@ -808,13 +839,32 @@ function buildLimitations(signals: SignalResults, asOf: number) {
         signal.data.validationState === "warning" &&
         Array.isArray(data.observations)
       ) {
-        // Whose certificate it is isn't something the check missed.
+        // Whose certificate it is, or that the link never asks for it,
+        // isn't something the check missed.
         const site = "otherSite" in signal.data ? signal.data.otherSite : null;
         const whose = site ? otherSiteCertificateNote(site) : null;
         limitations.push(
           ...data.observations
-            .filter((item) => item !== whose)
+            .filter(
+              (item) =>
+                item !== whose && item !== STAYS_ON_HTTP_CERTIFICATE_NOTE,
+            )
             .map((item) => `${formatSignalName(signalName)}: ${item}`),
+        );
+      }
+
+      // No certificate read (a plain-HTTP link with none in its path aside).
+      if (
+        signalName === "ssl" &&
+        "validationState" in signal.data &&
+        !signal.data.available &&
+        !signal.data.noHttps &&
+        Array.isArray(data.observations)
+      ) {
+        limitations.push(
+          ...data.observations.map(
+            (item) => `${formatSignalName(signalName)}: ${item}`,
+          ),
         );
       }
 
@@ -1184,8 +1234,8 @@ function buildSummary(
       (subject) => subject.kind === "sign" && subject.score > weakestSource,
     )
     .slice(0, SUMMARY_SUBJECT_LIMIT);
-  const named = (subjects: readonly { text: string }[]) =>
-    formatList(subjects.map((subject) => subject.text));
+  const named = (subjects: readonly Pick<Subject, "text">[]) =>
+    formatList(subjects.flatMap((subject) => subject.text));
   const signsMake = `${named(signs)} ${signs.length === 1 ? "makes" : "make"}`;
 
   if (signs.length > 0 && sources.length > 0) {
@@ -1210,7 +1260,7 @@ function buildSummary(
 function summarySubjects(contributions: Contribution[]) {
   const byGroup = new Map<
     string,
-    { text: string; kind: "source" | "sign"; score: number; top: number }
+    Pick<Subject, "text" | "kind"> & { score: number; top: number }
   >();
 
   for (const item of contributions) {
@@ -1287,23 +1337,28 @@ function buildConfidenceReasons(
   }
 
   const shortfalls = getCoverageShortfalls(signals);
+  // Only Safe and Unknown have a ceiling for a missing list; a risky
+  // verdict just loses points for it (`CONFIDENCE_POLICY`).
+  const missingList =
+    verdict === "safe" || verdict === "unknown" ? "capped" : "lowers";
   if (shortfalls.failed.length > 0) {
     reasons.push(
       `${formatList(shortfalls.failed)} didn't finish, which ${
-        shortfalls.reputationFailed ? "capped" : "lowers"
+        shortfalls.reputationFailed ? missingList : "lowers"
       } confidence.`,
     );
   }
   if (shortfalls.partial.length > 0) {
     reasons.push(
-      `${formatList(shortfalls.partial)} only partly finished, which capped confidence.`,
+      `${formatList(shortfalls.partial)} only partly finished, which ${missingList} confidence.`,
     );
   }
   // An Unknown summary already explains why the live checks came back
   // empty; naming them again adds nothing.
   if (verdict !== "unknown" && shortfalls.limited.length > 0) {
+    // True of a check that got part of an answer and of one that got none.
     reasons.push(
-      `${formatList(shortfalls.limited)} returned only partial results.`,
+      `${formatList(shortfalls.limited)} didn't give a full answer.`,
     );
   }
   if (
