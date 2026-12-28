@@ -575,7 +575,7 @@ function answerDestination({
   const cutShort = data.reachable ? "" : (unopened ?? "").replace(/\s/g, "");
   const downgraded = [
     ...hops.slice(1).map((hop) => hop.url),
-    cutShort && (/^https?:/i.test(cutShort) ? cutShort : last?.url),
+    cutShort && (/^[a-z][a-z\d+.-]*:/i.test(cutShort) ? cutShort : last?.url),
   ].some((link) => link && /^http:/i.test(link));
   const passwordHosts =
     content && content.passwordInputCount > 0

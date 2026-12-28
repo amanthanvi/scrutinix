@@ -881,6 +881,13 @@ describe("Where does it lead?", () => {
     );
     expect(destination.answer).not.toMatch(/stays on this site|ends on/);
 
+    // Results saved before the probe noted schemes count this as unreachable.
+    signals.redirectChain.data = chain(
+      [["http://example.com/", 302, "mailto:help@example.com"]],
+      { reachable: false },
+    );
+    expect(byId(ask(signals), "destination").answer).not.toContain("HTTP");
+
     signals.redirectChain.data = chain(
       [["https://example.com/", 302, "https://[not-an-address"]],
       { finalUrl: "https://example.com/" },
