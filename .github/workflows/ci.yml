@@ -151,12 +151,15 @@ jobs:
       - name: Lighthouse
         run: npm run lighthouse
 
-  # The same e2e suite in Firefox and WebKit, beside Verify's Chromium run.
+  # The same e2e suite in Firefox and WebKit, after Verify's Chromium run.
   # Not a required check: Verify gates merges, and these show where another
   # engine reads the page differently (tests/e2e is written to pass in all
-  # three; AGENTS.md, "Engine-portable e2e tests").
+  # three; AGENTS.md, "Engine-portable e2e tests"). They wait for Verify: when
+  # it fails, the fix is a new commit, and these two jobs would spend about
+  # ten runner-minutes on a commit nobody will merge.
   e2e-engines:
     name: E2E (${{ matrix.engine }})
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: github.event_name != 'schedule'
