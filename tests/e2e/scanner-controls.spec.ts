@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import {
   gotoApp,
   ownerSentence,
+  settleAnimations,
   statusRegion,
   submitSingleScan,
   test,
@@ -284,8 +285,12 @@ test.describe("batch reports on narrow phones", () => {
     const row = page.getByRole("listitem").filter({ has: view });
     await expect(row).toContainText("Critical");
     await expect(row).toContainText("scrutinix.test");
-    const rowBounds = await row.boundingBox();
-    const buttonBounds = await view.boundingBox();
+    // During entry, fractional translations can round the two heights differently.
+    await settleAnimations(page);
+    const [rowBounds, buttonBounds] = await Promise.all([
+      row.boundingBox(),
+      view.boundingBox(),
+    ]);
     expect(buttonBounds!.width).toBe(rowBounds!.width);
     // The row includes its one-pixel separator.
     expect(buttonBounds!.height).toBeGreaterThanOrEqual(rowBounds!.height - 1);
