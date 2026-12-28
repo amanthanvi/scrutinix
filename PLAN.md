@@ -13,6 +13,8 @@ and `CLAUDE.md` for the component map.
 
 ## Current snapshot
 
+- [x] Overlapping scans in one process share a pending Redis read for the same key and its one-second deadline. In an offline batch of three identical links, Redis read commands fell from six to two on both hits and misses. The SDK already grouped those commands into one HTTP request. When reads started on separate event-loop turns and overlapped, requests fell from three to one. Each row kept its own scan ID. A miss still ran three sets of checks.
+
 - [P44](#p44-reduce-scan-and-history-wait-times-2026-12-22) passed local verification with the P43 reports. Scans still require submission. Batch sends the app one copy of each result. The default API response is unchanged.
 
 - [P43](#p43-one-decision-at-a-glance-2026-12-22) puts the verdict, advice and main finding above the highlighted address. Open **8 checks** for the score, readings, sources and reasoning. The report keeps coverage and destination warnings visible.
