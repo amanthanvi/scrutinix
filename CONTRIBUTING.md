@@ -24,6 +24,8 @@ do not introduce live third-party dependencies into the default test path.
 ## Quality Bar
 
 Run the narrowest relevant check first, then broaden if the change warrants it.
+Before opening a pull request, `npm run check` runs these side by side, except
+Lighthouse, and prints output only for those that fail.
 
 ```bash
 npm run lint

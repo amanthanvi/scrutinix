@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import {
+  dropRoutes,
   gotoApp,
   ownerSentence,
   spokenTextNodes,
@@ -10,6 +11,8 @@ import {
   openHistory,
   openChecks,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 /**
  * These specs depend on SCRUTINIX_TEST_FIXTURES=1 (set by scripts/run-e2e.mjs),

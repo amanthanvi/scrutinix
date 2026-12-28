@@ -10,7 +10,7 @@ const HOST = "127.0.0.1";
 const PORT = process.env.LIGHTHOUSE_PORT ?? "3000";
 const BASE_URL = `http://${HOST}:${PORT}/`;
 const TIMEOUT_MS = 60_000;
-const POLL_INTERVAL_MS = 1_000;
+const POLL_INTERVAL_MS = 100;
 const OUTPUT_DIR = path.join(process.cwd(), ".lighthouseci");
 const CONFIG_PATH = path.join(process.cwd(), "lighthouserc.json");
 

@@ -36,7 +36,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 
 - Install deps: `npm install`
 - Dev server: `npm run dev`
-- Lint: `npm run lint`
+- Lint: `npm run lint`. It skips files that passed and whose imports are unchanged (`scripts/lint.mjs`). CI and `npx eslint .` lint every file. Don't use `eslint --cache`: it misses a floating promise caused by a change in another file.
 - Format check: `npm run format:check`
 - Typecheck: `npm run typecheck`
 - Unit tests: `npm run test:unit -- --run`
@@ -44,8 +44,10 @@ Project-local operating notes for agents working in this repository. Keep this f
 - DOM tests: `npm run test:dom -- --run`
 - E2E (offline, fixture-backed): `npm run test:e2e` (Chromium); `npm run test:e2e:engines` (Chromium, Firefox, WebKit); one engine: `npm run test:e2e -- --project=firefox`
 - Build: `npm run build`
+- Format cache: `npm run format:check` skips files that passed until their content, the Prettier options or Prettier itself changes. Prettier doesn't track plugin versions, so the cache lives in the Tailwind plugin's own folder, which npm replaces when it upgrades the plugin. CI checks every file.
 - Lighthouse: `npm run lighthouse`
 - Security audit: `npm audit`
+- Lint, formatting, types, the unit, integration and DOM tests, the build, the Chromium browser tests, and the bundle and trace checks: `npm run check`. It runs them side by side on a free port, reports every failure and prints output only for those. Prefer it to running them in turn. It leaves out Firefox and WebKit (`npm run test:e2e:engines`), Lighthouse and the audit. `npm run check -- --fast` stops before the build. Allow five minutes, and wait for the command itself instead of polling a log with `sleep`.
 - Verify the running app: `npm run verify:launch`, then `npm run verify:doctor`, `npm run verify:smoke` or `npm run verify:drive`, then `npm run verify:cleanup`. The skill's own tests: `npm run verify:check`
 
 ## Verification
