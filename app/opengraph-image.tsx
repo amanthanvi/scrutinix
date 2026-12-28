@@ -38,5 +38,11 @@ async function daylightHarbor() {
 
 export default async function OpenGraphImage() {
   const [fonts, harbor] = await Promise.all([loadOgFonts(), daylightHarbor()]);
-  return new ImageResponse(<DefaultCard harbor={harbor} />, { ...size, fonts });
+  return new ImageResponse(<DefaultCard harbor={harbor} />, {
+    ...size,
+    fonts,
+    // The default renderer (resvg) drops the lighthouse, boat and sun. sharp
+    // is only for artwork we ship: never pass it an SVG someone else wrote.
+    renderer: "sharp",
+  });
 }

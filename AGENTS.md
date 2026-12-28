@@ -36,7 +36,7 @@ Project-local operating notes for agents working in this repository. Keep this f
 
 - Install deps: `npm install`
 - Dev server: `npm run dev`
-- Lint: `npm run lint`
+- Lint: `npm run lint`. It skips files that passed and whose imports are unchanged (`scripts/lint.mjs`). CI and `npx eslint .` lint every file. Don't use `eslint --cache`: it misses a floating promise caused by a change in another file.
 - Format check: `npm run format:check`
 - Typecheck: `npm run typecheck`
 - Unit tests: `npm run test:unit -- --run`
@@ -44,8 +44,10 @@ Project-local operating notes for agents working in this repository. Keep this f
 - DOM tests: `npm run test:dom -- --run`
 - E2E (offline, fixture-backed): `npm run test:e2e` (Chromium); `npm run test:e2e:engines` (Chromium, Firefox, WebKit); one engine: `npm run test:e2e -- --project=firefox`
 - Build: `npm run build`
+- Format cache: `npm run format:check` skips files that passed until their content, the Prettier options or Prettier itself changes. Prettier doesn't track plugin versions, so the cache lives in the Tailwind plugin's own folder, which npm replaces when it upgrades the plugin. CI checks every file.
 - Lighthouse: `npm run lighthouse`
 - Security audit: `npm audit`
+- Lint, formatting, types, the unit, integration and DOM tests, the build, the Chromium browser tests, and the bundle and trace checks: `npm run check`. It runs them side by side on a free port, reports every failure and prints output only for those. Prefer it to running them in turn. It leaves out Firefox and WebKit (`npm run test:e2e:engines`), Lighthouse and the audit. `npm run check -- --fast` stops before the build. Allow five minutes, and wait for the command itself instead of polling a log with `sleep`.
 - Verify the running app: `npm run verify:launch`, then `npm run verify:doctor`, `npm run verify:smoke` or `npm run verify:drive`, then `npm run verify:cleanup`. The skill's own tests: `npm run verify:check`
 
 ### Keep browser runs cheap
@@ -64,7 +66,7 @@ The feature map at `.agents/skills/verify-scrutinix/references/features/README.m
 
 ### Engine-portable e2e tests
 
-`tests/e2e` runs in Chromium, Firefox, and WebKit (projects in `playwright.config.ts`). `npm run test:e2e` and the required Verify job run Chromium; the `E2E (firefox)` and `E2E (webkit)` CI jobs run the other two on every PR and push to `main` (not required checks). Write each new test to pass in all three, and run it with `npm run test:e2e:engines` (or `npm run test:e2e -- --project=<engine>`) before pushing:
+`tests/e2e` runs in Chromium, Firefox, and WebKit (projects in `playwright.config.ts`). `npm run test:e2e` and the required Verify job run Chromium; the `E2E (firefox)` and `E2E (webkit)` CI jobs run the other two once Verify passes, on every PR and push to `main` (not required checks). On `main`, `Tested tree` skips whichever of these already passed on the same files. The engine jobs count together, so merge after both finish to skip them too. "Run workflow" on `main` runs everything. Write each new test to pass in all three, and run it with `npm run test:e2e:engines` (or `npm run test:e2e -- --project=<engine>`) before pushing:
 
 - No DevTools (`newCDPSession`) in specs. For a reader's larger default text size, import `test` from `tests/e2e/helpers.ts` and request `pageAtDefaultTextSize(standard, options)`: a blank page in a new context (the test's options plus `options`) at that size, set over DevTools in Chromium and through Firefox's own preference (`font.size.variable.x-western`, set at launch) in Firefox. Safari has no such setting (its page zoom is what the page zoom reflow tests check, and Playwright can't drive its text-only zoom), so a test that requests the fixture is skipped in WebKit before it starts. The test's own `page` is at the engine's default size (16px), so keep checks at the default size in their own test on `page`, where WebKit runs them too. Navigate the page and rebuild the state the check needs (`storageState` from `context.storageState({ indexedDB: true })` carries history). Never fake the setting with a root `font-size`: rem media queries use the initial size, not the root's.
 - Move focus with `pressTab(page)` and `pressShiftTab(page)`, never `keyboard.press("Tab")`: in WebKit on macOS, as in Safari, Tab reaches only text fields, selects, and elements with an explicit `tabindex` (it skips links, buttons, and checkboxes), and Option+Tab (`Alt+Tab`) reaches every control. WebKit on Linux tabs to every control, so a plain Tab passes CI and fails on a Mac.

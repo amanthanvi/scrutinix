@@ -1,12 +1,13 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AnalyzerRuntimeProvider,
@@ -14,6 +15,7 @@ import {
 } from "@/components/scrutinix/analyzer-runtime";
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
+import { ScannerVisitScope } from "@/components/scrutinix/scanner-visit";
 import { VERDICT_HEADING_ID } from "@/components/scrutinix/verdict-panel";
 import { sanitizeHistoryEntry } from "@/lib/domain/runtime-safety";
 import {
@@ -587,6 +589,90 @@ describe("ResultsSection", () => {
       vi.restoreAllMocks();
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
+  });
+
+  describe("on Back, while the browser restores the old scroll", () => {
+    const scrollIntoView = vi.fn();
+    let top: number;
+    let offset: number;
+
+    /** Scroll the page the way a browser or a script does. */
+    const scrollTo = (next: number) => {
+      top -= next - offset;
+      offset = next;
+      fireEvent.scroll(window);
+    };
+
+    beforeEach(async () => {
+      top = 300;
+      offset = 0;
+      vi.spyOn(window, "scrollY", "get").mockImplementation(() => offset);
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, top, 300, 100),
+      );
+      scrollIntoView.mockReset().mockImplementation(() => {
+        offset += top;
+        top = 0;
+      });
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const visit = (key: string) => (
+        <ScannerVisitScope>
+          <AnalyzerRuntimeProvider key={key} visitKey="scanner">
+            <ResultsSection />
+            <OpenStored result={buildResult("stored-1", 9)} />
+          </AnalyzerRuntimeProvider>
+        </ScannerVisitScope>
+      );
+      const { rerender } = render(visit("first"));
+      fireEvent.click(screen.getByRole("button", { name: "open stored" }));
+      // The listener ends by itself after a while. Hold that clock.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      rerender(visit("back"));
+      expect(document.activeElement?.id).toBe(VERDICT_HEADING_ID);
+      // On the first frames the verdict is still in view. It leaves later.
+      await act(() => new Promise((done) => requestAnimationFrame(done)));
+      scrollTo(100);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    afterEach(() => {
+      cleanup();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    it("brings the verdict back once, then leaves the page alone", () => {
+      scrollTo(1_500);
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+        block: "start",
+        behavior: "instant",
+      });
+      // Its own scroll event, then one from a screen reader or a script.
+      scrollTo(offset);
+      scrollTo(1_500);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, () => void]>([
+      ["a wheel", () => fireEvent.wheel(window, { deltaY: 40 })],
+      ["a touch", () => fireEvent.touchStart(window)],
+      ["a mouse press", () => fireEvent.pointerDown(window)],
+      ["a key", () => fireEvent.keyDown(window, { key: "PageDown" })],
+      ["focus moves on", () => screen.getByText("open stored").focus()],
+      ["time", () => vi.advanceTimersByTime(2_000)],
+    ])("never undoes a scroll after %s", (_what, act) => {
+      act();
+      scrollTo(1_500);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("still works through a swipe's sideways momentum and a held modifier", () => {
+      fireEvent.wheel(window, { deltaX: 40, deltaY: 2 });
+      fireEvent.keyDown(window, { key: "Alt" });
+      scrollTo(1_500);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("re-announces every opened result, even one that reads the same", async () => {
