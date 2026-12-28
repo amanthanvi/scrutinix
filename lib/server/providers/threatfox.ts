@@ -4,7 +4,7 @@ import { PublicError } from "@/lib/domain/public-error";
 import { THREATFOX_HIGH_CONFIDENCE } from "@/lib/domain/reputation";
 import type { ThreatFeedsData } from "@/lib/domain/types";
 import { simplifyUrlForMatching } from "@/lib/domain/url";
-import { fetchWithTimeout } from "@/lib/server/http";
+import { asRecord, fetchWithTimeout } from "@/lib/server/http";
 import { parseAbuseChTimestamp } from "@/lib/server/providers/abuse-ch";
 
 type FeedMatch = ThreatFeedsData["matches"][number];
@@ -26,7 +26,12 @@ const TIMEOUT_MS = 5_000;
 export async function checkThreatFox(
   url: string,
   signal?: AbortSignal,
-): Promise<{ match: FeedMatch | null; warning: string | null }> {
+): Promise<{
+  match: FeedMatch | null;
+  warning: string | null;
+  /** Set when ThreatFox can't search for the name: not an answer about it. */
+  observation?: string;
+}> {
   const scanned = new URL(url);
   const hostname = normalizeHostname(scanned.hostname);
   const env = getEnv();
@@ -59,13 +64,26 @@ export async function checkThreatFox(
     );
   }
 
-  const payload = (await response.json()) as {
-    query_status?: unknown;
-    data?: unknown;
-  };
-
-  if (payload.query_status !== "ok" || !Array.isArray(payload.data)) {
+  // Refusals come back as 200 too, so only "no_result" means no listing.
+  const payload = asRecord(await response.json());
+  if (payload?.query_status === "no_result") {
     return { match: null, warning: null };
+  }
+  // Very short names (t.co) are refused without a search. No rescan can
+  // change that, so it is a note, not lost coverage.
+  if (payload?.query_status === "illegal_search_term") {
+    return {
+      match: null,
+      warning: null,
+      observation:
+        "ThreatFox can't search for this name, so it wasn't checked there.",
+    };
+  }
+  if (payload?.query_status !== "ok" || !Array.isArray(payload.data)) {
+    throw new PublicError(
+      "lookup_failed",
+      "ThreatFox didn't accept this lookup.",
+    );
   }
 
   const scannedKey = resourceKey(scanned);

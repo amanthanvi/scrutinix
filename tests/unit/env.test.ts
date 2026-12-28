@@ -41,13 +41,18 @@ describe("env parsing", () => {
   });
 
   it("still rejects malformed non-empty values", () => {
-    process.env.UPSTASH_REDIS_REST_URL = "not-a-url";
+    vi.stubEnv("OPENPHISH_FEED_URL", "not-a-url");
     resetEnvForTests();
 
     expect(() => getEnv()).toThrow();
 
-    delete process.env.UPSTASH_REDIS_REST_URL;
+    // The shared store is optional: its users fall back to memory, so a
+    // mistyped address never stops a scan.
+    vi.stubEnv("OPENPHISH_FEED_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "my-db.upstash.io");
     resetEnvForTests();
+
+    expect(() => getEnv()).not.toThrow();
   });
 
   it("never signs with the published e2e key outside fixture mode", () => {

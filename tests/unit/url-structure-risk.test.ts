@@ -11,6 +11,23 @@ describe("getUrlStructureRisk", () => {
     );
   });
 
+  it("scores an IPv6 literal on an odd port as it does an IPv4 one", () => {
+    const ipv4 = getUrlStructureRisk("https://15.58.86.110:38376/");
+    const ipv6 = getUrlStructureRisk("https://[2606:4700::1111]:38376/");
+    expect(ipv4.scoreDelta).toBeCloseTo(0.26);
+    expect(ipv6).toEqual(ipv4);
+  });
+
+  it("reads a host that ends in a dot as the same host", () => {
+    // With the dot, the TLD of a brand's own ending read as a subdomain.
+    for (const url of ["https://about.google/", "https://paypa1.com/"]) {
+      expect(getUrlStructureRisk(url.replace(/\/$/, "./"))).toEqual(
+        getUrlStructureRisk(url),
+      );
+    }
+    expect(getUrlStructureRisk("https://about.google./").reasons).toEqual([]);
+  });
+
   it("returns empty delta for a normal https URL", () => {
     const risk = getUrlStructureRisk("https://example.com/about");
     expect(risk.scoreDelta).toBe(0);

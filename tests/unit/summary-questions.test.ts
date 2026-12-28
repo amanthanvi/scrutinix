@@ -833,7 +833,7 @@ describe("Where does it lead?", () => {
     const destination = byId(ask(signals), "destination");
     expect(destination).toMatchObject({
       answer:
-        "We followed 3 redirects, through example.net, but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
+        "We saw 3 redirects, through example.net, but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
       why: "Without encryption, others on the network can read or change what you see.",
     });
     // Where it was heading is never named as where it ends.
@@ -1122,6 +1122,30 @@ describe("What does DNS show?", () => {
     expect(byId(ask(signals), "other").why).toBe(
       "Ordinary DNS is common to good and bad sites alike.",
     );
+  });
+
+  it("claims only the records it could check when a lookup got no answer", () => {
+    const signals = cleanSignals();
+    signals.dns.data = { ...signals.dns.data!, unanswered: ["MX"] };
+    expect(byId(ask(signals), "other").answer).toContain(
+      "Nothing unusual in the DNS records we could check.",
+    );
+
+    // An address lookup with no answer is never "no address", nor clean.
+    for (const cnames of [[], ["edge.example-cdn.net"]]) {
+      signals.dns.data = {
+        ...signals.dns.data,
+        addresses: [],
+        cnames,
+        hosting: undefined,
+        unanswered: ["A"],
+        warnings: ["The DNS lookup for A records got no answer."],
+      };
+      expect(byId(ask(signals), "other")).toMatchObject({
+        answer: "We couldn't look up this name's address.",
+        why: "Without an address, we couldn't look at the site itself.",
+      });
+    }
   });
 
   it("says a name points only to private addresses, not nowhere", () => {

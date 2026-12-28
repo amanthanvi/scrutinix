@@ -7,6 +7,12 @@ import packageJson from "@/package.json";
  */
 export const SCRUTINIX_USER_AGENT = `scrutinix/${packageJson.version}`;
 
+/**
+ * `fetch` with one time limit for the whole exchange. `fetch` resolves when
+ * the headers arrive, so the timer keeps running after that: a server that
+ * sends headers and then stalls has its body read rejected at the same
+ * limit. Once the body is read, the late abort does nothing.
+ */
 export async function fetchWithTimeout(
   input: RequestInfo | URL,
   init: RequestInit = {},
@@ -18,6 +24,7 @@ export async function fetchWithTimeout(
       new PublicError("lookup_failed", `Timed out after ${timeoutMs}ms.`),
     );
   }, timeoutMs);
+  timeout.unref();
 
   // Combine the caller's signal with the timeout instead of letting one
   // silently disable the other.
@@ -31,8 +38,9 @@ export async function fetchWithTimeout(
       signal,
       cache: "no-store",
     });
-  } finally {
+  } catch (error) {
     clearTimeout(timeout);
+    throw error;
   }
 }
 

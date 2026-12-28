@@ -14,6 +14,8 @@ import {
 } from "@/lib/server/client-error";
 import {
   assertPublicNetworkTarget,
+  isNoRouteError,
+  NO_ROUTE_MESSAGE,
   selectPublicProbeAddresses,
 } from "@/lib/server/public-network-target";
 
@@ -205,6 +207,7 @@ async function probeEndpoint(
   // An unexpected failure on one address is lost coverage even when the
   // next address merely refuses or times out; only a certificate clears it.
   let unexpectedFailure: SSLData | null = null;
+  let noRoute = false;
 
   for (const probeAddress of probeAddresses) {
     const remaining = deadline - Date.now();
@@ -213,13 +216,20 @@ async function probeEndpoint(
     }
 
     const result = await runSslProbe(
-      hostname,
+      // As resolved: without a trailing dot, which some servers refuse as
+      // a TLS server name.
+      publicTarget.resolution.hostname,
       port,
       probeAddress,
       Math.min(SSL_PROBE_TIMEOUT_MS, remaining),
       { correlationId: scanId, redact: [url, hostname] },
       signal,
     );
+    // Never probed: another address's answer stands.
+    if (result === "no-route") {
+      noRoute = true;
+      continue;
+    }
     if (result.available) {
       return result;
     }
@@ -232,7 +242,11 @@ async function probeEndpoint(
   return (
     unexpectedFailure ??
     lastResult ??
-    createUnavailableSslData("The TLS probe failed for every resolved address.")
+    (noRoute
+      ? createUnavailableSslData(NO_ROUTE_MESSAGE, { probeFailed: true })
+      : createUnavailableSslData(
+          "The TLS probe failed for every resolved address.",
+        ))
   );
 }
 
@@ -243,8 +257,8 @@ function runSslProbe(
   timeoutMs: number,
   failureLog: ProbeFailureLog,
   signal?: AbortSignal,
-): Promise<SSLData> {
-  return new Promise<SSLData>((resolve) => {
+): Promise<SSLData | "no-route"> {
+  return new Promise((resolve) => {
     const socket = tls.connect({
       host: probeAddress,
       port,
@@ -261,13 +275,26 @@ function runSslProbe(
       );
     };
     signal?.addEventListener("abort", onAbort, { once: true });
+
+    // Wall-clock time: `socket.setTimeout` measures silence, so it starts
+    // over at every step of the connection. It runs until the socket
+    // closes, so a host that never closes its side is dropped too.
+    const timer = setTimeout(() => {
+      socket.destroy();
+      resolve(
+        createUnavailableSslData(
+          "The host did not complete a TLS handshake before the timeout.",
+        ),
+      );
+    }, timeoutMs);
     socket.once("close", () => {
+      clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
     });
 
-    socket.setTimeout(timeoutMs);
-
+    let handshakeDone = false;
     socket.once("secureConnect", () => {
+      handshakeDone = true;
       const certificate = socket.getPeerCertificate();
       socket.end();
 
@@ -280,16 +307,11 @@ function runSslProbe(
         return;
       }
 
-      const validTo = certificate.valid_to
-        ? new Date(certificate.valid_to).toISOString()
-        : null;
-      const validFrom = certificate.valid_from
-        ? new Date(certificate.valid_from).toISOString()
-        : null;
+      const validTo = parseCertificateTime(certificate.valid_to);
+      const validFrom = parseCertificateTime(certificate.valid_from);
+      // Whole days left; below zero from the moment it expires.
       const daysRemaining = validTo
-        ? Math.round(
-            (new Date(validTo).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-          )
+        ? Math.floor((Date.parse(validTo) - Date.now()) / (1000 * 60 * 60 * 24))
         : null;
       const issuerCommonName = normalizeCertificateName(certificate.issuer?.CN);
       const subjectCommonName = normalizeCertificateName(
@@ -332,17 +354,17 @@ function runSslProbe(
       });
     });
 
-    socket.once("timeout", () => {
-      socket.destroy();
-      resolve(
-        createUnavailableSslData(
-          "The host did not complete a TLS handshake before the timeout.",
-        ),
-      );
-    });
-
     socket.once("error", (error) => {
       socket.destroy();
+      // The certificate was read; a server that wanted one from us too
+      // hangs up after the handshake.
+      if (handshakeDone) {
+        return;
+      }
+      if (isNoRouteError(error)) {
+        resolve("no-route");
+        return;
+      }
       const failure = describeTlsFailure(error, port, failureLog);
       resolve(
         createUnavailableSslData(failure.message, {
@@ -351,6 +373,15 @@ function runSslProbe(
       );
     });
   });
+}
+
+/**
+ * A certificate date as an ISO time; null when it is absent or unreadable
+ * (OpenSSL prints "Bad time value" for a malformed one).
+ */
+function parseCertificateTime(value: string | undefined): string | null {
+  const time = value ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
 
 /**

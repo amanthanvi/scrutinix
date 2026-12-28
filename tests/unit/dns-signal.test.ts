@@ -119,6 +119,73 @@ describe("runDnsSignal", () => {
     ]);
   });
 
+  it("says which lookups got no answer, and calls only a missing address lost coverage", async () => {
+    const fail = (code: string) =>
+      Object.assign(new Error(code), { code }) as never;
+
+    mockEmptyLookups();
+    resolve4Mock.mockResolvedValue(["93.184.216.34"]);
+    // Every lookup answered, most of them "no such record": nothing missing.
+    const complete = await runDnsSignal("https://example.test/");
+    expect(complete).not.toHaveProperty("unanswered");
+    expect(complete).not.toHaveProperty("warnings");
+
+    // Evidence that feeds no score, and AAAA beside a working A: complete.
+    for (const lookup of [
+      resolve6Mock,
+      resolveCnameMock,
+      resolveMxMock,
+      resolveNsMock,
+      resolveTxtMock,
+    ]) {
+      lookup.mockRejectedValue(fail("ETIMEOUT"));
+    }
+    const located = await runDnsSignal("https://example.test/");
+    expect(located.unanswered).toEqual(["AAAA", "CNAME", "MX", "NS", "TXT"]);
+    expect(located).not.toHaveProperty("warnings");
+    expect(located.observations).toEqual([]);
+
+    // No address, and the lookup that would have given one got no answer.
+    resolve4Mock.mockRejectedValue(fail("ENODATA"));
+    expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      addresses: [],
+      unanswered: ["AAAA", "CNAME", "MX", "NS", "TXT"],
+      warnings: ["The DNS lookup for AAAA records got no answer."],
+    });
+
+    // A CNAME alone doesn't say where the name points.
+    mockEmptyLookups();
+    resolve4Mock.mockRejectedValue(fail("ESERVFAIL"));
+    resolveCnameMock.mockResolvedValue(["edge.example-cdn.net"]);
+    expect(await runDnsSignal("https://example.test/")).toMatchObject({
+      cnames: ["edge.example-cdn.net"],
+      unanswered: ["A"],
+      warnings: ["The DNS lookup for A records got no answer."],
+      observations: [
+        "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.",
+      ],
+    });
+  });
+
+  it("tells an address with no reverse DNS from a lookup that got no answer", async () => {
+    const reverseOf = async (code: string) => {
+      reverseMock.mockRejectedValueOnce(
+        Object.assign(new Error(code), { code }),
+      );
+      return runDnsSignal("http://93.184.216.34/");
+    };
+    const NONE = "No reverse DNS hostnames were returned for the IP address.";
+
+    const none = await reverseOf("ENOTFOUND");
+    expect(none.observations).toContain(NONE);
+    expect(none).not.toHaveProperty("unanswered");
+
+    const failed = await reverseOf("ESERVFAIL");
+    expect(failed.observations).not.toContain(NONE);
+    expect(failed.unanswered).toEqual(["PTR"]);
+    expect(failed).not.toHaveProperty("warnings");
+  });
+
   it("counts address records per family, so a dual-stack name isn't unusual", async () => {
     const ipv4 = (count: number) =>
       Array.from({ length: count }, (_, i) => `142.251.163.${90 + i}`);

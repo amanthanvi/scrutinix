@@ -1,3 +1,6 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { fetchWithTimeout, sleep } from "@/lib/server/http";
@@ -52,6 +55,33 @@ describe("fetchWithTimeout", () => {
 
     fetchSpy.mockRestore();
     vi.useRealTimers();
+  });
+
+  it("holds the same limit over a body that stalls after its headers", async () => {
+    // A real server: only undici shows whether the abort reaches the body.
+    const server = http.createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write('{"partial":');
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      for (const signal of [undefined, new AbortController().signal]) {
+        const response = await fetchWithTimeout(
+          `http://127.0.0.1:${port}/`,
+          { signal },
+          150,
+        );
+        expect(response.status).toBe(200);
+        await expect(response.json()).rejects.toThrow("Timed out after 150ms.");
+      }
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
 

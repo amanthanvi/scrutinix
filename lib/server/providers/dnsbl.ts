@@ -1,6 +1,8 @@
 import { Resolver } from "node:dns/promises";
+import { isIP } from "node:net";
 
 import { getEnv } from "@/lib/config/env";
+import { feedDisplayName } from "@/lib/domain/feed-copy";
 import type { ThreatFeedsData } from "@/lib/domain/types";
 import { logWarn } from "@/lib/server/logger";
 
@@ -10,6 +12,8 @@ export interface DnsblOutcome {
   matches: FeedMatch[];
   warnings: string[];
   observations: string[];
+  /** At least one list gave a usable answer (listed or not) for this name. */
+  answered: boolean;
 }
 
 interface DnsblZone {
@@ -28,6 +32,12 @@ interface DnsblZone {
  * never "listed".
  */
 const SPAMHAUS_ERROR_RANGE = /^127\.255\.255\.\d{1,3}$/;
+
+/**
+ * SURBL's "your access is blocked" answer (surbl.org/lists), given for every
+ * name, its own test record included. No listing of either list uses it.
+ */
+const SURBL_ACCESS_BLOCKED = "127.0.0.1";
 
 /**
  * DQS key errors: the specific cause goes to server logs only; the public
@@ -120,7 +130,8 @@ const ZONE_DEFINITIONS: Array<
       }
       if (bits & 128) {
         return {
-          detail: "lists this domain for cracked software",
+          // SURBL's CR list: ordinary sites criminals broke into.
+          detail: "lists this domain as a site that was broken into",
           confidence: "high",
         };
       }
@@ -184,7 +195,12 @@ async function lookupZone(
         keyError: true,
       };
     }
-    if (codes.some((code) => SPAMHAUS_ERROR_RANGE.test(code))) {
+    if (
+      codes.some(
+        (code) =>
+          code === SURBL_ACCESS_BLOCKED || SPAMHAUS_ERROR_RANGE.test(code),
+      )
+    ) {
       return {
         status: "unavailable",
         reason: "the list rejects queries from this runtime's DNS resolver",
@@ -210,7 +226,7 @@ async function lookupZone(
     }
     return {
       status: "unavailable",
-      reason: `the lookup failed (${code || "network error"})`,
+      reason: `no answer (${code || "network error"})`,
       transient: true,
     };
   }
@@ -252,9 +268,19 @@ async function checkZoneHealth(
 export async function queryDnsbls(
   registrableDomain: string,
 ): Promise<DnsblOutcome> {
-  const outcome: DnsblOutcome = { matches: [], warnings: [], observations: [] };
+  const outcome: DnsblOutcome = {
+    matches: [],
+    warnings: [],
+    observations: [],
+    answered: false,
+  };
 
-  if (!registrableDomain || /^\d+\.\d+\.\d+\.\d+$/.test(registrableDomain)) {
+  // Domain lists: an IP address (an IPv6 one arrives in its URL brackets)
+  // is not a name they can hold.
+  if (
+    !registrableDomain ||
+    isIP(registrableDomain.replace(/^\[(.*)\]$/, "$1"))
+  ) {
     return outcome;
   }
 
@@ -266,12 +292,13 @@ export async function queryDnsbls(
 
   await Promise.all(
     zones.map(async (zone) => {
+      const name = feedDisplayName(zone.feed);
       const health = await checkZoneHealth(resolver, zone);
       if (!health.healthy) {
         outcome.warnings.push(
           health.reason
-            ? `${zone.feed} lookups are unavailable: ${health.reason}.`
-            : `${zone.feed} lookups are unavailable from this runtime's DNS resolver.`,
+            ? `${name} lookups are unavailable: ${health.reason}.`
+            : `${name} lookups are unavailable from this runtime's DNS resolver.`,
         );
         return;
       }
@@ -279,22 +306,28 @@ export async function queryDnsbls(
       const result = await lookupZone(resolver, registrableDomain, zone.zone);
 
       if (result.status === "unavailable") {
-        outcome.warnings.push(`${zone.feed} lookup failed: ${result.reason}.`);
+        outcome.warnings.push(`${name} lookup failed: ${result.reason}.`);
         return;
       }
 
       if (result.status === "listed") {
         const described = zone.describe(result.codes);
-        if (described) {
-          outcome.matches.push({
-            feed: zone.feed,
-            matchedUrl: registrableDomain,
-            detail: described.detail,
-            confidence: described.confidence,
-            matchType: "host",
-          });
+        if (!described) {
+          // Listed for something we can't name: not a match, nor clean.
+          outcome.warnings.push(
+            `${name} lookup failed: it gave an answer we don't recognize.`,
+          );
+          return;
         }
+        outcome.matches.push({
+          feed: zone.feed,
+          matchedUrl: registrableDomain,
+          detail: described.detail,
+          confidence: described.confidence,
+          matchType: "host",
+        });
       }
+      outcome.answered = true;
     }),
   );
 

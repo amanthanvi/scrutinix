@@ -160,6 +160,30 @@ function normalizeHostname(hostname: string) {
 }
 
 /**
+ * Socket errors that mean this machine has no way to the address (often an
+ * IPv6 address and no IPv6 network), not that the site turned us away.
+ */
+const NO_ROUTE_CODES = new Set([
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "EADDRNOTAVAIL",
+  "EAFNOSUPPORT",
+]);
+
+/** Shown only when no other address of the host gave a reason of its own. */
+export const NO_ROUTE_MESSAGE =
+  "Our server had no network route to the host's address.";
+
+export function isNoRouteError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    NO_ROUTE_CODES.has(error.code)
+  );
+}
+
+/**
  * Cap active probes at one IPv4 plus one IPv6 address. Hosts with many A
  * records would otherwise multiply per-address timeouts into minutes of
  * probing for no additional evidence.

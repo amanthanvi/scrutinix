@@ -1,4 +1,5 @@
 import { createErrorAnalysisResult } from "@/lib/domain/analysis-result";
+import { unexpectedClientMessage } from "@/lib/domain/public-error";
 import { runAnalysis, SCAN_BUDGET_MS } from "@/lib/server/analyze";
 import { createApiError } from "@/lib/server/api-error";
 import {
@@ -14,6 +15,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const CONCURRENCY = 3;
+const BATCH_FAILURE = "The batch failed unexpectedly.";
 
 function batchErrorEvent(failure: ClientErrorView) {
   return {
@@ -44,8 +46,8 @@ export async function POST(request: Request) {
         startedAt: new Date().toISOString(),
       });
 
+      const dispatchSignal = AbortSignal.any([request.signal, clientGone]);
       try {
-        const dispatchSignal = AbortSignal.any([request.signal, clientGone]);
         const results = await mapWithConcurrency(
           targets,
           CONCURRENCY,
@@ -107,22 +109,32 @@ export async function POST(request: Request) {
           results: streamOnly ? [] : results,
         });
       } catch (error) {
-        const failure = exposeClientError(error, {
-          correlationId: batchId,
-          summary: "The batch failed unexpectedly.",
-          code: "batch_failed",
-          logEvent: "batch.failed",
-          redact: targets.flatMap((target) => [
-            target.normalizedUrl,
-            target.hostname,
-          ]),
-        });
+        // The visitor cancelled or left, seen through either signal: not a
+        // failure to log. The stream still ends with its terminal event.
+        const cancelled =
+          dispatchSignal.aborted && error === dispatchSignal.reason;
+        const failure = cancelled
+          ? {
+              code: "batch_failed",
+              message: unexpectedClientMessage(BATCH_FAILURE, batchId),
+              retryable: true,
+            }
+          : exposeClientError(error, {
+              correlationId: batchId,
+              summary: BATCH_FAILURE,
+              code: "batch_failed",
+              logEvent: "batch.failed",
+              redact: targets.flatMap((target) => [
+                target.normalizedUrl,
+                target.hostname,
+              ]),
+            });
         writer.send(batchErrorEvent(failure));
       }
     },
     {
       terminalError: batchErrorEvent,
-      failureSummary: "The batch failed unexpectedly.",
+      failureSummary: BATCH_FAILURE,
       correlationId: batchId,
     },
   );

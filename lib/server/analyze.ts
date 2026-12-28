@@ -251,6 +251,8 @@ function hasPartialFailure(signals: SignalResults): boolean {
       (signals.mlEnsemble.data?.warnings.length ?? 0) > 0) ||
     (signals.threatFeeds.status === "success" &&
       (signals.threatFeeds.data?.warnings.length ?? 0) > 0) ||
+    (signals.dns.status === "success" &&
+      (signals.dns.data?.warnings?.length ?? 0) > 0) ||
     (signals.redirectChain.status === "success" &&
       Boolean(signals.redirectChain.data?.terminalError)) ||
     (signals.ssl.status === "success" && Boolean(signals.ssl.data?.probeFailed))

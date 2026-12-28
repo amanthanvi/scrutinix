@@ -81,7 +81,7 @@ const CURRENT_DETAILS: FeedMatch[] = [
   ),
   match("surbl", "lists this domain for phishing", "host"),
   match("surbl", "lists this domain for malware", "host"),
-  match("surbl", "lists this domain for cracked software", "host"),
+  match("surbl", "lists this domain as a site that was broken into", "host"),
   match("surbl", "lists this domain as abused", "host"),
 ];
 

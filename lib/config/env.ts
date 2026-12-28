@@ -76,6 +76,8 @@ const SHARE_SECRET_KEYS = [
   "SHARE_SIGNING_SECRET_PREVIOUS",
 ] as const;
 
+// The Redis credentials are not here: `redis-config.ts` reads them, and
+// both users fall back to memory, so a typo there must not stop every scan.
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -86,8 +88,6 @@ const envSchema = z.object({
   URLHAUS_AUTH_KEY: optionalString,
   /** Spamhaus Data Query Service key; public DBL mirrors block cloud resolvers. */
   SPAMHAUS_DQS_KEY: optionalString,
-  UPSTASH_REDIS_REST_URL: optionalUrl,
-  UPSTASH_REDIS_REST_TOKEN: optionalString,
   /**
    * HMAC key that signs share links (`lib/server/share-signing.ts`). Unset:
    * shared links open the neutral "check it yourself" view.

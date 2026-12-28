@@ -13,6 +13,7 @@ import {
   isBlockedNetworkAddress,
   PRIVATE_ADDRESSES_OMITTED,
 } from "@/lib/domain/blocked-address";
+import { formatList } from "@/lib/domain/copy";
 import type { DNSData } from "@/lib/domain/types";
 import { bareHostname } from "@/lib/domain/url";
 import { withTimeout } from "@/lib/server/http";
@@ -42,13 +43,16 @@ export async function runDnsSignal(
       lookupHostingNetwork(publicAddresses, signal),
     ]);
     const reverseHostnames =
-      reverseLookup[0]?.status === "fulfilled" ? reverseLookup[0].value : [];
+      reverseLookup[0].status === "fulfilled" ? reverseLookup[0].value : [];
+    const reverseUnanswered = gotNoAnswer(reverseLookup[0]);
 
     const observations = [
       "DNS zone records do not apply to literal IP targets.",
       ...(reverseHostnames.length > 0
         ? [`Reverse DNS returned ${reverseHostnames.join(", ")}.`]
-        : ["No reverse DNS hostnames were returned for the IP address."]),
+        : reverseUnanswered
+          ? []
+          : ["No reverse DNS hostnames were returned for the IP address."]),
     ];
 
     if (blockedCount > 0) {
@@ -65,6 +69,7 @@ export async function runDnsSignal(
       reverseHostnames,
       anomalies: [],
       observations,
+      ...(reverseUnanswered ? { unanswered: ["PTR"] } : {}),
       ...(hosting ? { hosting } : {}),
     };
   }
@@ -81,9 +86,7 @@ export async function runDnsSignal(
     return {
       addressList,
       ...partitionAddresses(addressList),
-      lookupErrors: [ipv4Addresses, ipv6Addresses].map((lookup) =>
-        lookup.status === "rejected" ? errorCodeOf(lookup.reason) : null,
-      ),
+      lookups: [ipv4Addresses, ipv6Addresses] as const,
     };
   });
 
@@ -102,7 +105,7 @@ export async function runDnsSignal(
     });
 
   const [
-    { addressList, publicAddresses, blockedCount, lookupErrors },
+    { addressList, publicAddresses, blockedCount, lookups },
     hosting,
     [cnames, mxRecords, nameservers, txtRecords],
   ] = await Promise.all([
@@ -128,6 +131,23 @@ export async function runDnsSignal(
       ? txtRecords.value.map((record) => record.join("")).filter(Boolean)
       : [];
 
+  // An empty list is an answer only when the lookup answered.
+  const unanswered = Object.entries({
+    A: lookups[0],
+    AAAA: lookups[1],
+    CNAME: cnames,
+    MX: mxRecords,
+    NS: nameservers,
+    TXT: txtRecords,
+  }).flatMap(([type, lookup]) => (gotNoAnswer(lookup) ? [type] : []));
+  // Lost coverage only when we never learned the name's address, which the
+  // checks need. The other records are evidence only, never scored, and
+  // AAAA alone often times out behind a working site.
+  const addressUnanswered =
+    addressList.length === 0
+      ? unanswered.filter((type) => type === "A" || type === "AAAA")
+      : [];
+
   const anomalies: string[] = [];
   const observations: string[] = [];
 
@@ -145,8 +165,11 @@ export async function runDnsSignal(
     );
   }
 
-  if (addressList.length === 0 && cnameList.length === 0) {
-    observations.push(describeMissingAddresses(lookupErrors));
+  if (
+    addressList.length === 0 &&
+    (cnameList.length === 0 || addressUnanswered.length > 0)
+  ) {
+    observations.push(describeMissingAddresses(lookups));
   }
 
   if (blockedCount > 0) {
@@ -163,24 +186,47 @@ export async function runDnsSignal(
     reverseHostnames: [],
     anomalies,
     observations,
+    ...(unanswered.length > 0 ? { unanswered } : {}),
+    ...(addressUnanswered.length > 0
+      ? {
+          warnings: [
+            `The DNS lookup for ${formatList(addressUnanswered)} records got no answer.`,
+          ],
+        }
+      : {}),
     ...(hosting ? { hosting } : {}),
   };
 }
 
-/** Resolver answers that mean the name has no address, not a failed lookup. */
-const NO_ADDRESS_CODES = new Set(["ENODATA", "ENOTFOUND"]);
+/** Resolver answers that mean there is no such record, not a failed lookup. */
+const NO_RECORD_CODES = new Set(["ENODATA", "ENOTFOUND"]);
+
+/** The lookup failed or timed out (SERVFAIL, a refused query): nothing learned. */
+function gotNoAnswer(lookup: PromiseSettledResult<unknown>): boolean {
+  return (
+    lookup.status === "rejected" &&
+    !NO_RECORD_CODES.has(errorCodeOf(lookup.reason))
+  );
+}
 
 /**
- * Why a name has no address, from the A and AAAA lookups' error codes:
- * NXDOMAIN (the name doesn't exist), NODATA (it exists without address
- * records), or a lookup that got no answer (SERVFAIL, a timeout, a refused
- * query), which says nothing about the name.
+ * Why a name has no address, from the A and AAAA lookups: NXDOMAIN (the
+ * name doesn't exist), NODATA (it exists without address records), or a
+ * lookup that got no answer, which says nothing about the name.
  */
-function describeMissingAddresses(codes: readonly (string | null)[]): string {
-  if (codes.includes("ENOTFOUND")) {
+function describeMissingAddresses(
+  lookups: readonly PromiseSettledResult<string[]>[],
+): string {
+  if (
+    lookups.some(
+      (lookup) =>
+        lookup.status === "rejected" &&
+        errorCodeOf(lookup.reason) === "ENOTFOUND",
+    )
+  ) {
     return "The hostname doesn't exist in DNS.";
   }
-  if (codes.every((code) => code === null || NO_ADDRESS_CODES.has(code))) {
+  if (!lookups.some(gotNoAnswer)) {
     return "No A, AAAA, or CNAME records were returned for the hostname.";
   }
   return "The DNS lookup failed or timed out, so we couldn't find the hostname's addresses.";

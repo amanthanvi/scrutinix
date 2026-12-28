@@ -73,6 +73,8 @@ const FLAGGED_HOSTING = {
 } as const;
 
 const HOUR_MS = 1000 * 60 * 60;
+/** Ahead of now, so the certificate and registration never read as expired. */
+const FIXTURE_DAYS_REMAINING = 200;
 
 /** The longest DNS label (63 letters, no break points): a phone-layout probe. */
 const LONGEST_LABEL_HOST =
@@ -233,6 +235,9 @@ function buildFixtureSignals(target: NormalizedUrl): SignalPayloadMap {
 
 function buildCleanSignals(target: NormalizedUrl): SignalPayloadMap {
   const checkedAt = new Date().toISOString();
+  const expiresAt = new Date(
+    Date.now() + (FIXTURE_DAYS_REMAINING * 24 + 1) * HOUR_MS,
+  ).toISOString();
 
   return {
     virusTotal: {
@@ -282,8 +287,8 @@ function buildCleanSignals(target: NormalizedUrl): SignalPayloadMap {
       issuer: "Fixture CA",
       subject: target.hostname,
       validFrom: "2026-01-01T00:00:00.000Z",
-      validTo: "2027-01-01T00:00:00.000Z",
-      daysRemaining: 200,
+      validTo: expiresAt,
+      daysRemaining: FIXTURE_DAYS_REMAINING,
       selfSigned: false,
       fingerprint256:
         "5E:2A:9C:41:0B:7D:E3:88:12:F4:6A:C0:39:D5:7E:21:AB:04:CF:93:60:1E:B8:4D:72:E9:0A:35:C6:5B:F1:8D",
@@ -295,7 +300,7 @@ function buildCleanSignals(target: NormalizedUrl): SignalPayloadMap {
       registrar: "Fixture Registrar",
       registeredAt: "2018-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
-      expiresAt: "2027-01-01T00:00:00.000Z",
+      expiresAt,
       ageDays: 3_100,
       country: "US",
       handle: "FIXTURE-DOMAIN",

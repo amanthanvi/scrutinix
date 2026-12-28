@@ -183,10 +183,14 @@ UPSTASH_REDIS_REST_TOKEN=
 KV_REST_API_URL=
 KV_REST_API_TOKEN=
 OPENPHISH_FEED_URL=https://openphish.com/feed.txt
-NEXT_PUBLIC_APP_URL=https://www.scrutinix.net
+NEXT_PUBLIC_APP_URL=
 SHARE_SIGNING_SECRET=
 SHARE_SIGNING_SECRET_PREVIOUS=
 ```
+
+Set `NEXT_PUBLIC_APP_URL` to your own public address before you deploy a copy:
+the sitemap, `robots.txt`, and link previews name it, and an empty value makes a
+production build name https://www.scrutinix.net.
 
 `SHARE_SIGNING_SECRET` is the HMAC key that signs Share links, so a link is
 shown as a Scrutinix result only when its signature verifies; unsigned,

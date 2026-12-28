@@ -192,7 +192,7 @@ export async function runVirusTotalProvider(
     // Keep successful report lookups to one request. Optional /domains
     // enrichment can otherwise consume half the 4/min free-tier budget and
     // crowd out primary URL coverage during cold batch scans.
-    return parseVirusTotalReport(report, urlId);
+    return requireEngineAnswers(parseVirusTotalReport(report, urlId));
   }
 
   if (reportResponse.status !== 404) {
@@ -273,7 +273,9 @@ async function submitAndPollAnalysis(
       asRecord(asRecord(analysisPayload)?.data)?.attributes,
     )?.status;
     if (status === "completed") {
-      return parseVirusTotalAnalysis(analysisPayload, urlId);
+      return requireEngineAnswers(
+        parseVirusTotalAnalysis(analysisPayload, urlId),
+      );
     }
   }
 
@@ -281,6 +283,24 @@ async function submitAndPollAnalysis(
     "lookup_failed",
     "VirusTotal analysis did not complete before the timeout budget.",
   );
+}
+
+/**
+ * A report no engine has answered yet (a link still queued after we
+ * submitted it) holds zero counts, which would read as "No engines flagged
+ * this link." It is an unfinished check, not a clean one.
+ */
+function requireEngineAnswers(data: VirusTotalData): VirusTotalData {
+  if (
+    data.malicious + data.suspicious + data.harmless + data.undetected ===
+    0
+  ) {
+    throw new PublicError(
+      "lookup_failed",
+      "VirusTotal hasn't finished analyzing this link yet.",
+    );
+  }
+  return data;
 }
 
 function parseVirusTotalReport(

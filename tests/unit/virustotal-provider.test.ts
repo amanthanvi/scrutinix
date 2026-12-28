@@ -11,6 +11,7 @@ vi.mock("@/lib/server/http", async (importOriginal) => {
   };
 });
 
+import { sleep } from "@/lib/server/http";
 import { runVirusTotalProvider } from "@/lib/server/providers/virustotal";
 
 function completedAnalysisJson() {
@@ -36,6 +37,7 @@ describe("runVirusTotalProvider", () => {
     vi.stubEnv("NODE_ENV", "test");
     vi.stubEnv("VIRUSTOTAL_API_KEY", "vt-test-key");
     resetEnvForTests();
+    vi.mocked(sleep).mockClear();
   });
 
   afterEach(() => {
@@ -66,7 +68,8 @@ describe("runVirusTotalProvider", () => {
           if (analysisCalls === 1) {
             return new Response(null, {
               status: 429,
-              headers: { "retry-after": "0" },
+              // No default delay is 7 s, so only the header can cause it.
+              headers: { "retry-after": "7" },
             });
           }
           return Response.json(completedAnalysisJson());
@@ -82,6 +85,33 @@ describe("runVirusTotalProvider", () => {
 
     expect(result.malicious).toBe(0);
     expect(analysisCalls).toBe(2);
+    expect(sleep).toHaveBeenCalledWith(7_000, undefined);
+  });
+
+  it("fails on a report no engine has answered, never reads it as clean", async () => {
+    // A link still queued: 200, with no counts yet.
+    for (const attributes of [
+      {},
+      {
+        last_analysis_stats: {
+          malicious: 0,
+          suspicious: 0,
+          harmless: 0,
+          undetected: 0,
+          timeout: 3,
+        },
+        last_analysis_results: {},
+      },
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ data: { attributes } })),
+      );
+
+      await expect(
+        runVirusTotalProvider("https://queued.example/"),
+      ).rejects.toThrow("VirusTotal hasn't finished analyzing this link yet.");
+    }
   });
 
   it("says plainly when VirusTotal refuses the address", async () => {
