@@ -95,14 +95,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Format
-        run: npm run format:check
+      - name: Format, lint and typecheck
+        shell: bash
+        run: |
+          # Run together, then print each log intact for multi-line annotations.
+          checks=(format:check lint typecheck)
+          declare -A pids
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$RUNNER_TEMP/$check.log" 2>&1 &
+            pids[$check]=$!
+          done
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
+          failed=0
+          for check in "${checks[@]}"; do
+            code=0
+            wait "${pids[$check]}" || code=$?
+            echo "::group::npm run $check"
+            cat "$RUNNER_TEMP/$check.log"
+            printf '\n::endgroup::\n'
+            if (( code != 0 )); then
+              echo "::error::npm run $check failed (exit $code)"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Unit tests
         run: npm run test:unit -- --run
