@@ -79,14 +79,52 @@ jobs:
             gh issue create --title "$ISSUE_TITLE" --body-file audit-gate-report.md
           fi
 
+  # A squash merge usually puts files on main that the pull request's CI has
+  # already passed. Verify and the engine jobs each leave a marker named after
+  # the git tree they passed on, and scripts/find-tested-tree.mjs looks for
+  # main's tree among them. When it can't tell, everything runs.
+  tested-tree:
+    name: Tested tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push'
+
+    permissions:
+      actions: read
+      contents: read
+
+    outputs:
+      verify: ${{ steps.find.outputs.verify }}
+      engines: ${{ steps.find.outputs.engines }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Find checks that passed on these files
+        id: find
+        # An error here must not turn main red: everything runs instead.
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/find-tested-tree.mjs
+
   verify:
     name: Verify
+    needs: tested-tree
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     # The scheduled run exists for the audit gate. Rebuilding and re-running
     # the whole suite against an unchanged commit would prove nothing.
-    if: github.event_name != 'schedule'
+    #
+    # GitHub counts a skipped required check as passed, so this must never
+    # skip on a pull request. tested-tree is skipped there; `!cancelled()`
+    # runs Verify anyway, and also when tested-tree fails.
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.tested-tree.outputs.verify != 'true'
 
     steps:
       - name: Checkout
@@ -190,6 +228,22 @@ jobs:
       - name: Lighthouse
         run: npm run lighthouse
 
+      # tested-tree on main looks for this name.
+      - name: Record the files that passed
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+
+      - name: Save the marker
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: passed-verify-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 14
+          overwrite: true
+
   # The same e2e suite in Firefox and WebKit, after Verify's Chromium run.
   # Not a required check: Verify gates merges, and these show where another
   # engine reads the page differently (tests/e2e is written to pass in all
@@ -198,10 +252,15 @@ jobs:
   # ten runner-minutes on a commit nobody will merge.
   e2e-engines:
     name: E2E (${{ matrix.engine }})
-    needs: verify
+    needs: [tested-tree, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event_name != 'schedule'
+    # Spelled out because the default condition skips a job when anything it
+    # needs was skipped, and tested-tree is skipped on every pull request.
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.tested-tree.outputs.engines != 'true' &&
+      (needs.verify.result == 'success' || needs.tested-tree.outputs.verify == 'true')
 
     strategy:
       fail-fast: false
@@ -259,3 +318,19 @@ jobs:
           name: playwright-report-${{ matrix.engine }}
           path: playwright-report/
           retention-days: 7
+
+      # tested-tree on main looks for this name.
+      - name: Record the files that passed
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+
+      - name: Save the marker
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: passed-${{ matrix.engine }}-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 14
+          overwrite: true

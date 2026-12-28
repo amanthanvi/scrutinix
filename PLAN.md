@@ -51,7 +51,7 @@ and `CLAUDE.md` for the component map.
   - The page uses two local Newsreader fonts for display text, system sans for controls and system mono for links and data. Share cards pair Newsreader with Geist.
   - Favicons, app icons, and the manifest icons are checked-in assets under `public/`, regenerated from `lib/brand-mark.ts` by `npm run icons` (sharp, pinned devDependency).
   - Production headers include CSP, permissions policy, referrer policy, and anti-sniff/frame protections.
-  - Pull requests and `main` pushes run fixture-backed Playwright plus blocking Lighthouse Performance `>= 0.90` and Accessibility `>= 0.95` gates against an explicitly provisioned Chromium executable.
+  - Pull requests, and `main` pushes whose files haven't already passed, run fixture-backed Playwright plus blocking Lighthouse Performance `>= 0.90` and Accessibility `>= 0.95` gates against an explicitly provisioned Chromium executable.
 - Intentional baseline decision:
   - `package-lock.json` drift from the platform refresh bootstrap was kept intentionally because the project was fully re-scaffolded onto the new dependency graph.
 

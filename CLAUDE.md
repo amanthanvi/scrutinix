@@ -137,6 +137,7 @@ scripts/
   check.mjs               # `npm run check`: Verify's checks side by side, output only for failures
   check-contrast.mjs      # WCAG token-pair guard for both themes (also run by the unit suite)
   check-pr-proof.mjs      # Proof workflow: PR body needs a Proof section quoting the current head SHA
+  find-tested-tree.mjs    # CI on main: which checks already passed on exactly these files
   lint.mjs                # `npm run lint`: skips files that passed and whose imports are unchanged
   generate-icons.mjs      # `npm run icons`: favicons/app icons from lib/brand-mark.ts (sharp; embeds provenance)
   run-e2e.mjs             # Build + start + Playwright on E2E_PORT
