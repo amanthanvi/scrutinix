@@ -154,8 +154,9 @@ const UNEVEN = /xn--|\*/g;
  * browser. Firefox refuses some internationalized hosts Node accepts, such
  * as "xn--ab-h8e.example.org", and Chromium writes "*" as "%2A". For those,
  * read the host as text and let the browser check the rest around a plain
- * stand-in. Null for anything else that isn't a URL. Never a way to accept
- * what someone typed: that is `normalizeUrlInput`.
+ * stand-in: "z", since "a" would make a number of "0x*". Null for anything
+ * else that isn't a URL. Never a way to accept what someone typed: that is
+ * `normalizeUrlInput`.
  */
 export function linkParts(url: string): LinkParts | null {
   try {
@@ -169,7 +170,7 @@ export function linkParts(url: string): LinkParts | null {
   try {
     const { href, protocol, username, port, pathname, search, hash } =
       withoutPassword(
-        `${before}${host.replace(UNEVEN, "a")}${url.slice(start.length)}`,
+        `${before}${host.replace(UNEVEN, "z")}${url.slice(start.length)}`,
       );
     return {
       href: href.replace(NORMALIZED_HOST, (_, left) => left + host),

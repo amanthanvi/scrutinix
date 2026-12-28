@@ -14,7 +14,6 @@ import {
 } from "@/lib/domain/feed-copy";
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { hostOf } from "@/lib/domain/url";
-import { redirectsOverHttp } from "@/lib/domain/redirects";
 import {
   hasConfirmedReputationHit,
   VT_CONVICTION_ENGINES,
@@ -463,13 +462,12 @@ function answerReported({ signals, lists, now }: Context): Answer {
 const UNSEEN_PAGE = "If we can't open the page, we can't vouch for it.";
 
 /**
- * "mailto:" for a Location the probe didn't open; null if it isn't a link.
- * The probe opens every web address it can read, relative ones included, so
- * one left here is broken. Read as text: browsers disagree on some hosts.
+ * "mailto" when the probe stopped at a Location that isn't a web address;
+ * undefined when it couldn't read one. Its own note says which, since
+ * browsers read some Locations differently.
  */
-function schemeOf(location: string): string | null {
-  const scheme = /^[a-z][a-z\d+.-]*:/i.exec(location)?.[0].toLowerCase();
-  return !scheme || /^https?:$/.test(scheme) ? null : scheme;
+function nonWebScheme(observations: string[]): string | undefined {
+  return /non-HTTP scheme \((.+?)\)/.exec(observations.join(" "))?.[1];
 }
 
 function answerDestination({
@@ -503,8 +501,8 @@ function answerDestination({
   // unreadable address, but a browser would go on to it.
   const last = hops.at(-1);
   const unopened =
-    (last && REDIRECT_STATUSES.has(last.status) && last.location) || null;
-  const finished = data.reachable && unopened === null;
+    last && REDIRECT_STATUSES.has(last.status) ? last.location : undefined;
+  const finished = data.reachable && !unopened;
 
   // Sites by registered domain when the parser is here; hosts otherwise,
   // and then a different host is never claimed to be a different site.
@@ -544,9 +542,9 @@ function answerDestination({
       followed > 0
         ? `After ${countOf(followed, "redirect")}${through}, the next one points`
         : "Its redirect points";
-    const scheme = schemeOf(unopened);
+    const scheme = nonWebScheme(data.observations);
     route = scheme
-      ? `${lead} to a non-web address (${scheme}), which we don't open, so we can't confirm where it finally leads.`
+      ? `${lead} to a non-web address (${scheme}:), which we don't open, so we can't confirm where it finally leads.`
       : `${lead} to an address that isn't a valid link, so we can't confirm where it finally leads.`;
   } else if (!finished) {
     const through = via.length > 0 ? `, through ${formatList(via)},` : "";
@@ -570,15 +568,15 @@ function answerDestination({
     route = forwards ? "" : "This site, with no redirects.";
   }
 
-  // The next address is the Location as the server resolved it. Firefox
-  // can't always resolve it again: it refuses some hosts Node accepts.
-  const downgraded = hops.some(
-    (hop, i) =>
-      redirectsOverHttp(hop) ||
-      (hops[i + 1]?.url ?? (data.reachable ? "" : data.finalUrl)).startsWith(
-        "http:",
-      ),
-  );
+  // The scorer's `redirectsOverHttp`, read from where the probe went next:
+  // Firefox refuses some hosts Node accepts, and Chromium accepts some Node
+  // refuses. A probe cut short had already read its last Location as a web
+  // address, with any tabs dropped.
+  const cutShort = data.reachable ? "" : (unopened ?? "").replace(/\s/g, "");
+  const downgraded = [
+    ...hops.slice(1).map((hop) => hop.url),
+    cutShort && (/^https?:/i.test(cutShort) ? cutShort : last?.url),
+  ].some((link) => link && /^http:/i.test(link));
   const passwordHosts =
     content && content.passwordInputCount > 0
       ? (content.crossOriginPasswordFormHosts ?? [])

@@ -1,9 +1,12 @@
 import { lookup } from "node:dns/promises";
 import { EventEmitter } from "node:events";
 import http from "node:http";
+import https from "node:https";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { getSummaryQuestions } from "@/lib/domain/summary-questions";
+import { createPendingSignalResults } from "@/lib/domain/types";
 import { runRedirectSignal } from "@/lib/server/signals/redirect-chain";
 
 vi.mock("node:dns/promises", () => ({
@@ -24,6 +27,7 @@ vi.mock("node:https", () => ({
 
 const lookupMock = vi.mocked(lookup);
 const requestMock = vi.mocked(http.request);
+const httpsRequestMock = vi.mocked(https.request);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -280,6 +284,83 @@ describe("runRedirectSignal", () => {
       location: "/hop-5",
     });
   });
+
+  // The page reads these results in browsers whose URL parsers differ.
+  const refused = "https://xn--ab-h8e.example.test/";
+  it.each([
+    [[refused, "mailto:a@example.test"], "a non-web address (mailto:)", false],
+    [[refused, "ma\tilto:a@example.test"], "address (mailto:)", false],
+    [
+      ["ftp://example.test:bogus/"],
+      "an address that isn't a valid link",
+      false,
+    ],
+    [["http://a b/"], "an address that isn't a valid link", false],
+    [[refused, "http://example.test/", null], "It stays on this site", true],
+    // The fifth redirect is read and scored, but never opened.
+    [["/1", "/2", refused, "/4", "http://a.test"], "couldn't reach", true],
+    [["/1", "/2", "/3", "/4", refused], "couldn't reach", false],
+  ])(
+    "lets any browser explain a chain of %j",
+    async (locations, answer, overHttp) => {
+      lookupMock.mockResolvedValue([
+        { address: "93.184.216.34", family: 4 },
+      ] as never);
+      const queue = [...locations];
+      const respond = ((_: unknown, callback: (response: unknown) => void) => ({
+        once: vi.fn(),
+        setTimeout: vi.fn(),
+        destroy: vi.fn(),
+        end: () => {
+          const location = queue.shift();
+          callback({
+            headers: location ? { location } : {},
+            statusCode: location ? 302 : 204,
+            destroy: vi.fn(),
+          });
+        },
+      })) as never;
+      requestMock.mockImplementation(respond);
+      httpsRequestMock.mockImplementation(respond);
+
+      const url = "https://example.test/";
+      const signals = createPendingSignalResults();
+      signals.redirectChain = {
+        status: "success",
+        data: await runRedirectSignal(url),
+        error: null,
+        durationMs: 1,
+      };
+      const explain = () =>
+        getSummaryQuestions({
+          url,
+          signals,
+          now: 0,
+          registeredDomainOf: () => "example.test",
+        }).find((question) => question.id === "destination")?.answer ?? "";
+
+      const read = explain();
+      expect(read).toContain(answer);
+      expect(read.includes("Part of the way uses plain HTTP")).toBe(overHttp);
+
+      const Native = URL;
+      vi.stubGlobal(
+        "URL",
+        class extends Native {
+          constructor(input: string, base?: string) {
+            // As Firefox refuses this host, and Chromium takes one with a space.
+            if (`${input}${base}`.includes("xn--")) throw new TypeError();
+            super(input.replace(" ", ""), base);
+          }
+        },
+      );
+      try {
+        expect(explain()).toBe(read);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });
 
 function mockHttpResponse(statusCode: number, location?: string) {

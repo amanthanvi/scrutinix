@@ -202,7 +202,8 @@ for (const [difference, link] of [
   ['Chromium writes "|" as "%7C"', "https://example.org/a|b"],
   // Written Chromium's way, this one is over the 2,048-character limit.
   ["Chromium finds it too long", `${resetLink.padEnd(2_047, "a")}|`],
-  ['Chromium writes "*" as "%2A"', "https://*.example.org/"],
+  // The page's stand-in for "*" must not make an IP address of this host.
+  ['Chromium writes "*" as "%2A"', "https://example.org.0x*/"],
   ["Firefox refuses its host", "https://xn--ab-h8e.example.org/"],
 ] as const) {
   test(`a prefilled link keeps the server's page: ${difference}`, async ({

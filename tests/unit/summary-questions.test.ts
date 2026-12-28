@@ -74,6 +74,8 @@ function chain(
   overrides: Partial<RedirectData> = {},
 ): RedirectData {
   const last = hops.at(-1);
+  // The probe notes a scheme it doesn't open.
+  const scheme = /^(?!https?:)([a-z]+):/.exec(last?.[2] ?? "")?.[1];
   return {
     finalUrl: last?.[2] ?? last?.[0] ?? "",
     totalHops: hops.filter(([, , location]) => location).length,
@@ -82,7 +84,9 @@ function chain(
     terminalStatus: last?.[1] ?? null,
     terminalError: overrides.reachable === false ? "Timed out." : null,
     hops: hops.map(([url, status, location]) => ({ url, status, location })),
-    observations: [],
+    observations: scheme
+      ? [`The redirect chain stopped at a non-HTTP scheme (${scheme}).`]
+      : [],
     ...overrides,
   };
 }
@@ -749,48 +753,6 @@ describe("Where does it lead?", () => {
     expect(
       byId(ask(signals, { registeredDomainOf: null }), "destination").answer,
     ).toBe("It ends on www.example.com after 1 redirect.");
-  });
-
-  it("reads redirects from and to a host Firefox refuses", () => {
-    const refused = "xn--ab-h8e.example.org";
-    const from = "https://example.com/";
-    const answers = () =>
-      [
-        chain([
-          [from, 302, `https://${refused}/`],
-          [`https://${refused}/`, 302, "mailto:help@example.org"],
-        ]),
-        chain([
-          [from, 302, `https://${refused}/`],
-          [`https://${refused}/`, 302, "http://example.com/b"],
-          ["http://example.com/b", 200],
-        ]),
-        chain([[from, 302, `http://${refused}/`]], { reachable: false }),
-      ].map((data) => {
-        const signals = cleanSignals();
-        signals.redirectChain.data = data;
-        return byId(ask(signals), "destination").answer;
-      });
-    const read = answers();
-    expect(read[0]).toContain("a non-web address (mailto:)");
-    expect(read[1]).toContain("Part of the way uses plain HTTP");
-    expect(read[2]).toContain("Part of the way uses plain HTTP");
-
-    const Native = URL;
-    vi.stubGlobal(
-      "URL",
-      class extends Native {
-        constructor(input: string, base?: string) {
-          if (`${input}${base}`.includes("xn--")) throw new TypeError();
-          super(input, base);
-        }
-      },
-    );
-    try {
-      expect(answers()).toEqual(read);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   it("names a detour through another site that comes back", () => {
