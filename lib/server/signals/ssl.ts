@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import {
   describeCertificateProblem,
   otherSiteCertificateNote,
+  STAYS_ON_HTTP_CERTIFICATE_NOTE,
 } from "@/lib/domain/certificate";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
 import type { RedirectData, SSLData } from "@/lib/domain/types";
@@ -148,7 +149,7 @@ export async function runSslSignal(
       ? {
           ...result,
           observations: [
-            "This link stays on plain HTTP; this is the certificate its site presents over HTTPS.",
+            STAYS_ON_HTTP_CERTIFICATE_NOTE,
             ...result.observations,
           ],
         }

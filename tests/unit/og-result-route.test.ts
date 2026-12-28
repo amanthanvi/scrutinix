@@ -45,9 +45,8 @@ function imageRequest(params: Record<string, string>) {
 
 function expectDefaultCard(response: Response) {
   expect(response.status).toBe(302);
-  expect(response.headers.get("location")).toBe(
-    "https://scrutinix.test/opengraph-image",
-  );
+  // Relative: a self-hosted `next start` thinks its own origin is localhost.
+  expect(response.headers.get("location")).toBe("/opengraph-image");
   expect(rendered).toHaveLength(0);
 }
 

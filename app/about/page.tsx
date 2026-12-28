@@ -182,8 +182,8 @@ const sections: ReadingSection[] = [
         </dd>
         <dt className={DT}>Supporting</dt>
         <dd className={DD}>
-          The site&apos;s security certificate, domain age and registrar,
-          unusual DNS records, redirects.
+          The site&apos;s security certificate, domain age, unusual DNS records,
+          redirects.
         </dd>
         <dt className={DT}>Adding up</dt>
         <dd className={DD}>

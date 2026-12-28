@@ -666,11 +666,14 @@ export function getCoverageCaveat(
     result.signals,
     evidenceTimeOf(result.metadata ?? {}) ?? Date.now(),
   ).filter(
-    // Unknown's summary or the destination warning already explains this.
+    // Unknown's summary (no answer from the site at all) or the
+    // destination warning already explains these.
     (check) =>
       !(
-        check.kind === "unreachable" &&
-        (result.verdict === "unknown" || destinationShown)
+        (check.kind === "unreachable" &&
+          (result.verdict === "unknown" || destinationShown)) ||
+        (check.kind === "certificate-unavailable" &&
+          result.verdict === "unknown")
       ),
   );
 

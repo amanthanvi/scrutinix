@@ -31,7 +31,12 @@ export async function GET(request: Request) {
       : null;
 
   if (!card) {
-    return Response.redirect(new URL("/opengraph-image", request.url), 302);
+    // Relative, as in app/share/route.ts: under a self-hosted `next start`
+    // `request.url` names localhost, which no chat app can reach.
+    return new Response(null, {
+      status: 302,
+      headers: { location: "/opengraph-image" },
+    });
   }
 
   // Never cached past the snapshot's own three days, so no browser or CDN

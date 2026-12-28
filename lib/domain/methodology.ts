@@ -49,7 +49,7 @@ export interface ScoringTable {
 /** Scores at or above this read Malicious; one finding can get there alone. */
 export const CONVICTS_AT = 55;
 
-/** The most any single check of the link itself adds. */
+/** The most any single finding about the link itself adds. */
 export const LINK_CHECK_MAX = 45;
 
 /** Any single finding worth this much switches both discounts off. */
@@ -195,7 +195,7 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
     id: "link",
     caption: "Checks of the link itself",
     notes: [
-      `No single one of these can make a link Malicious: the most any one adds is ${LINK_CHECK_MAX}. Several together can.`,
+      `No single finding here can make a link Malicious: the most any one adds is ${LINK_CHECK_MAX}. Several together can, even from one check.`,
       `The link pattern model reads only the link's site and path, not what follows a ? or #. It reads them twice, with and without https:// and www., leaving out random-looking IDs like those in short links and shared documents (but not one that spells a brand or a word like login or verify), and averages the two readings. In a test on links not used to set its bar, it flagged about ${PATTERN_MODEL_EVALUATION.sitesPer100} in 100 popular sites, pages inside them, and sign-in pages, ${PATTERN_MODEL_EVALUATION.shortLinksPer100} in 100 official short links, and ${PATTERN_MODEL_EVALUATION.accountLinksPer100} in 100 account and email links (account confirmation pages, email verification and click-tracking links). It flagged about ${PATTERN_MODEL_EVALUATION.phishingPer100} in 100 links from a public phishing list.`,
       "The page checks read the page's HTML as it downloads; they don't run its scripts.",
     ],
@@ -203,16 +203,17 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
       {
         id: "ml-malicious",
         check: "mlEnsemble",
-        finding: "The link pattern model calls it malicious",
+        finding:
+          "The link pattern model and the structure checks together read it as malicious",
         points:
-          "45 × the score the model and the structure checks give together (0 to 1), rounded, but at least 25",
+          "45 × the score they give together (0 to 1), rounded, but at least 25",
       },
       {
         id: "ml-risky",
         check: "mlEnsemble",
-        finding: "The link pattern model calls it risky",
-        points:
-          "16 × the score the model and the structure checks give together, rounded",
+        finding:
+          "The link pattern model and the structure checks together read it as risky",
+        points: "16 × the score they give together, rounded",
       },
       {
         id: "cert-invalid",
@@ -253,7 +254,7 @@ export const SCORING_TABLES: readonly ScoringTable[] = [
         check: "dns",
         finding: "The name is punycode, which can hide look-alike letters",
         points: "8",
-        weak: "unusual DNS records",
+        weak: "a punycode name",
       },
       {
         id: "dns-addresses",

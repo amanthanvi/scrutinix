@@ -2,11 +2,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 
-import { SCANNER_LEAD } from "@/lib/domain/copy";
 import { CARD_SIZE, DefaultCard, HARBOR_HEIGHT } from "@/lib/og/cards";
 import { loadOgFonts } from "@/lib/og/fonts";
 
-export const alt = `Scrutinix: Is this link what it says it is? ${SCANNER_LEAD}`;
+// Spelled out, not built from SCANNER_LEAD: the image's URL is a hash of
+// this file's own source, so new words on the card must change this line
+// or chat apps keep the old card (tests/unit/og-default-card.test.ts).
+export const alt =
+  "Scrutinix: Is this link what it says it is? See where a link leads and check for threats before you open it.";
 export const size = CARD_SIZE;
 export const contentType = "image/png";
 

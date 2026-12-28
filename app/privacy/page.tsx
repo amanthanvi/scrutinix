@@ -105,14 +105,22 @@ const sections: ReadingSection[] = [
     id: "logging",
     title: "Logging",
     body: (
-      <p className={PROSE}>
-        Our logs keep timings and a scrambled fingerprint of the link. They
-        never include the link itself. Our hosting provider records page
-        requests separately. Links in a page address, such as a shared result or
-        a link filled in with <code className="whitespace-nowrap">?url=</code>,
-        can appear in those logs for a limited time under the provider&apos;s
-        policy.
-      </p>
+      <>
+        <p className={PROSE}>
+          When a new scan finishes, our logs keep its verdict, its reference
+          number, whether any check failed and a scrambled fingerprint of the
+          link. If something goes wrong, they also keep the error with the link
+          removed. They never include the link itself. Reusing a cached result
+          adds no entry.
+        </p>
+        <p className={PROSE}>
+          Our hosting provider adds the time to each entry and records page
+          requests separately. Links in a page address, such as a shared result
+          or a link filled in with{" "}
+          <code className="whitespace-nowrap">?url=</code>, can appear in those
+          logs for a limited time under the provider&apos;s policy.
+        </p>
+      </>
     ),
   },
   {

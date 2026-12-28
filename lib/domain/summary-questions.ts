@@ -12,6 +12,7 @@ import {
   isElsewhereOnHost,
   type FeedMatch,
 } from "@/lib/domain/feed-copy";
+import { patternFlaggedBy } from "@/lib/domain/pattern-copy";
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { hostOf } from "@/lib/domain/url";
 import { redirectsOverHttp } from "@/lib/domain/redirects";
@@ -245,8 +246,7 @@ const sentences = (parts: readonly (string | null | false)[]) =>
  * "set-aside": the feeds' only listing was for the host, and many people's
  * sites share it, so the provider set it aside. Neither a hit nor clean.
  */
-type ListState =
-  "hit" | "clean" | "partial" | "set-aside" | "failed" | "skipped";
+type ListState = "hit" | "clean" | "partial" | "set-aside" | "failed";
 
 interface ListReading {
   name: (typeof questionSources.reported)[number];
@@ -262,7 +262,7 @@ function readLists(signals: SignalResults): ListReading[] {
     hasData: boolean,
     hit: () => boolean,
   ): ListState => {
-    if (status === "skipped") return "skipped";
+    // Failed, or never asked: a list with no API key errors the same way.
     if (status !== "success" || !hasData) return "failed";
     return hit() ? "hit" : "clean";
   };
@@ -370,6 +370,9 @@ function describeFeeds(matches: readonly FeedMatch[], now: number): string[] {
     : direct;
 }
 
+const UNCHECKED_LIST_WHY =
+  "A list we couldn't check can't rule out a known threat.";
+
 /** A host listing the feeds set aside: never "not on any list". */
 const SHARED_HOST_LISTING =
   "This link's host is on a threat list, but many people's sites share that host, so we set the listing aside.";
@@ -382,7 +385,6 @@ function answerReported({ signals, lists, now }: Context): Answer {
     (list) => list.state === "clean" || list.state === "partial",
   );
   const failed = lists.filter((list) => list.state === "failed");
-  const skipped = lists.filter((list) => list.state === "skipped");
   const setAside =
     lists.some((list) => list.state === "set-aside") && SHARED_HOST_LISTING;
 
@@ -401,10 +403,9 @@ function answerReported({ signals, lists, now }: Context): Answer {
   }
 
   const unanswered = [
-    failed.length > 0 && `${listPhrase(failed).text} didn't answer.`,
-    skipped.length > 0 &&
-      `${listPhrase(skipped).text} ${listPhrase(skipped).plural ? "weren't" : "wasn't"} checked.`,
-    (feeds?.warnings.length ?? 0) > 0 && "Some threat feeds didn't answer.",
+    failed.length > 0 && `${listPhrase(failed).text} couldn't be checked.`,
+    (feeds?.warnings.length ?? 0) > 0 &&
+      "Some threat feeds couldn't be checked.",
   ];
 
   if (hits.length > 0) {
@@ -438,7 +439,7 @@ function answerReported({ signals, lists, now }: Context): Answer {
   if (clean.length === 0 && !setAside) {
     return {
       answer: "None of these lists could be checked.",
-      why: "A list that didn't answer can't rule out a known threat.",
+      why: UNCHECKED_LIST_WHY,
     };
   }
 
@@ -453,7 +454,7 @@ function answerReported({ signals, lists, now }: Context): Answer {
     why:
       setAside && !unanswered.some(Boolean)
         ? SHARED_HOST_WHY
-        : "A list that didn't answer can't rule out a known threat.",
+        : UNCHECKED_LIST_WHY,
   };
 }
 
@@ -667,6 +668,14 @@ function describePattern(signals: SignalResults): {
   const { consensusLabel, lexicalModel, transformerModel } = signal.data;
   const structure = lexicalModel.label;
   const structureFlags = structure !== "benign";
+  const members = patternFlaggedBy(signal.data);
+  const flaggedBy =
+    members.length > 0
+      ? {
+          subject: capitalize(formatList(members)),
+          plural: members.length > 1 || structureFlags,
+        }
+      : null;
   if (!transformerModel) {
     // The structure checks alone: their reading is the combined one.
     return {
@@ -675,17 +684,15 @@ function describePattern(signals: SignalResults): {
         : "The structure checks didn't flag it; the link pattern model didn't run.",
       flags: structureFlags || consensusLabel !== "benign",
       ran: true,
-      flaggedBy: structureFlags
-        ? { subject: "The structure checks", plural: true }
-        : null,
+      flaggedBy,
     };
   }
 
   const model = transformerModel.label;
   const modelFlags = model !== "benign";
-  let members: string;
+  let readings: string;
   if (model === structure) {
-    members = modelFlags
+    readings = modelFlags
       ? `The link pattern model and structure checks both find the link ${labelWord(model)}.`
       : "No suspicious patterns.";
   } else {
@@ -695,7 +702,7 @@ function describePattern(signals: SignalResults): {
     const structurePart = structureFlags
       ? `the structure checks find it ${labelWord(structure)}`
       : "the structure checks don't flag it";
-    members = `${modelPart}; ${structurePart}.`;
+    readings = `${modelPart}; ${structurePart}.`;
   }
   const combinedImplied = model === structure && consensusLabel === model;
   const combined =
@@ -704,20 +711,10 @@ function describePattern(signals: SignalResults): {
       : `Their combined reading is ${labelWord(consensusLabel)}.`;
 
   return {
-    text: sentences([members, !combinedImplied && combined]),
+    text: sentences([readings, !combinedImplied && combined]),
     flags: modelFlags || structureFlags || consensusLabel !== "benign",
     ran: true,
-    flaggedBy:
-      modelFlags && structureFlags
-        ? {
-            subject: "The link pattern model and structure checks",
-            plural: true,
-          }
-        : modelFlags
-          ? { subject: "The link pattern model", plural: false }
-          : structureFlags
-            ? { subject: "The structure checks", plural: true }
-            : null,
+    flaggedBy,
   };
 }
 

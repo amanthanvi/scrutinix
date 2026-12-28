@@ -45,7 +45,7 @@ export function SignalCell({
   severity: Severity;
   /** Pending cells breathe while their check runs. */
   live?: boolean;
-  /** Drawn already settled: no fill transition (history, batch, marks). */
+  /** Drawn already settled: no fill transition (a shared strip, /about). */
   settled?: boolean;
   className?: string;
 }) {

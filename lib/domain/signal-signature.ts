@@ -13,16 +13,17 @@ import { getVerdictBasis } from "@/lib/domain/verdict-basis";
 
 /**
  * The eight-cell strip's data: one severity per signal in fixed
- * `signalNames` order. The same signature drives the live strip, the
- * history and batch glyphs, shared snapshots, and their preview images.
+ * `signalNames` order. The same signature drives the live strip, shared
+ * snapshots, and their preview images.
  * Pure and isomorphic: no React, no Public Suffix List.
  */
 
 /**
- * Plain words for each step of the ramp: the single source for accessible
- * names ("VirusTotal: flagged the link"), cell titles, and the /about
- * legend. "Couldn't run" never reads as a bad certificate the way "failed"
- * would.
+ * Plain words for each step of the ramp, for cell titles and a shared
+ * strip's spoken text ("VirusTotal: flagged the link"). The readings under
+ * each cell, the live strip's names, and the /about legend are
+ * `checkReadings` (`components/scrutinix/signal-cell.tsx`). "Couldn't run"
+ * never reads as a bad certificate the way "failed" would.
  */
 export const severityWords: Record<Severity, string> = {
   malicious: "flagged the link",

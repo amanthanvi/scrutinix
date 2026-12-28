@@ -16,14 +16,14 @@ import type {
  */
 /**
  * A domain younger than this is "fairly new": the verdict engine's
- * young-domain tier and the link anatomy's domain-age fact share it.
+ * young-domain tier, the registration warning cell, and the Summary
+ * questions share it.
  */
 export const YOUNG_DOMAIN_DAYS = 180;
 
 /**
  * A domain younger than this is brand new: the verdict engine's strongest
- * domain-age tier, the registration warning dot, and the Summary's
- * "blocklists lag new sites" sentence share it.
+ * domain-age tier and the Summary's fresh-certificate sentence share it.
  */
 export const NEW_DOMAIN_DAYS = 30;
 
@@ -150,18 +150,27 @@ function getBaseSeverity(
   if (name === "whois") {
     const d = data as { available?: boolean; ageDays: number | null };
     if (d.available === false) return "neutral";
-    if (d.ageDays !== null && d.ageDays < NEW_DOMAIN_DAYS) return "suspicious";
+    if (d.ageDays !== null && d.ageDays < YOUNG_DOMAIN_DAYS) {
+      return "suspicious";
+    }
     return "clear";
   }
   if (name === "redirectChain") {
     const d = data as SignalPayloadMap["redirectChain"];
     if (d.reachable === false) return "neutral";
-    if (d.totalHops > 3) return "suspicious";
+    if (d.totalHops >= LONG_REDIRECT_CHAIN_HOPS) return "suspicious";
     return hasUnfollowedRedirect(d) ? "neutral" : "clear";
   }
   if (name === "dns") {
-    const d = data as { anomalies?: string[]; observations?: string[] };
+    const d = data as {
+      subjectType?: string;
+      anomalies?: string[];
+      observations?: string[];
+    };
     if ((d.anomalies?.length ?? 0) > 0) return "suspicious";
+    // An IP address always carries notes: that zone records don't apply, and
+    // what reverse DNS said. Neither is something the check missed.
+    if (d.subjectType === "ip") return "clear";
     if ((d.observations?.length ?? 0) > 0) return "neutral";
     return "clear";
   }
