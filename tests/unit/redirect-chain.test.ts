@@ -301,6 +301,7 @@ describe("runRedirectSignal", () => {
     [["/1", "/2", refused, "/4", "http://a.test"], "couldn't reach", true],
     [["/1", "/2", "/3", "/4", refused], "couldn't reach", false],
     [["/1", "/2", "/3", "/4", "h ttp://a.test"], "couldn't reach", false],
+    [["/1", "/2", "/3", "/4", " ht\ttp://a.test"], "couldn't reach", true],
   ])(
     "lets any browser explain a chain of %j",
     async (locations, answer, overHttp) => {

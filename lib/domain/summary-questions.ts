@@ -567,8 +567,8 @@ function answerDestination({
   // The scorer's `redirectsOverHttp`, read from where the probe went next:
   // Firefox refuses some hosts Node accepts, and Chromium accepts some Node
   // refuses. A chain cut short ends on a Location the probe had read as a web
-  // address. URL parsers drop tabs.
-  const cutShort = refused ? "" : (unopened ?? "").replace(/\t/g, "");
+  // address. URL parsers drop leading spaces and any tabs.
+  const cutShort = refused ? "" : (unopened ?? "").replace(/^[\t ]+|\t/g, "");
   const downgraded = [
     ...hops.slice(1).map((hop) => hop.url),
     cutShort && (/^[a-z][a-z\d+.-]*:/i.test(cutShort) ? cutShort : last?.url),
