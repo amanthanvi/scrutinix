@@ -203,7 +203,7 @@ for (const [difference, link] of [
   // Written Chromium's way, this one is over the 2,048-character limit.
   ["Chromium finds it too long", `${resetLink.padEnd(2_047, "a")}|`],
   // The page's stand-in for "*" must not make an IP address of this host.
-  ['Chromium writes "*" as "%2A"', "https://example.org.0x*/"],
+  ['Chromium writes "*" as "%2A"', "https://example.org.0x*/reset-password/"],
   ["Firefox refuses its host", "https://xn--ab-h8e.example.org/"],
 ] as const) {
   test(`a prefilled link keeps the server's page: ${difference}`, async ({
@@ -224,7 +224,7 @@ for (const [difference, link] of [
       anatomy.getByRole("button", { name: /Expecting/ }),
     ).toBeEnabled();
     await expect(page.getByText("This may be a one-time link.")).toHaveCount(
-      link.startsWith(resetLink) ? 1 : 0,
+      link.includes("/reset-password/") ? 1 : 0,
     );
     expect(errors).toEqual([]);
 
