@@ -5,6 +5,7 @@ import { createPendingSignalResults } from "@/lib/domain/types";
 import { DEFAULT_CARD_HEADLINE } from "@/lib/og/cards";
 
 import {
+  dropRoutes,
   encodeSharedPayload,
   gotoApp,
   isolateRateLimit,
@@ -18,6 +19,8 @@ import {
   openEditor,
   openHistory,
 } from "./helpers";
+
+test.afterEach(dropRoutes);
 
 const legacyHistoryEntry = buildLegacyHistoryEntry();
 
