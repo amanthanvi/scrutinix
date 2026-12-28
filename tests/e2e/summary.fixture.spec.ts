@@ -91,9 +91,8 @@ test("a long destination host wraps instead of widening a phone screen", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoApp(page);
   await submitSingleScan(page, "https://long-hop.scrutinix.test/");
-  await expect(page.getByLabel(/^scan result: /i)).toBeVisible();
-
-  const band = page.getByLabel(/^scan result: /i);
+  const band = page.getByLabel(/^scan result: safe$/i);
+  await expect(band).toBeVisible();
   await expect(band).toContainText(`Ends at ${LONGEST_LABEL_HOST}`);
   await expect(band).toContainText("Threat lists check the original link.");
   await expect(band.locator(".sx-destination")).toBeInViewport({ ratio: 1 });
@@ -101,7 +100,7 @@ test("a long destination host wraps instead of widening a phone screen", async (
   const destination = page.locator('[data-question="destination"]');
   // Named whole, never truncated.
   await expect(destination).toContainText(
-    `It ends on ${LONGEST_LABEL_HOST}, a different site`,
+    `It ends on ${LONGEST_LABEL_HOST}, a different site, after 1 redirect.`,
   );
   const overflow = () =>
     page.evaluate(() => ({
@@ -112,6 +111,33 @@ test("a long destination host wraps instead of widening a phone screen", async (
   expect(summary.page).toBeLessThanOrEqual(summary.viewport);
   const box = await destination.boundingBox();
   expect(box && box.x + box.width).toBeLessThanOrEqual(summary.viewport);
+  // The question's box fits even when its text is cut, so measure the host
+  // where it is drawn: more than one line, all on screen, no ellipsis.
+  const drawn = await destination.evaluate((question, host) => {
+    const texts = document.createTreeWalker(question, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const at = text.textContent?.indexOf(host) ?? -1;
+      const line = text.parentElement;
+      if (at < 0 || !line) continue;
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + host.length);
+      const boxes = [...range.getClientRects()].filter((rect) => rect.width);
+      return {
+        rows: new Set(boxes.map((rect) => Math.round(rect.top))).size,
+        left: Math.min(...boxes.map((rect) => rect.left)),
+        right: Math.max(...boxes.map((rect) => rect.right)),
+        clipped: line.scrollWidth > line.clientWidth + 1,
+        ellipsis: getComputedStyle(line).textOverflow === "ellipsis",
+      };
+    }
+    return null;
+  }, LONGEST_LABEL_HOST);
+  expect(drawn).toMatchObject({ clipped: false, ellipsis: false });
+  expect(drawn?.rows).toBeGreaterThan(1);
+  expect(drawn?.left).toBeGreaterThanOrEqual(0);
+  expect(drawn?.right).toBeLessThanOrEqual(summary.viewport);
 });
 
 test("copying a question's sources gives the plain list once", async ({

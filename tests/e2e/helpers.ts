@@ -238,7 +238,7 @@ export async function pressShiftTab(page: Page) {
  * reproduce. Chromium only; specs use `pageAtDefaultTextSize`, which works
  * in every engine that has the setting.
  */
-export async function setDefaultTextSize(page: Page, standard: number) {
+async function setDefaultTextSize(page: Page, standard: number) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Page.setFontSizes", { fontSizes: { standard, fixed: 13 } });
 }

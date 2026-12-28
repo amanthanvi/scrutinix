@@ -128,6 +128,29 @@ test.describe("the index on a phone", () => {
   });
 });
 
+test("the header marks the page you are on and its wordmark leads home", async ({
+  page,
+}) => {
+  const primary = page.getByRole("navigation", { name: "Primary" });
+  const footer = page.getByRole("navigation", { name: "Footer" });
+  const footerLinks = ["About", "Privacy", "Source"];
+  await page.goto("/");
+  await expect(footer.getByRole("link")).toHaveText(footerLinks);
+  await expect(primary.locator("[aria-current='page']")).toHaveCount(0);
+  for (const [name, path] of [
+    ["About", "/about"],
+    ["Privacy", "/privacy"],
+  ] as const) {
+    await primary.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(path);
+    await expect(primary.locator("[aria-current='page']")).toHaveText(name);
+    await expect(footer.getByRole("link")).toHaveText(footerLinks);
+  }
+  await page.getByRole("link", { name: "Scrutinix home" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "Analyze URL" })).toBeVisible();
+});
+
 test("the index keeps clear of its destination with 200% text on a small phone", async ({
   pageAtDefaultTextSize,
 }) => {

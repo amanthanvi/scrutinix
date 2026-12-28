@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { connect } from "node:net";
 
 const HOST = "127.0.0.1";
 // E2E_PORT lets parallel worktrees run the suite side by side.
@@ -40,6 +41,8 @@ if (fixtures) {
   childEnv.KV_REST_API_TOKEN = "";
 }
 
+await refuseTakenPort();
+
 // CI builds once in its own step and sets SKIP_BUILD=1.
 if (process.env.SKIP_BUILD !== "1") {
   const build = spawnSync(process.execPath, [nextBin, "build"], {
@@ -50,6 +53,9 @@ if (process.env.SKIP_BUILD !== "1") {
     process.exit(build.status ?? 1);
   }
 }
+
+// Again: a build is long enough for another checkout to take the port.
+await refuseTakenPort();
 
 const server = spawn(
   process.execPath,
@@ -125,6 +131,26 @@ const testExitCode = await new Promise((resolve) => {
 
 cleanup();
 process.exit(testExitCode);
+
+/**
+ * waitForServer() takes any answer on the port for this run's server, so
+ * with another checkout's server there the specs would drive that one.
+ */
+async function refuseTakenPort() {
+  const taken = await new Promise((resolve) => {
+    const probe = connect({ host: HOST, port: Number(PORT) });
+    probe.once("connect", () => {
+      probe.destroy();
+      resolve(true);
+    });
+    probe.once("error", () => resolve(false));
+  });
+  if (!taken) return;
+  console.error(
+    `Something else is serving ${HOST}:${PORT}. Leave it running and set E2E_PORT to a free port.`,
+  );
+  process.exit(1);
+}
 
 async function waitForServer() {
   const startedAt = Date.now();

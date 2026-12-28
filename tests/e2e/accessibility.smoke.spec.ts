@@ -352,6 +352,20 @@ test("home page keyboard navigation @smoke", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("the theme a reader picks outlasts a reload and the system's own @smoke", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await gotoApp(page);
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Switch to light theme" }),
+  ).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+});
+
 test("a result keeps its place when a reader's focus passes the Batch tab @smoke", async ({
   page,
 }) => {

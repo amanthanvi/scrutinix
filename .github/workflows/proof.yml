@@ -1,9 +1,9 @@
 name: Proof
 
 # Fails a pull request until its body has a Proof section quoting the current
-# head SHA in full (scripts/check-pr-proof.mjs; the contract is "How to
-# report" in .agents/skills/verify-scrutinix/SKILL.md). Its own workflow, so
-# a body edit re-runs only this job and never cancels CI's Audit or Verify.
+# head SHA in full (scripts/check-pr-proof.mjs; the contract is "Proof before
+# merge" in AGENTS.md). Its own workflow, so a body edit re-runs only this
+# job and never cancels CI's Audit or Verify.
 # Dependabot's pull requests are not exempt: the merging agent appends the
 # Proof to the body before merging.
 
