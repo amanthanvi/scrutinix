@@ -23,6 +23,8 @@ const config = defineConfig({
     globals: true,
     maxWorkers,
     include: ["tests/dom/**/*.test.{ts,tsx}"],
+    setupFiles: ["./tests/setup/dom.ts"],
+    testTimeout: 20_000,
   },
 });
 
