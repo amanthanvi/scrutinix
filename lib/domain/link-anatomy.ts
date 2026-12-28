@@ -1,6 +1,7 @@
 import type { parse as tldtsParse } from "tldts";
 
 import { IMPERSONATED_BRAND_SET } from "@/lib/domain/impersonated-brands";
+import { linkParts } from "@/lib/domain/url";
 
 /**
  * Isomorphic link anatomy: which site a link really belongs to (its
@@ -72,12 +73,8 @@ export function splitLinkAnatomy(
   parse: ParseHostname,
   url: string,
 ): LinkAnatomy | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
+  const parsed = linkParts(url);
+  if (!parsed) return null;
 
   const scheme = parsed.protocol.replace(/:$/, "");
   if (scheme !== "http" && scheme !== "https") {
@@ -94,7 +91,6 @@ export function splitLinkAnatomy(
       : "";
   const rawPath = `${parsed.pathname}${parsed.search}${parsed.hash}`;
   const userinfo = decodeUserinfo(parsed.username);
-  parsed.password = "";
 
   return {
     href: parsed.href,

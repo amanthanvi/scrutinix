@@ -7,7 +7,11 @@ import { getToast } from "@/components/ui/lazy-toaster";
 import { useAnalyzerRuntime } from "@/components/scrutinix/analyzer-runtime";
 import { InputAnatomy } from "@/components/scrutinix/input-anatomy";
 import { retryableChunk } from "@/components/scrutinix/retryable-chunk";
-import { BatchFrame, SingleInput } from "@/components/scrutinix/input-panels";
+import {
+  BatchFrame,
+  SingleInput,
+  linkWarning,
+} from "@/components/scrutinix/input-panels";
 import { useLinkAnatomy } from "@/hooks/use-link-anatomy";
 import { ScanModes } from "@/components/scrutinix/scan-modes";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,6 +78,7 @@ export function ScanForm({
     updateSingleUrl,
   } = useAnalyzerRuntime().form;
   const focusPastedList = useRef(false);
+  const prefillUrl = prefill?.normalizedUrl ?? null;
 
   // Arrived through `?url=`: the link is in the field and taken apart
   // below it, and Analyze holds focus for the tap (or Enter) that scans it.
@@ -81,7 +86,7 @@ export function ScanForm({
   // The owner may already be rendered. Focus before the preview's
   // effect checks how much of the link fits beside the action.
   useLayoutEffect(() => {
-    if (prefill) {
+    if (prefillUrl) {
       document.getElementById("sx-analyze")?.focus();
       return;
     }
@@ -99,7 +104,7 @@ export function ScanForm({
         field.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [prefill]);
+  }, [prefillUrl]);
 
   // The link on screen already (a result, a running scan, or a shared
   // link), whose own anatomy shows below.
@@ -115,18 +120,16 @@ export function ScanForm({
   // page moves focus away from Analyze. Only while the link still waits
   // untouched: once the visitor edits it, scans, or switches to Batch, an
   // arrival not yet said never is, and one already said is taken back.
-  const arrival = useLinkAnatomy(prefillAnatomy ? null : prefill);
+  const arrival = useLinkAnatomy(prefillAnatomy ? null : prefillUrl);
   const original = prefillAnatomy ?? arrival.anatomy;
   // What was said, exactly: a parser that recovers later changes
   // `arrivalMessage`, but only the words said can be taken back.
   const arrivalSaid = useRef<string | null>(null);
-  const filledIn = prefill
-    ? `Link filled in: ${new URL(prefill).hostname}.`
-    : "";
+  const filledIn = prefill ? `Link filled in: ${prefill.hostname}.` : "";
   const arrivalWaits =
     filledIn !== "" &&
     activeTab === "single" &&
-    singleUrl === prefill &&
+    singleUrl === prefillUrl &&
     !shownUrl;
   const owner = original?.impersonates
     ? ` ${ownershipSentence(original.registeredDomain, original.impersonates)}`
@@ -152,11 +155,7 @@ export function ScanForm({
   // so a fragment alone doesn't make it a different link.
   const pasteUrl =
     typed.ok && typed.value.normalizedUrl !== shownUrl
-      ? // The browser can encode an arrived link differently from the
-        // server. Hydrate with the spelling the server rendered.
-        singleUrl === prefill
-        ? prefill
-        : displayUrlOf(typed.value)
+      ? displayUrlOf(typed.value)
       : null;
 
   return (
@@ -211,6 +210,9 @@ export function ScanForm({
                 updateSingleUrl(value);
               }}
               error={activeTab === "single" ? formError : null}
+              warning={
+                typed.ok ? linkWarning(typed.value.normalizedUrl) : undefined
+              }
               streaming={scan.state.isStreaming}
               offerExample={!shownUrl && !singleUrl && !formError}
               // A shared link's band (verified or not) counts as a result on
@@ -228,7 +230,7 @@ export function ScanForm({
               <div className="sx-address-preview">
                 <InputAnatomy
                   url={pasteUrl}
-                  initial={pasteUrl === prefill ? prefillAnatomy : null}
+                  initial={pasteUrl === prefillUrl ? prefillAnatomy : null}
                 />
               </div>
             ) : null}

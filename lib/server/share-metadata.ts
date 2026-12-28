@@ -80,8 +80,12 @@ export function resolveSharedView(
   // The same check a typed link gets: a private, local, or otherwise
   // unscannable host opens nothing, rather than a band whose "Scan this
   // link" can only fail.
-  if (!normalizeUrlInput(snapshot.url).ok) return null;
-  const anatomy = splitLinkAnatomy(parse, snapshot.url);
+  const link = normalizeUrlInput(snapshot.url);
+  if (!link.ok) return null;
+  // Anyone can write an unsigned payload. Show the link a scan would check,
+  // not a spelling that each browser may read differently.
+  const url = link.value.normalizedUrl;
+  const anatomy = splitLinkAnatomy(parse, url);
   if (!anatomy) return null;
 
   // `capturedAt` is inside the signed payload, so its age is only read
@@ -90,7 +94,7 @@ export function resolveSharedView(
     ? sharedSnapshotAge(snapshot.capturedAt, now)
     : null;
   return {
-    url: snapshot.url,
+    url,
     anatomy,
     snapshot: age === "fresh" ? snapshot : null,
     expired: age === "expired",

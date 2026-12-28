@@ -531,7 +531,7 @@ export function VerdictBand({
           </p>
           {onRunSharedScan ? (
             <SharedScan
-              url={sharedSnapshot.url}
+              url={sharedUrl}
               onClick={onRunSharedScan}
               label="Run a fresh scan"
             />
