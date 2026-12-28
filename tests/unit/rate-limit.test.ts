@@ -20,7 +20,7 @@ const limitImpl = vi.hoisted(() =>
 
 vi.mock("@upstash/ratelimit", () => {
   class MockRatelimit {
-    static slidingWindow(limit: number, window: string) {
+    static fixedWindow(limit: number, window: string) {
       return { limit, window };
     }
 
@@ -169,9 +169,17 @@ describe("applyRateLimit", () => {
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;
 
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
     const result = await applyRateLimit("203.0.113.10");
 
     expect(result.success).toBe(true);
+    expect(redisConstructor).not.toHaveBeenCalled();
+    expect(limitImpl).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"reason":"missing_credentials"'),
+    );
+    warnSpy.mockRestore();
   });
 
   it("accepts Vercel KV aliases for Upstash REST config", () => {
@@ -250,36 +258,21 @@ describe("applyRateLimit", () => {
     warnSpy.mockRestore();
   });
 
-  it("preserves an Upstash deny when the sibling window throws", async () => {
+  it("refuses on the minute window alone, without asking the day window", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    // Minute denies; day rejects. Must not degrade to in-memory (which would admit).
-    limitImpl
-      .mockResolvedValueOnce({
-        success: false,
-        remaining: 0,
-        reset: 1_900_000_000_000,
-      })
-      .mockRejectedValueOnce(new Error("day fetch failed"));
+    limitImpl.mockResolvedValueOnce({
+      success: false,
+      remaining: 0,
+      reset: 1_900_000_000_000,
+    });
 
     const result = await applyRateLimit("203.0.113.42");
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.status).toBe(429);
-      expect(result.remaining).toBe(0);
-    }
+    expect(result).toMatchObject({ success: false, status: 429, remaining: 0 });
+    expect(limitImpl).toHaveBeenCalledTimes(1);
     expect(globalThis.__devRateLimitStore).toBeUndefined();
-    expect(globalThis.__scrutinixRateLimiters).toBeUndefined();
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"event":"rate_limit.partial_upstash_failure"'),
-    );
-    expect(warnSpy).not.toHaveBeenCalledWith(
-      expect.stringContaining('"event":"rate_limit.degraded"'),
-    );
-    warnSpy.mockRestore();
   });
 
   it("preserves a day-window Upstash deny when the minute window throws", async () => {
@@ -301,7 +294,15 @@ describe("applyRateLimit", () => {
     if (!result.success) {
       expect(result.status).toBe(429);
     }
+    // Must not degrade to in-memory, which would admit the request.
     expect(globalThis.__devRateLimitStore).toBeUndefined();
+    expect(globalThis.__scrutinixRateLimiters).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"rate_limit.partial_upstash_failure"'),
+    );
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('"event":"rate_limit.degraded"'),
+    );
     warnSpy.mockRestore();
   });
 
