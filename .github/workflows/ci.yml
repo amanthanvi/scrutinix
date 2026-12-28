@@ -21,6 +21,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64, and
+# npm ci fails when that times out. The URL model runs on the CPU libraries
+# already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   # Audit runs as its own job rather than as a step in Verify. A failing audit
   # used to short-circuit the job and skip lint, typecheck, tests, build, and
@@ -36,13 +42,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-
-    # onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64,
-    # which this job and the engine jobs never use. Verify still downloads it,
-    # as Vercel does: "Function trace check" fails when a build would ship those
-    # files, and it can only see files that are there.
-    env:
-      ONNXRUNTIME_NODE_INSTALL: skip
 
     steps:
       - name: Checkout
@@ -120,6 +119,12 @@ jobs:
       - name: DOM tests
         run: npm run test:dom -- --run
 
+      # Vercel's install still downloads the GPU libraries, and the trace check
+      # can only catch files that exist. Empty ones stand in for them here.
+      - name: Stand in for the GPU libraries
+        working-directory: node_modules/onnxruntime-node/bin/napi-v6/linux/x64
+        run: touch libonnxruntime_providers_{cuda,shared,tensorrt}.so
+
       - name: Build
         run: npm run build
 
@@ -189,8 +194,6 @@ jobs:
 
     env:
       ENGINE: ${{ matrix.engine }}
-      # No GPU package here either; see Audit.
-      ONNXRUNTIME_NODE_INSTALL: skip
 
     steps:
       - name: Checkout
