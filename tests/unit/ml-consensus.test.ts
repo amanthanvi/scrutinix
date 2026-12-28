@@ -109,45 +109,54 @@ describe("classifyConsensus", () => {
     expect(classifyConsensus(null, lexical)).toBe(lexical);
   });
 
-  it("treats benign transformer plus structural malicious lexical as suspicious via buildThreatAssessment", () => {
-    const signals = createPendingSignalResults();
-    signals.mlEnsemble = {
-      status: "success",
-      error: null,
-      durationMs: 12,
-      data: {
-        transformerModel: {
-          label: "benign",
-          score: 0.59,
-          reasons: ["Transformer model predicted benign with 59% confidence."],
-          model: "urlbert-tiny-v4-phishing-q8",
-        },
-        lexicalModel: {
-          label: "malicious",
-          score: 0.76,
-          reasons: [
-            "The URL targets a literal IP address instead of a domain.",
-            "The URL references script or shell content such as .sh.",
-            "The URL uses a non-standard HTTPS port (38376), which is uncommon for typical web services.",
-          ],
-          model: "lexical-heuristic",
-        },
-        consensusLabel: "malicious",
-        consensusScore: 0.74,
-        reasons: [
-          "Transformer model predicted benign with 59% confidence.",
-          "The URL targets a literal IP address instead of a domain.",
-          "The URL references script or shell content such as .sh.",
-          "The transformer model scored this link benign, but lexical heuristics disagreed; effective risk was raised to reflect structural evidence.",
-        ],
-        warnings: [],
-      },
-    };
+  // 0.74 is where the structure checks start to read malicious. The model
+  // calling the link normal must not talk that down: at 0.74 to 0.76 the
+  // floor alone fell short of it, and Suspicious became Safe.
+  it.each([0.74, 0.75, 0.76, 0.77, 0.95])(
+    "keeps structure that reads malicious at %s Suspicious when the model reads the link as normal",
+    (score) => {
+      const transformerModel = {
+        label: "benign" as const,
+        score: 0.59,
+        reasons: ["The link pattern model read this link as normal."],
+        model: "urlbert-tiny-v4-phishing-q8",
+      };
+      const lexicalModel = {
+        label: "malicious" as const,
+        score,
+        reasons: ["The URL targets a literal IP address instead of a domain."],
+        model: "lexical-heuristic",
+      };
+      const consensus = classifyConsensus(transformerModel, lexicalModel);
+      expect(consensus.label).toBe("malicious");
 
-    const result = buildThreatAssessment(signals);
+      const signals = createPendingSignalResults();
+      signals.mlEnsemble = {
+        status: "success",
+        error: null,
+        durationMs: 12,
+        data: {
+          transformerModel,
+          lexicalModel,
+          consensusLabel: consensus.label,
+          consensusScore: consensus.score,
+          reasons: consensus.reasons,
+          warnings: [],
+        },
+      };
+      const result = buildThreatAssessment(signals);
+      expect(result.verdict).toBe("suspicious");
+      expect(result.threatInfo?.score).toBeGreaterThanOrEqual(25);
+    },
+  );
 
-    expect(result.verdict).toBe("suspicious");
-    expect(result.threatInfo?.score).toBeGreaterThanOrEqual(25);
+  it("leaves structure just under malicious risky when the model reads the link as normal", () => {
+    expect(
+      classifyConsensus(
+        { label: "benign", score: 0.9, reasons: [], model: "urlbert" },
+        { label: "risky", score: 0.73, reasons: [], model: "lexical" },
+      ).label,
+    ).toBe("risky");
   });
 });
 
@@ -186,6 +195,17 @@ describe("classifyConsensus with the model's score as a distance from its bar", 
         expect(flagged.score).toBeGreaterThanOrEqual(normal.score);
       }
     }
+  });
+
+  it("never shows a higher risk for a link the model is surer is normal", () => {
+    // 0.5 is a normal reading right at the bar, 1 one far below it.
+    const risks = [0.5, 0.6, 0.75, 0.9, 1].map(
+      (score) =>
+        classifyConsensus(model("benign", score), structure("benign", 0.08))
+          .score,
+    );
+    expect(risks).toEqual([...risks].sort((a, b) => b - a));
+    expect(risks[0]).toBeGreaterThan(risks.at(-1)!);
   });
 
   it("leads with the structure checks' reasons when only they flag the link", () => {

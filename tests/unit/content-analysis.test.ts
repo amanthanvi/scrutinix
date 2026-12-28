@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { analyzePageContent } from "@/lib/domain/content-analysis";
 import { pageContentFindingsSchema } from "@/lib/domain/schemas";
+import { OBFUSCATION_HINTS } from "@/lib/domain/signal-severity";
 
 const FINAL_URL = "https://landing.example/login";
 
@@ -287,6 +288,179 @@ describe("analyzePageContent", () => {
     expect(findings.obfuscationHints).toContain("unescape() call");
     expect(findings.obfuscationHints).toContain("atob() base64 decoding");
     expect(findings.obfuscationHints).toContain("very long base64-like blob");
+  });
+
+  it("counts one decoder call as one sign, so ordinary loaders stay under the bar", () => {
+    const hints = (script: string) =>
+      analyzePageContent(`<script>${script}</script>`, FINAL_URL)
+        .obfuscationHints;
+
+    // Google Analytics' ga.js, HTML5 Boilerplate's jQuery fallback, and an
+    // address hidden from email harvesters.
+    const email = [...'<a href="mailto:someone@example.com">Write to us</a>'];
+    for (const ordinary of [
+      `var gaJsHost = (("https:" == document.location.protocol) ? "https://ssl." : "http://www.");
+       document.write(unescape("%3Cscript src='" + gaJsHost + "google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));`,
+      `window.jQuery || document.write(unescape('%3Cscript src="js/jquery.js"%3E%3C/script%3E'))`,
+      `document.write(String.fromCharCode(${email.map((char) => char.charCodeAt(0)).join(",")}))`,
+    ]) {
+      expect(hints(ordinary), ordinary).toHaveLength(1);
+    }
+
+    // The phishing wrapper: a whole page written the same way.
+    const page =
+      "<html><head><title>Sign in</title></head><body><form action=/a><input name=u><input type=password><button>Go</button></form></body></html>";
+    for (const wrapper of [
+      `document.write(unescape('${escape(page)}'))`,
+      `var p = "${[...page].map((char) => `%${char.charCodeAt(0).toString(16)}`).join("")}"; document.write(unescape(p));`,
+      `document.write(atob("${btoa(page.repeat(4))}"))`,
+      `document.write(String.fromCharCode(${[...page.repeat(2)].map((char) => char.charCodeAt(0)).join(", ")}))`,
+    ]) {
+      expect(hints(wrapper).length, wrapper).toBeGreaterThanOrEqual(
+        OBFUSCATION_HINTS,
+      );
+    }
+  });
+
+  it("does not read an inline SVG as hidden markup", () => {
+    const icon = `<style>a{background:url("data:image/svg+xml,${"%3Cpath%20d=%22M0%200%22/%3E".repeat(20)}")}</style>`;
+    expect(analyzePageContent(icon, FINAL_URL).obfuscationHints).toEqual([]);
+  });
+
+  it.each([
+    // "url=" is optional.
+    ["0; https://elsewhere.example/", "https://elsewhere.example/"],
+    ["0;https://elsewhere.example/", "https://elsewhere.example/"],
+    ["0, https://elsewhere.example/", "https://elsewhere.example/"],
+    ["0 https://elsewhere.example/", "https://elsewhere.example/"],
+    ["1.5; URL = 'https://elsewhere.example/'", "https://elsewhere.example/"],
+    // A "url=" inside the target belongs to it.
+    [
+      "0; https://a.example/?url=https://b.example/",
+      "https://a.example/?url=https://b.example/",
+    ],
+    [
+      "0; url=https://a.example/?url=https://b.example/",
+      "https://a.example/?url=https://b.example/",
+    ],
+    ["0; url=/a page", "https://landing.example/a%20page"],
+    ["0; url&#61;https&colon;&sol;&sol;b.example&sol;", "https://b.example/"],
+    // Only a time reloads the page, and anything else is ignored.
+    ["5", null],
+    ["5;", null],
+    ["5; url=", null],
+    ["url=https://elsewhere.example/", null],
+    ["", null],
+  ])("reads a refresh written as %j", (content, target) => {
+    expect(
+      analyzePageContent(
+        `<meta http-equiv="refresh" content="${content}">`,
+        FINAL_URL,
+      ).metaRefreshTarget,
+    ).toBe(target);
+  });
+
+  it("takes the next refresh when the first can't be read, as browsers do", () => {
+    const after = (first: string) =>
+      analyzePageContent(
+        `${first}<meta http-equiv="refresh" content="0; https://b.example/">`,
+        FINAL_URL,
+      ).metaRefreshTarget;
+    expect(after('<meta http-equiv="refresh" content="soon">')).toBe(
+      "https://b.example/",
+    );
+    expect(after('<meta http-equiv="refresh" content="5">')).toBeNull();
+  });
+
+  it("decodes character references where a browser does, once", () => {
+    const title = (text: string) =>
+      analyzePageContent(`<title>${text}</title>`, FINAL_URL).title;
+    expect(title("Sign in &amp; pay")).toBe("Sign in & pay");
+    expect(title("Sign in &amp;amp; pay")).toBe("Sign in &amp; pay");
+    expect(title("Caf&#233; &#x2013; Men&#xFC;&nbsp;&raquo; Home")).toBe(
+      "Café – Menü » Home",
+    );
+    // Names we don't know, and numbers that are no character.
+    expect(title("&constructor; &unknown; AT&T")).toBe(
+      "&constructor; &unknown; AT&T",
+    );
+    expect(title("a&#0;b&#x110000;c&#xD800;d")).toBe("a\ufffdb\ufffdc\ufffdd");
+    expect(title("Price &#128;10 &#x96; today&#146;s")).toBe(
+      "Price €10 – today’s",
+    );
+  });
+
+  it("does not report a page that refreshes to its own address as moving on", () => {
+    const own = "https://landing.example/wait?a=1&b=2";
+    expect(
+      analyzePageContent(
+        '<meta http-equiv="refresh" content="5; url=/wait?a=1&amp;b=2">',
+        own,
+      ).metaRefreshTarget,
+    ).toBe(own);
+  });
+
+  it.each([
+    [
+      "an encoded colon",
+      '<form action="https&#58;//collect.example/"><input type="password"></form>',
+    ],
+    [
+      "an encoded type",
+      '<form action="https://collect.example/"><input type="&#112;assword"></form>',
+    ],
+    [
+      "no space after a quoted value",
+      '<form method="post"action="https://collect.example/"><input name="p"type="password"></form>',
+    ],
+    [
+      "a slash before the type",
+      '<form/action="https://collect.example/"><input/type="password"></form>',
+    ],
+    [
+      'a ">" inside a quoted value',
+      `<form data-x="a > b </form>" action='https://collect.example/'><input placeholder=">" type=password></form>`,
+    ],
+    [
+      "an unclosed quote in a script before it",
+      `<script>s = '<form a="' + '<input a="'</script><form action=https://collect.example/><input type=password></form>`,
+    ],
+  ])(
+    "sees a password form that sends to another site through %s",
+    (_, html) => {
+      const findings = analyzePageContent(html, FINAL_URL);
+      expect(findings.crossOriginPasswordFormHosts).toEqual([
+        "collect.example",
+      ]);
+      expect(findings.passwordInputCount).toBe(1);
+    },
+  );
+
+  it("reads no attribute from inside another's value", () => {
+    const findings = analyzePageContent(
+      `<form title='x action="https://other.example/"' action="/login"
+         action="https://second.example/"><input title=" type=password"></form>
+       <input data-type="password"><input-group type="password"></input-group>`,
+      FINAL_URL,
+    );
+    expect(findings.crossOriginFormHosts).toEqual([]);
+    expect(findings.passwordInputCount).toBe(0);
+  });
+
+  it("reads a page of tags that never seem to end in linear time", () => {
+    for (const unit of [
+      '<form a="> x="',
+      "<input a='>",
+      "<meta ",
+      '<form a="',
+    ]) {
+      const html = `${unit.repeat(65_536 / unit.length)}>`;
+      // CPU time: a busy machine stretches the clock, not the work.
+      const before = process.cpuUsage();
+      analyzePageContent(html, FINAL_URL);
+      const { user } = process.cpuUsage(before);
+      expect(user / 1_000, unit).toBeLessThan(750);
+    }
   });
 
   it("resolves meta-refresh targets and rejects non-web schemes", () => {

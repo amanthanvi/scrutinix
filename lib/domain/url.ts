@@ -108,9 +108,16 @@ export function normalizeUrlInput(input: string): UrlValidationResult {
   };
 }
 
-/** "example.com" → "https://example.com"; a link with a scheme is kept. */
+/**
+ * "example.com" → "https://example.com"; a link with a scheme is kept. A
+ * scheme can hold dots, so "example.com:8080/login" would read as one: a
+ * dotted name (or localhost) before a port number is a site.
+ */
 function withDefaultScheme(input: string): string {
-  return /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(input) ? input : `https://${input}`;
+  const site = /^(?:[a-z\d-]+(?:\.[a-z\d-]+)+|localhost):\d{1,5}(?:[/?#]|$)/i;
+  return /^[a-z][a-z\d+\-.]*:/i.test(input) && !site.test(input)
+    ? input
+    : `https://${input}`;
 }
 
 /**

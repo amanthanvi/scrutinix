@@ -9,10 +9,10 @@ import type { ClassificationFinding } from "@/lib/domain/types";
  * checks", never "transformer" or "lexical heuristics". The transformer
  * carries more weight, but no transformer reading suppresses strong
  * structural evidence from the lexical side - phishing URLs frequently look
- * "clean" to a text model while tripping structural checks - and a
- * transformer flag never scores below the structure checks alone (its
- * score is its distance from its bar, so a flag just past the bar is
- * small).
+ * "clean" to a text model while tripping structural checks - so structure
+ * that reads malicious alone stays malicious, and a transformer flag never
+ * scores below the structure checks alone (its score is its distance from
+ * its bar, so a flag just past the bar is small).
  */
 export function classifyConsensus(
   transformer: ClassificationFinding | null,
@@ -23,7 +23,7 @@ export function classifyConsensus(
   }
 
   const combinedRisk =
-    transformer.score * labelRiskWeight(transformer.label) * 0.7 +
+    transformerRisk(transformer) * labelRiskWeight(transformer.label) * 0.7 +
     lexical.score * labelRiskWeight(lexical.label) * 0.3;
 
   const structureFloor =
@@ -51,10 +51,10 @@ export function classifyConsensus(
 
   return {
     label:
+      lexical.label === "malicious" ||
       (transformer.label === "malicious" &&
         lexical.label !== "benign" &&
-        effectiveRisk >= 0.55) ||
-      effectiveRisk >= 0.74
+        effectiveRisk >= 0.55)
         ? "malicious"
         : effectiveRisk >= 0.38
           ? "risky"
@@ -69,6 +69,14 @@ export function classifyConsensus(
     ],
     model: "ensemble",
   } satisfies ClassificationFinding;
+}
+
+/**
+ * The transformer's score is its distance from its bar on either side, so
+ * a benign score near 1 is far from phishing, not close to it.
+ */
+function transformerRisk({ label, score }: ClassificationFinding) {
+  return label === "benign" ? 1 - score : score;
 }
 
 function labelRiskWeight(label: ClassificationFinding["label"]) {

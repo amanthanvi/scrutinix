@@ -37,6 +37,38 @@ describe("splitLinkAnatomy", () => {
     );
   });
 
+  it.each([
+    // An IP address is as good a place to send someone as a domain.
+    ["https://www.paypal.com@93.184.216.34/", "paypal.com"],
+    ["https://www.paypal.com@[2606:4700:4700::1111]/", "paypal.com"],
+    // What follows the domain, or leads up to it, doesn't hide it.
+    ["https://www.paypal.com%2Fsignin@evil.xyz/", "paypal.com"],
+    ["https://www.paypal.com%5Csignin@evil.xyz/", "paypal.com"],
+    ["https://www.paypal.com%E2%88%95signin@evil.xyz/", "paypal.com"],
+    ["https://www.paypal.com%3A443@evil.xyz/", "paypal.com"],
+    ["https://www.paypal.com%20@evil.xyz/", "paypal.com"],
+    ["https://https%3A%2F%2Fwww.paypal.com%2F@evil.xyz/", "paypal.com"],
+    ["https://%2F%2Fwww.paypal.com@evil.xyz/", "paypal.com"],
+    ["https://secure_login.paypal.com@evil.xyz/", "paypal.com"],
+    ["https://secure+login.www.paypal.com@evil.xyz/", "paypal.com"],
+    ["https://login%20paypal.com@evil.xyz/", "paypal.com"],
+    // Full-width letters and an ideographic full stop.
+    ["https://www.ｐaypal。com@evil.xyz/", "paypal.com"],
+  ])("reads the site in the login name of %s", (url, brand) => {
+    expect(split(url)?.impersonates).toBe(brand);
+  });
+
+  it.each([
+    "https://admin@93.184.216.34/",
+    "https://me%40gmail.com@example.com/",
+    "https://first.last%40gmail.com@example.com/",
+    "https://93.184.216.34@example.com/",
+    "https://www.example.com%2Fa@example.com/",
+    "https://%2F@example.com/",
+  ])("leaves an ordinary login name alone in %s", (url) => {
+    expect(split(url)).toMatchObject({ impersonates: null });
+  });
+
   it("drops a bare root path and keeps private-suffix tenants whole", () => {
     expect(split("https://safe.github.io/")).toMatchObject({
       subdomain: "",
@@ -102,6 +134,11 @@ describe("impersonation", () => {
       "login-check.top",
       "paypal.fr",
     ],
+    // One- and two-letter names are sites too.
+    ["https://x.com.account-verify.xyz/", "account-verify.xyz", "x.com"],
+    ["https://www.hp.com.support-login.top/", "support-login.top", "hp.com"],
+    ["https://ee.co.uk.bill-update.top/", "bill-update.top", "ee.co.uk"],
+    ["https://x.com@evil.xyz/", "evil.xyz", "x.com"],
   ])("%s belongs to %s, not %s", (url, owner, brand) => {
     const anatomy = split(url);
     expect(anatomy?.registeredDomain).toBe(owner);
@@ -116,6 +153,12 @@ describe("impersonation", () => {
     "https://files.zip.example.com/",
     "https://en.us.example.com/",
     "https://www.us.example.com/",
+    "https://www.com.example.com/",
+    // Short names are ordinary host labels anywhere but .com and .co.uk.
+    "https://qa.net.example.com/",
+    "https://it.org.example.com/",
+    "https://la.ca.us.example.com/",
+    "https://s3.eu.example.com/",
     "https://www.paypal.com/",
     // The subdomain spells the owner itself: not a look-alike.
     "https://example.com.example.com/",
