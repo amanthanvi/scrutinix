@@ -36,6 +36,8 @@ jobs:
         run: npm run build
 
       - name: Install Chromium
+        # As in ci.yml: apt can stall until the job's own limit.
+        timeout-minutes: 5
         run: npx playwright install --with-deps chromium
 
       - name: Export Chromium path
