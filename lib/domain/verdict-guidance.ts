@@ -504,7 +504,7 @@ export function getVerdictAnnouncement(result: GuidanceInput): string {
   const score = guidance.showScore
     ? `, ${clampScore(result.threatInfo?.score)} out of 100`
     : "";
-  const host = result.url ? announcementHost(result.url) : null;
+  const host = result.url ? hostOf(result.url) : null;
   const subject = host ? `Result for ${host}` : "Result";
   // The live region has no anatomy line: it states the owner itself, or
   // that the address couldn't be checked.
@@ -563,14 +563,6 @@ export function getConfidenceReasons(result: GuidanceInput): string[] {
     ];
   }
   return reasons;
-}
-
-function announcementHost(url: string): string | null {
-  try {
-    return new URL(url).hostname || null;
-  } catch {
-    return null;
-  }
 }
 
 /**

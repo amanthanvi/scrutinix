@@ -50,9 +50,10 @@ export function BatchInput({
     if (editing) field.current?.focus();
   }, [editing]);
 
-  const sensitive = lines
-    .slice(0, 10)
-    .find((line) => mayBeOneTimeLink(line.url));
+  const sensitive = lines.slice(0, 10).find((line) => {
+    const link = normalizeUrlInput(line.url);
+    return link.ok && mayBeOneTimeLink(link.value.normalizedUrl);
+  });
 
   const submit = () => {
     if (streaming) return;

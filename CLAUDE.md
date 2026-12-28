@@ -436,7 +436,11 @@ tests/
 
 - **Links from outside**: nothing starts a scan on its own. `/?url=`
   fills in the Single field. The server normalizes it with `resolvePrefill`
-  and renders the link's anatomy. Edits and expected-site comparisons use
+  and renders the link's anatomy. While the field holds that link the
+  browser takes it as sent (`typed` in `analyzer-runtime.tsx`), since
+  engines re-spell or refuse some links Node accepts. A shared link is
+  normalized on the server too. `linkParts` (`url.ts`) reads a normalized
+  link's host in every browser; `new URL` throws on some in Firefox. Edits and expected-site comparisons use
   the lazy browser parser. Analyze takes focus (not the field, so a phone's keyboard doesn't cover
   the link); it scans only when the person taps Analyze. An invalid or
   unscannable value prefills nothing, silently. The installed app's

@@ -6,7 +6,8 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * resolved against the hop it came from, so staying on HTTP counts the same
  * whether the server writes the full address or not; a response that
  * doesn't redirect (a 200 that happens to carry a Location) never counts.
- * Client-safe: the verdict engine scores it and the Summary explains it.
+ * For the server, which scores it: browsers refuse some hosts Node accepts,
+ * so the Summary reads the same thing from where the probe went next.
  */
 export function redirectsOverHttp(hop: {
   url: string;

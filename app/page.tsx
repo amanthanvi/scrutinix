@@ -81,7 +81,9 @@ export default async function HomePage({
     : resolvePrefill(paramOf(params, PREFILL_PARAM));
   // Show the owner with the link, before hydration and the browser's
   // Public Suffix List download. This does not start a scan.
-  const prefillAnatomy = prefill ? splitLinkAnatomy(parse, prefill) : null;
+  const prefillAnatomy = prefill
+    ? splitLinkAnatomy(parse, prefill.normalizedUrl)
+    : null;
   // The share target found no link to fill in (`/?nolink=1`): say so under
   // the form. Anything the page did open on outranks it.
   const noLink = !shared && !prefill && paramOf(params, NO_LINK_PARAM) === "1";

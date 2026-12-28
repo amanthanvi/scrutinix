@@ -74,6 +74,8 @@ function chain(
   overrides: Partial<RedirectData> = {},
 ): RedirectData {
   const last = hops.at(-1);
+  // The probe notes a scheme it doesn't open.
+  const scheme = /^(?!https?:)([a-z]+):/.exec(last?.[2] ?? "")?.[1];
   return {
     finalUrl: last?.[2] ?? last?.[0] ?? "",
     totalHops: hops.filter(([, , location]) => location).length,
@@ -82,7 +84,9 @@ function chain(
     terminalStatus: last?.[1] ?? null,
     terminalError: overrides.reachable === false ? "Timed out." : null,
     hops: hops.map(([url, status, location]) => ({ url, status, location })),
-    observations: [],
+    observations: scheme
+      ? [`The redirect chain stopped at a non-HTTP scheme (${scheme}).`]
+      : [],
     ...overrides,
   };
 }
@@ -877,9 +881,30 @@ describe("Where does it lead?", () => {
     );
     expect(destination.answer).not.toMatch(/stays on this site|ends on/);
 
+    // Results saved before the probe's notes: a mailto: failed as a request,
+    // and a fifth redirect ended the chain as if it had been reached.
+    signals.redirectChain.data = chain(
+      [["http://example.com/", 302, "mailto:help@example.com"]],
+      { reachable: false, observations: [] },
+    );
+    expect(byId(ask(signals), "destination").answer).toBe(
+      "We followed 1 redirect but couldn't reach the end, so we can't confirm where it finally leads.",
+    );
+    signals.redirectChain.data = chain([
+      ["https://example.com/", 302, "http://example.com/5"],
+    ]);
+    expect(byId(ask(signals), "destination").answer).toBe(
+      "We followed 1 redirect but couldn't reach the end, so we can't confirm where it finally leads. Part of the way uses plain HTTP, without encryption.",
+    );
+
     signals.redirectChain.data = chain(
       [["https://example.com/", 302, "https://[not-an-address"]],
-      { finalUrl: "https://example.com/" },
+      {
+        finalUrl: "https://example.com/",
+        observations: [
+          "The redirect chain stopped at a Location header that is not a valid URL.",
+        ],
+      },
     );
     expect(byId(ask(signals), "destination").answer).toBe(
       "Its redirect points to an address that isn't a valid link, so we can't confirm where it finally leads.",

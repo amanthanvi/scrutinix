@@ -540,7 +540,8 @@ const Results = memo(function Results({
                       if (!(editor instanceof HTMLInputElement)) return;
                       const draft = normalizeUrlInput(editor.value);
                       const sameLink =
-                        draft.ok && draft.value.normalizedUrl === url;
+                        editor.value === url ||
+                        (draft.ok && draft.value.normalizedUrl === url);
                       if (!reportOnly && !inputEditedSinceResult) {
                         setEditingReport(false);
                         return;

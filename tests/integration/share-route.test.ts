@@ -215,8 +215,9 @@ const CHUNK = 1024;
 
 describe("a Unicode link, from the share sheet to the scan", () => {
   /** The link the page prefills: `/share`'s location, as `searchParams` decodes it. */
-  function prefillAfter(response: Response): string | null {
-    return resolvePrefill(locationOf(response).searchParams.get("url"));
+  function prefillAfter(response: Response): string | undefined {
+    return resolvePrefill(locationOf(response).searchParams.get("url"))
+      ?.normalizedUrl;
   }
 
   /** The analyze routes' own validation of a scan request for `url`. */

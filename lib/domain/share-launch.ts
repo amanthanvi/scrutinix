@@ -1,4 +1,4 @@
-import { normalizeUrlInput } from "@/lib/domain/url";
+import { normalizeUrlInput, type NormalizedUrl } from "@/lib/domain/url";
 
 /**
  * Ways a link reaches Scrutinix from outside the page: the installed app's
@@ -143,12 +143,16 @@ export function extractSharedLink(fields: SharedFields): string | null {
 
 /**
  * The link `?url=` prefills, normalized, or null when it is absent or not
- * checkable (which says nothing). It never starts a scan.
+ * checkable (which says nothing). It never starts a scan. The server's
+ * answer is final: while the field holds this link the browser takes it as
+ * it is, since engines re-spell or refuse some links Node accepts.
  */
 export function resolvePrefill(
   param: string | null | undefined,
-): string | null {
+): NormalizedUrl | null {
   if (!param) return null;
   const normalized = normalizeUrlInput(param);
-  return normalized.ok ? normalized.value.normalizedUrl : null;
+  if (!normalized.ok) return null;
+  // The form holds the normalized link, without the fragment it came with.
+  return { ...normalized.value, input: normalized.value.normalizedUrl };
 }

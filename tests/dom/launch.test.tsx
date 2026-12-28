@@ -6,12 +6,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { parse } from "tldts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnalyzerRuntimeProvider } from "@/components/scrutinix/analyzer-runtime";
 import { ResultsSection } from "@/components/scrutinix/results-section";
 import { ScanForm } from "@/components/scrutinix/scan-form";
 import { announce, Announcer } from "@/components/ui/announcer";
+import { splitLinkAnatomy } from "@/lib/domain/link-anatomy";
 import { resolvePrefill } from "@/lib/domain/share-launch";
 import {
   encodeSharedSnapshot,
@@ -87,7 +90,7 @@ function renderApp({
   prefill = null,
   shared = null,
 }: {
-  prefill?: string | null;
+  prefill?: ReturnType<typeof resolvePrefill>;
   shared?: SharedView | null;
 }) {
   return render(
@@ -177,7 +180,7 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
     // Back restores the cached render, props and all, into a new component.
     const fetchMock = stubScan(LINK);
     for (let visit = 0; visit < 2; visit += 1) {
-      const view = renderApp({ prefill: LINK });
+      const view = renderApp({ prefill: resolvePrefill(LINK) });
       expect(urlInput().value).toBe(LINK);
       await waitFor(() => expect(document.activeElement).toBe(analyzeButton()));
       await settle();
@@ -203,7 +206,7 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
 
   it("puts the arrival in reading order, before the field, until the link is edited or scanned", async () => {
     const fetchMock = stubScan(LINK);
-    renderApp({ prefill: LINK });
+    renderApp({ prefill: resolvePrefill(LINK) });
     const scanConsole = screen.getByRole("region", { name: "Scan console" });
     // VoiceOver's own reading of a new page talked over the announcement
     // in Safari, so a reader meets the arrival on the way to the field.
@@ -231,7 +234,7 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
   });
 
   it("drops the arrival note once the link is edited", () => {
-    renderApp({ prefill: LINK });
+    renderApp({ prefill: resolvePrefill(LINK) });
     const scanConsole = screen.getByRole("region", { name: "Scan console" });
     expect(within(scanConsole).getByText(/^Link filled in:/)).toBeTruthy();
     fireEvent.change(urlInput(), { target: { value: `${LINK}/more` } });
@@ -254,12 +257,70 @@ describe("a link handed to the page (?url=, or the share target's redirect to it
 
   it("says a link that imitates nothing was filled in, without an owner sentence", async () => {
     stubScan(LINK);
-    renderApp({ prefill: LINK });
+    renderApp({ prefill: resolvePrefill(LINK) });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(
         "Link filled in: parcel-help.example. Press Analyze to check it.",
       ),
     );
+  });
+
+  it("keeps the server's answer for a link this browser refuses", async () => {
+    const link = "https://xn--ab-h8e.example.org/reset-password/track";
+    const fetchMock = stubScan(link);
+    const prefill = resolvePrefill(link)!;
+    const app = (
+      <AnalyzerRuntimeProvider prefill={prefill}>
+        <ScanForm
+          prefillAnatomy={splitLinkAnatomy(parse, prefill.normalizedUrl)}
+        />
+        <ResultsSection />
+      </AnalyzerRuntimeProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(app);
+    document.body.append(container);
+    // As Firefox does with this host.
+    const Native = URL;
+    vi.stubGlobal(
+      "URL",
+      class extends Native {
+        constructor(input: string | URL, base?: string | URL) {
+          super(input, base);
+          if (this.hostname.includes("xn--")) throw new TypeError();
+        }
+      },
+    );
+    const onRecoverableError = vi.fn();
+    render(app, { container, hydrate: true, onRecoverableError });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(urlInput().value).toBe(link);
+    expect(
+      screen.getByRole("region", { name: "The link, taken apart" }).textContent,
+    ).toContain("example.org");
+    expect(screen.getByText(/This may be a one-time link/)).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(analyzeButton());
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^scan result: /i)).toBeDefined(),
+    );
+    expect(scannedUrls(fetchMock)).toEqual([link]);
+  });
+
+  it("doesn't warn that a scan could use up a link it won't scan", () => {
+    renderApp({});
+    const warning = () => screen.queryByText(/This may be a one-time link/);
+    fireEvent.change(urlInput(), {
+      target: { value: "example.org/reset-password" },
+    });
+    expect(warning()).not.toBeNull();
+    fireEvent.change(urlInput(), {
+      target: { value: "https://localhost/reset-password" },
+    });
+    expect(warning()).toBeNull();
   });
 
   it("leaves an empty field alone when there is nothing to fill in", async () => {
