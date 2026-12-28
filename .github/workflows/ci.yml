@@ -21,6 +21,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64, and
+# npm ci fails when that times out. The URL model runs on the CPU libraries
+# already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   # Audit runs as its own job rather than as a step in Verify. A failing audit
   # used to short-circuit the job and skip lint, typecheck, tests, build, and
@@ -133,14 +139,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Format
-        run: npm run format:check
+      - name: Format, lint and typecheck
+        shell: bash
+        run: |
+          # Run together, then print each log intact for multi-line annotations.
+          checks=(format:check lint typecheck)
+          declare -A pids
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$RUNNER_TEMP/$check.log" 2>&1 &
+            pids[$check]=$!
+          done
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
+          failed=0
+          for check in "${checks[@]}"; do
+            code=0
+            wait "${pids[$check]}" || code=$?
+            echo "::group::npm run $check"
+            cat "$RUNNER_TEMP/$check.log"
+            printf '\n::endgroup::\n'
+            if (( code != 0 )); then
+              echo "::error::npm run $check failed (exit $code)"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Unit tests
         run: npm run test:unit -- --run
@@ -151,19 +173,36 @@ jobs:
       - name: DOM tests
         run: npm run test:dom -- --run
 
+      # Vercel's install still downloads the GPU libraries, and the trace check
+      # can only catch files that exist. Empty ones stand in for them here.
+      - name: Stand in for the GPU libraries
+        working-directory: node_modules/onnxruntime-node/bin/napi-v6/linux/x64
+        run: touch libonnxruntime_providers_{cuda,shared,tensorrt}.so
+
       - name: Build
         run: npm run build
 
       - name: Function trace check
         run: npm run check:trace
 
+      # playwright-core's version and the runner's Ubuntu release pick the
+      # browser builds. An unrelated dependency bump doesn't download them again.
+      - name: Read browser build
+        run: |
+          version=$(node -p "require('playwright-core/package.json').version")
+          ubuntu=$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' /etc/os-release)
+          echo "BROWSER_BUILD=ubuntu${ubuntu:?}-$version" >> "$GITHUB_ENV"
+
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-chromium-${{ env.BROWSER_BUILD }}
 
       - name: Install Playwright browsers
+        # Normally under a minute. On 2026-10-26 apt stalled here and held
+        # runners until the job's 30-minute limit.
+        timeout-minutes: 5
         run: npx playwright install --with-deps chromium
 
       - name: Export Chromium path
@@ -247,13 +286,24 @@ jobs:
       - name: Build
         run: npm run build
 
+      # playwright-core's version and the runner's Ubuntu release pick the
+      # browser builds. An unrelated dependency bump doesn't download them again.
+      - name: Read browser build
+        run: |
+          version=$(node -p "require('playwright-core/package.json').version")
+          ubuntu=$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' /etc/os-release)
+          echo "BROWSER_BUILD=ubuntu${ubuntu:?}-$version" >> "$GITHUB_ENV"
+
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.engine }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ matrix.engine }}-${{ env.BROWSER_BUILD }}
 
       - name: Install Playwright browser
+        # Normally under a minute. On 2026-10-26 apt stalled here and held
+        # runners until the job's 30-minute limit.
+        timeout-minutes: 5
         run: npx playwright install --with-deps "$ENGINE"
 
       - name: E2E tests (offline fixtures)
