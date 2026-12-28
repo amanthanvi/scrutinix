@@ -1,5 +1,5 @@
 import { parse } from "tldts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   findImpersonatedDomain,
@@ -7,10 +7,42 @@ import {
   splitLinkAnatomy,
 } from "@/lib/domain/link-anatomy";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
+import { hostOf } from "@/lib/domain/url";
 
 const split = (url: string) => splitLinkAnatomy(parse, url);
 
 describe("splitLinkAnatomy", () => {
+  it("reads a normalized link the same where the browser refuses its host", () => {
+    const links = [
+      "https://xn--ab-h8e.example.org/",
+      "https://paypal.com.xn--ab-h8e.example/login?a=1@b#c",
+      "http://www.paypal.com:p%40ss@xn--ab-h8e.example.co.uk:8443/a//b?x=/?y",
+    ];
+    const read = links.map(split);
+    // As Firefox does with a host that mixes some scripts.
+    const Native = URL;
+    vi.stubGlobal(
+      "URL",
+      class extends Native {
+        constructor(input: string) {
+          if (input.includes("xn--")) throw new TypeError("Invalid URL");
+          super(input);
+        }
+      },
+    );
+    try {
+      expect(links.map(split)).toEqual(read);
+      // Summary compares hosts to say whether a redirect left the site.
+      expect(hostOf(links[0]!)).toBe("xn--ab-h8e.example.org");
+      expect(read[2]!.href).not.toContain("p%40ss");
+      // Still refused: a bad port, and a last label that is a number.
+      expect(split("https://xn--ab-h8e.example.org:x/")).toBeNull();
+      expect(split("https://xn--ab-h8e.42/")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("splits scheme, subdomain, registered domain, port, and path", () => {
     expect(split("https://www.example.co.uk:8443/a/b?c=1#d")).toEqual({
       href: "https://www.example.co.uk:8443/a/b?c=1#d",

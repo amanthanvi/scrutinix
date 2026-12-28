@@ -12,6 +12,7 @@ import { ScanForm } from "@/components/scrutinix/scan-form";
 import { announce, Announcer, retract } from "@/components/ui/announcer";
 import * as linkAnatomy from "@/hooks/use-link-anatomy";
 import { parse, splitLinkAnatomy } from "@/lib/client/link-parser";
+import { resolvePrefill } from "@/lib/domain/share-launch";
 
 const LINK = "https://paypal.com.secure-login.xyz/verify";
 const GENERIC =
@@ -37,7 +38,7 @@ describe("the ?url= arrival announcement", () => {
         .spyOn(linkAnatomy, "useLinkAnatomy")
         .mockReturnValue({ status: "failed", anatomy: null });
       const app = () => (
-        <AnalyzerRuntimeProvider prefill={LINK}>
+        <AnalyzerRuntimeProvider prefill={resolvePrefill(LINK)}>
           <ScanForm />
           <Announcer />
         </AnalyzerRuntimeProvider>

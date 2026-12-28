@@ -253,6 +253,21 @@ describe("resolveSharedView", () => {
     expect(JSON.stringify(view)).not.toContain(snapshot.summary);
   });
 
+  it("shows the link a scan would check, not the payload's spelling", () => {
+    // Browsers that refuse this host can only read the text they are given.
+    const view = resolveSharedView(
+      encodeSharedSnapshot({
+        ...snapshot,
+        url: "https://xn--ab-h8e.example.org/reset-password/../view#top",
+        signature: [...snapshot.signature],
+      }),
+      null,
+      NOW,
+    );
+    expect(view?.url).toBe("https://xn--ab-h8e.example.org/view");
+    expect(view?.anatomy.path).toBe("/view");
+  });
+
   it("shows nothing for a payload that does not decode or is not http(s)", () => {
     expect(resolveSharedView("%%%", null, NOW)).toBeNull();
     expect(

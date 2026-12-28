@@ -127,16 +127,83 @@ export function displayUrlOf(value: NormalizedUrl): string {
   }
 }
 
-/** A local reminder only. A link without these clues can still be private. */
-export function mayBeOneTimeLink(input: string): boolean {
-  const result = normalizeUrlInput(input);
-  if (!result.ok) return false;
-  const { pathname, searchParams } = new URL(result.value.normalizedUrl);
+type LinkParts = Pick<
+  URL,
+  | "href"
+  | "protocol"
+  | "username"
+  | "hostname"
+  | "port"
+  | "pathname"
+  | "search"
+  | "hash"
+>;
+
+/**
+ * Where the host is in a normalized link: after any credentials, which
+ * encode "/", "\" and "@". It holds only what the URL standard allows.
+ */
+const NORMALIZED_HOST =
+  /^(https?:\/\/(?:[^@/?#\\]*@)?)([a-z\d!"$&'()*+,.;=_`{}~-]+)(?=[:/?#]|$)/;
+
+/** What a browser may refuse or re-spell in a host the server accepted. */
+const UNEVEN = /xn--|\*/g;
+
+/**
+ * The parts of a link the server normalized, without any password, in any
+ * browser. Firefox refuses some internationalized hosts Node accepts, such
+ * as "xn--ab-h8e.example.org", and Chromium writes "*" as "%2A". For those,
+ * read the host as text and let the browser check the rest around a plain
+ * stand-in. Null for anything else that isn't a URL. Never a way to accept
+ * what someone typed: that is `normalizeUrlInput`.
+ */
+export function linkParts(url: string): LinkParts | null {
+  try {
+    const link = withoutPassword(url);
+    if (!link.hostname.includes("%")) return link;
+  } catch {
+    // Refused: read its host below.
+  }
+  const [start, before, host] = NORMALIZED_HOST.exec(url) ?? [];
+  if (!start || !host || host.search(UNEVEN) < 0) return null;
+  try {
+    const { href, protocol, username, port, pathname, search, hash } =
+      withoutPassword(
+        `${before}${host.replace(UNEVEN, "a")}${url.slice(start.length)}`,
+      );
+    return {
+      href: href.replace(NORMALIZED_HOST, (_, left) => left + host),
+      protocol,
+      username,
+      hostname: host,
+      port,
+      pathname,
+      search,
+      hash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function withoutPassword(url: string): URL {
+  const link = new URL(url);
+  link.password = "";
+  return link;
+}
+
+/**
+ * A local reminder only. A link without these clues can still be private.
+ * `url` is normalized: the browser's own check of a draft, or the server's.
+ */
+export function mayBeOneTimeLink(url: string): boolean {
+  const parts = linkParts(url);
+  if (!parts) return false;
   return (
     /(?:^|[/_-])(?:reset[-_]?password|password[-_]?reset|magic[-_]?link|one[-_]?time|verify[-_]?email)(?:$|[/_.-])/i.test(
-      pathname,
+      parts.pathname,
     ) ||
-    [...searchParams.keys()].some((key) =>
+    [...new URLSearchParams(parts.search).keys()].some((key) =>
       /^(?:(?:access|auth|reset|login|verification|id)[_-]?)?token$|^(?:otp|magic[_-]?link|reset[_-]?code)$/i.test(
         key,
       ),
@@ -189,9 +256,5 @@ export function isPrivateHostname(hostname: string) {
  * parser: the page needs a host before the parser arrives.
  */
 export function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase().replace(/\.$/, "") || null;
-  } catch {
-    return null;
-  }
+  return linkParts(url)?.hostname.toLowerCase().replace(/\.$/, "") || null;
 }

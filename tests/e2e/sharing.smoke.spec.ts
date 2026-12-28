@@ -28,6 +28,13 @@ function recordScans(page: Page): string[] {
   return scans;
 }
 
+/** Errors the page threw, including a first render that isn't the server's. */
+function recordPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
 /** What each response from /share tried to store: its Set-Cookie, if any. */
 function recordShareCookies(page: Page): Promise<string | null>[] {
   const cookies: Promise<string | null>[] = [];
@@ -190,20 +197,43 @@ test("a prefilled link names its owner before the parser arrives, until edited",
   expect(scans).toEqual([]);
 });
 
-test("a prefilled link the browser encodes differently keeps the server's page", async ({
-  page,
-}) => {
-  // Chromium writes "|" in a path as "%7C". The server doesn't.
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`/?url=${encodeURIComponent("https://example.org/a|b")}`);
-  const anatomy = page.getByRole("region", { name: "The link, taken apart" });
-  // This button waits for the browser's parser, so hydration is done.
-  await expect(
-    anatomy.getByRole("button", { name: /Expecting/ }),
-  ).toBeEnabled();
-  expect(errors).toEqual([]);
-});
+const resetLink = "https://example.org/reset-password/";
+for (const [difference, link] of [
+  ['Chromium writes "|" as "%7C"', "https://example.org/a|b"],
+  // Written Chromium's way, this one is over the 2,048-character limit.
+  ["Chromium finds it too long", `${resetLink.padEnd(2_047, "a")}|`],
+  ['Chromium writes "*" as "%2A"', "https://*.example.org/"],
+  ["Firefox refuses its host", "https://xn--ab-h8e.example.org/"],
+] as const) {
+  test(`a prefilled link keeps the server's page: ${difference}`, async ({
+    page,
+  }) => {
+    await isolateRateLimit(page);
+    const errors = recordPageErrors(page);
+    const scanned: unknown[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/analyze")
+        scanned.push(request.postDataJSON());
+    });
+    await page.goto(`/?url=${encodeURIComponent(link)}`);
+    await expect(await urlField(page)).toHaveValue(link);
+    const anatomy = page.getByRole("region", { name: "The link, taken apart" });
+    await expect(anatomy).toContainText("example.org");
+    await expect(
+      anatomy.getByRole("button", { name: /Expecting/ }),
+    ).toBeEnabled();
+    await expect(page.getByText("This may be a one-time link.")).toHaveCount(
+      link.startsWith(resetLink) ? 1 : 0,
+    );
+    expect(errors).toEqual([]);
+
+    await page.getByRole("button", { name: "Analyze URL" }).click();
+    await expect(page.getByLabel("Scan result: Safe")).toBeVisible();
+    await expect(page.locator("#sx-link-anatomy")).not.toContainText(/%2a/i);
+    expect(scanned).toEqual([{ url: link }]);
+    expect(errors).toEqual([]);
+  });
+}
 
 test("Share → Scrutinix fills in the shared link and waits for Analyze @smoke", async ({
   page,
@@ -355,9 +385,11 @@ test("shared scan actions warn about one-time links before any request", async (
   page,
 }) => {
   const scans = recordScans(page);
+  const errors = recordPageErrors(page);
   const payload = encodeSharedPayload({
     ...maliciousShare,
-    url: "https://safe.scrutinix.test/reset-password",
+    // Firefox refuses this host. The warning must not depend on that.
+    url: "https://xn--ab-h8e.example.org/reset-password",
     capturedAt: new Date().toISOString(),
   });
   for (const signature of [null, signSharedPayload(payload)]) {
@@ -371,6 +403,7 @@ test("shared scan actions warn about one-time links before any request", async (
     await expect(page.getByText(/This may be a one-time link/)).toBeVisible();
   }
   expect(scans).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test("a shared link opens recipient-first: the result, then Check another link @smoke", async ({

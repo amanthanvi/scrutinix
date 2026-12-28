@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -28,7 +29,11 @@ import {
   type SharedView,
 } from "@/lib/domain/signal-signature";
 import type { AnalysisResult } from "@/lib/domain/types";
-import { normalizeUrlInput } from "@/lib/domain/url";
+import {
+  normalizeUrlInput,
+  type NormalizedUrl,
+  type UrlValidationResult,
+} from "@/lib/domain/url";
 import { NO_LINK_PARAM, PREFILL_PARAM } from "@/lib/domain/share-launch";
 
 /** Query parameters that describe what the page opened on. */
@@ -75,7 +80,7 @@ export const VERIFIED_SHARE_NOTE = `It shows this result for ${SHARE_MAX_AGE_WOR
 
 function useCreateAnalyzerRuntime(
   shared: SharedView | null,
-  prefill: string | null,
+  prefill: NormalizedUrl | null,
   visitKey?: string,
 ) {
   const slot = useContext(ScannerVisitContext);
@@ -89,7 +94,10 @@ function useCreateAnalyzerRuntime(
     previous?.activeTab ?? "single",
   );
   const [single, setSingle] = useState(
-    previous?.single ?? { value: prefill ?? "", draft: Boolean(prefill) },
+    previous?.single ?? {
+      value: prefill?.normalizedUrl ?? "",
+      draft: Boolean(prefill),
+    },
   );
   const { value: singleUrl, draft: inputEditedSinceResult } = single;
   const [comparison, setComparison] = useState(
@@ -121,7 +129,17 @@ function useCreateAnalyzerRuntime(
   const [selection, setSelection] = useState<ScannerVisit["selection"]>(
     previous?.selection ?? null,
   );
-  const typed = normalizeUrlInput(singleUrl);
+  // The server already accepted the link the page arrived with. While the
+  // field holds exactly that link, don't judge it again here: a browser can
+  // re-spell it past the length limit or refuse its host, and the page
+  // would lose what the server rendered.
+  const typed = useMemo<UrlValidationResult>(
+    () =>
+      prefill?.normalizedUrl === singleUrl
+        ? { ok: true, value: prefill }
+        : normalizeUrlInput(singleUrl),
+    [prefill, singleUrl],
+  );
   // A shared report leads the page, above a separately titled editor.
   // An ordinary report sits directly under the field. Don't let its
   // verdict look like an answer about a new address, even on the same site.
@@ -219,13 +237,12 @@ function useCreateAnalyzerRuntime(
 
   const startSingleScan = useCallback(async () => {
     setFormError(null);
-    const value = normalizeUrlInput(singleUrl);
-    if (!value.ok) {
-      setFormError(value.error);
+    if (!typed.ok) {
+      setFormError(typed.error);
       return;
     }
     setSelection(null);
-    const url = value.value.normalizedUrl;
+    const url = typed.value.normalizedUrl;
     // The comparison field is available only after the parser loads.
     const parser = getLoadedLinkParser();
     const site =
@@ -245,7 +262,7 @@ function useCreateAnalyzerRuntime(
     setShowPrevious(false);
     warmLinkParser();
     await scan.startScan(url);
-  }, [comparison, inputEditedSinceResult, scan, singleUrl]);
+  }, [comparison, inputEditedSinceResult, scan, singleUrl, typed]);
 
   const startBatchScan = (urls: string[]) => {
     setSubmittedBatch(batchInput);
@@ -496,7 +513,7 @@ interface RuntimeProps {
    * The link `?url=` fills in, normalized on the server. It waits for the
    * person to tap Analyze; nothing scans it on arrival.
    */
-  prefill?: string | null;
+  prefill?: NormalizedUrl | null;
 }
 
 /** Only the App Router entry needs the history key. */
@@ -507,7 +524,7 @@ export function ScannerRuntime(props: RuntimeProps) {
   // can still carry the original props alongside the clean address.
   const visitKey = JSON.stringify([
     bfcacheId,
-    props.prefill,
+    props.prefill?.normalizedUrl,
     props.shared?.url,
     props.shared?.snapshot?.capturedAt,
   ]);

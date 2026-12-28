@@ -165,10 +165,16 @@ describe("extractSharedLink", () => {
 
 describe("resolvePrefill", () => {
   it("prefills a checkable link, normalized", () => {
-    expect(resolvePrefill("example.com/a")).toBe("https://example.com/a");
-    expect(resolvePrefill("HTTPS://Example.com:443/a#x")).toBe(
+    expect(resolvePrefill("example.com/a")?.normalizedUrl).toBe(
       "https://example.com/a",
     );
+    // The form never holds the fragment, which can carry a token.
+    expect(resolvePrefill("HTTPS://Example.com:443/a#x")).toEqual({
+      input: "https://example.com/a",
+      normalizedUrl: "https://example.com/a",
+      hostname: "example.com",
+      protocol: "https:",
+    });
   });
 
   it("prefills nothing for a missing, invalid, or unscannable value", () => {

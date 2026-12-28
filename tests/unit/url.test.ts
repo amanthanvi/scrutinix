@@ -18,12 +18,13 @@ describe("mayBeOneTimeLink", () => {
       "/?otp=123",
       "/?%74oken=x",
     ]) {
-      expect(mayBeOneTimeLink("example.org" + path)).toBe(true);
+      expect(mayBeOneTimeLink(`https://example.org${path}`)).toBe(true);
     }
     for (const address of [
-      "example.org/login",
-      "example.org/?q=token",
-      "example.org/tokenization",
+      "https://example.org/login",
+      "https://example.org/?q=token",
+      "https://example.org/??token=x",
+      "https://example.org/tokenization",
       "not a link",
     ]) {
       expect(mayBeOneTimeLink(address)).toBe(false);
