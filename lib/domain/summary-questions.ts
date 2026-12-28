@@ -461,14 +461,8 @@ function answerReported({ signals, lists, now }: Context): Answer {
 
 const UNSEEN_PAGE = "If we can't open the page, we can't vouch for it.";
 
-/**
- * "mailto" when the probe stopped at a Location that isn't a web address;
- * undefined when it couldn't read one. Its own note says which, since
- * browsers read some Locations differently.
- */
-function nonWebScheme(observations: string[]): string | undefined {
-  return /non-HTTP scheme \((.+?)\)/.exec(observations.join(" "))?.[1];
-}
+/** The probe's note on a Location it won't open, and its scheme if not web. */
+const REFUSED = /stopped at a (?:Location header|non-HTTP scheme \((.+?)\))/;
 
 function answerDestination({
   url,
@@ -503,6 +497,8 @@ function answerDestination({
   const unopened =
     last && REDIRECT_STATUSES.has(last.status) ? last.location : undefined;
   const finished = data.reachable && !unopened;
+  // Take the probe's word for it: browsers read some Locations differently.
+  const refused = unopened ? REFUSED.exec(data.observations.join(" ")) : null;
 
   // Sites by registered domain when the parser is here; hosts otherwise,
   // and then a different host is never claimed to be a different site.
@@ -534,7 +530,7 @@ function answerDestination({
   const forwards = pageForward(data);
   const arrival = forwards ? "It reaches" : "It ends on";
   let route: string;
-  if (data.reachable && unopened) {
+  if (refused) {
     // Every hop before the last was followed; the last one wasn't.
     const followed = data.totalHops - 1;
     const through = via.length > 0 ? ` through ${formatList(via)}` : "";
@@ -542,7 +538,7 @@ function answerDestination({
       followed > 0
         ? `After ${countOf(followed, "redirect")}${through}, the next one points`
         : "Its redirect points";
-    const scheme = nonWebScheme(data.observations);
+    const scheme = refused[1];
     route = scheme
       ? `${lead} to a non-web address (${scheme}:), which we don't open, so we can't confirm where it finally leads.`
       : `${lead} to an address that isn't a valid link, so we can't confirm where it finally leads.`;
@@ -570,9 +566,9 @@ function answerDestination({
 
   // The scorer's `redirectsOverHttp`, read from where the probe went next:
   // Firefox refuses some hosts Node accepts, and Chromium accepts some Node
-  // refuses. A probe cut short had already read its last Location as a web
-  // address, with any tabs dropped.
-  const cutShort = data.reachable ? "" : (unopened ?? "").replace(/\s/g, "");
+  // refuses. A chain cut short ends on a Location the probe had read as a web
+  // address. URL parsers drop tabs.
+  const cutShort = refused ? "" : (unopened ?? "").replace(/\t/g, "");
   const downgraded = [
     ...hops.slice(1).map((hop) => hop.url),
     cutShort && (/^[a-z][a-z\d+.-]*:/i.test(cutShort) ? cutShort : last?.url),

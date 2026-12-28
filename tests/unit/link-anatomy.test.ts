@@ -7,7 +7,7 @@ import {
   splitLinkAnatomy,
 } from "@/lib/domain/link-anatomy";
 import { getRegistrableDomain } from "@/lib/domain/registrable-domain";
-import { hostOf } from "@/lib/domain/url";
+import { formatDisplayUrl, hostOf } from "@/lib/domain/url";
 
 const split = (url: string) => splitLinkAnatomy(parse, url);
 
@@ -37,6 +37,9 @@ describe("splitLinkAnatomy", () => {
       expect(read[2]!.href).not.toContain("p%40ss");
       // Still refused: a bad port, and a last label that is a number.
       expect(split("https://xn--ab-h8e.example.org:x/")).toBeNull();
+      // Not normalized: never take the login name for the site.
+      expect(split("https://xn--ab-h8e.paypal.com:pw@EVIL.COM/")).toBeNull();
+      expect(formatDisplayUrl(links[0]!)).toBe("xn--ab-h8e.example.org/");
       expect(split("https://xn--ab-h8e.42/")).toBeNull();
     } finally {
       vi.unstubAllGlobals();

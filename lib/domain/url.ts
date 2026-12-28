@@ -168,10 +168,11 @@ export function linkParts(url: string): LinkParts | null {
   const [start, before, host] = NORMALIZED_HOST.exec(url) ?? [];
   if (!start || !host || host.search(UNEVEN) < 0) return null;
   try {
-    const { href, protocol, username, port, pathname, search, hash } =
-      withoutPassword(
-        `${before}${host.replace(UNEVEN, "z")}${url.slice(start.length)}`,
-      );
+    const plain = host.replace(UNEVEN, "z");
+    const { href, protocol, username, hostname, port, pathname, search, hash } =
+      withoutPassword(`${before}${plain}${url.slice(start.length)}`);
+    // In a link nobody normalized, the match could be the login name.
+    if (hostname !== plain) return null;
     return {
       href: href.replace(NORMALIZED_HOST, (_, left) => left + host),
       protocol,
@@ -221,11 +222,9 @@ export function createCacheKey(normalizedUrl: string) {
 
 export function formatDisplayUrl(url: string) {
   const parsed = normalizeUrlInput(url);
-  if (!parsed.ok) {
-    return url;
-  }
-
-  return parsed.value.normalizedUrl.replace(/^https?:\/\//, "");
+  // This browser can refuse a link the server normalized.
+  const link = parsed.ok ? parsed.value.normalizedUrl : url;
+  return link.replace(/^https?:\/\//, "");
 }
 
 export function simplifyUrlForMatching(url: string) {
