@@ -41,6 +41,9 @@ npm run verify:cleanup             # Ask the supervisor to stop only what it sta
 npm run verify:check               # The verify skill's own tests
 ```
 
+Before running a browser suite or setting up a worktree, read "Keep browser
+runs cheap" in [`AGENTS.md`](./AGENTS.md).
+
 ## Architecture
 
 ```
