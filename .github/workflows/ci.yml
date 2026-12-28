@@ -75,10 +75,8 @@ jobs:
 
   # A squash merge usually puts files on main that the pull request's CI has
   # already passed. Verify and the engine jobs each leave a marker named after
-  # the git tree they checked out and passed on; for a pull request that is
-  # its merge with the base, not its head. This looks for main's tree among
-  # them. No marker, a newer run of that check that didn't pass, or an API
-  # error leaves the output unset, and that job runs.
+  # the git tree they passed on, and scripts/find-tested-tree.mjs looks for
+  # main's tree among them. When it can't tell, everything runs.
   tested-tree:
     name: Tested tree
     runs-on: ubuntu-latest
@@ -87,7 +85,6 @@ jobs:
 
     permissions:
       actions: read
-      checks: read
       contents: read
 
     outputs:
@@ -95,39 +92,17 @@ jobs:
       engines: ${{ steps.find.outputs.engines }}
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
       - name: Find checks that passed on these files
         id: find
-        # An API error must not turn main red: everything runs instead.
+        # An error here must not turn main red: everything runs instead.
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          api="repos/$GITHUB_REPOSITORY"
-          tree=$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha)
-
-          passed() { # <marker> <check name>
-            local head newest
-            # Markers from forks don't count.
-            head=$(gh api "$api/actions/artifacts?name=passed-$1-$tree" --jq \
-              '[.artifacts[]
-                | select((.expired | not)
-                    and .workflow_run.head_repository_id == .workflow_run.repository_id)
-                | .workflow_run.head_sha][0] // empty') || return 1
-            [ -n "$head" ] || return 1
-            # 15368 is GitHub Actions; another app can't vouch for the name.
-            newest=$(gh api -X GET "$api/commits/$head/check-runs" \
-              -f check_name="$2" -f filter=all -f per_page=100 --jq \
-              '[.check_runs[] | select(.app.id == 15368)] | max_by(.id) | .conclusion') || return 1
-            [ "$newest" = "success" ] || return 1
-            echo "$2 already passed on these files, at \`$head\`." | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-
-          if passed verify "Verify"; then
-            echo "verify=true" >> "$GITHUB_OUTPUT"
-          fi
-          if passed firefox "E2E (firefox)" && passed webkit "E2E (webkit)"; then
-            echo "engines=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/find-tested-tree.mjs
 
   verify:
     name: Verify
