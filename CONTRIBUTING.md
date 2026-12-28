@@ -37,8 +37,8 @@ npm run build
 npm run lighthouse
 ```
 
-GitHub Actions runs the full browser gates on pull requests and pushes to
-`main`. Lighthouse blocks below Performance `0.90` or Accessibility `0.95`;
+GitHub Actions runs the full browser gates on pull requests. A push to `main`
+runs whatever hasn't already passed on the same files. Lighthouse blocks below Performance `0.90` or Accessibility `0.95`;
 its Chromium executable is provisioned explicitly by the workflow.
 
 ## Contribution Rules

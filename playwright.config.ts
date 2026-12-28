@@ -37,7 +37,12 @@ export default defineConfig({
   reporter: process.env.CI ? [["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    trace: "retain-on-failure",
+    // Playwright records a trace for every test, then deletes it when the
+    // test passes: about 30% of a Chromium run's CPU. CI keeps traces because
+    // its failures can't be replayed. Locally, a failure leaves a screenshot;
+    // rerun that test with `--trace=retain-on-failure` for the full trace.
+    trace: process.env.CI ? "retain-on-failure" : "off",
+    screenshot: "only-on-failure",
   },
   // `npm run test:e2e` runs Chromium (scripts/run-e2e.mjs picks it when no
   // --project is given); `npm run test:e2e:engines` runs all three. Write

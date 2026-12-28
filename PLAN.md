@@ -13,6 +13,8 @@ and `CLAUDE.md` for the component map.
 
 ## Current snapshot
 
+- [x] CI runs formatting, lint and typechecking together on the Verify runner. Each check has its own output group and reports its exit code on failure. All three must pass before unit, integration and DOM tests run in their original order. Audit, the build and browser checks keep their existing gates.
+
 - [x] Overlapping scans in one process share a pending Redis read for the same key and its one-second deadline. In an offline batch of three identical links, Redis read commands fell from six to two on both hits and misses. The SDK already grouped those commands into one HTTP request. When reads started on separate event-loop turns and overlapped, requests fell from three to one. Each row kept its own scan ID. A miss still ran three sets of checks.
 
 - [P44](#p44-reduce-scan-and-history-wait-times-2026-12-22) passed local verification with the P43 reports. Scans still require submission. Batch sends the app one copy of each result. The default API response is unchanged.
@@ -49,7 +51,7 @@ and `CLAUDE.md` for the component map.
   - The page uses two local Newsreader fonts for display text, system sans for controls and system mono for links and data. Share cards pair Newsreader with Geist.
   - Favicons, app icons, and the manifest icons are checked-in assets under `public/`, regenerated from `lib/brand-mark.ts` by `npm run icons` (sharp, pinned devDependency).
   - Production headers include CSP, permissions policy, referrer policy, and anti-sniff/frame protections.
-  - Pull requests and `main` pushes run fixture-backed Playwright plus blocking Lighthouse Performance `>= 0.90` and Accessibility `>= 0.95` gates against an explicitly provisioned Chromium executable.
+  - Pull requests, and `main` pushes whose files haven't already passed, run fixture-backed Playwright plus blocking Lighthouse Performance `>= 0.90` and Accessibility `>= 0.95` gates against an explicitly provisioned Chromium executable.
 - Intentional baseline decision:
   - `package-lock.json` drift from the platform refresh bootstrap was kept intentionally because the project was fully re-scaffolded onto the new dependency graph.
 
