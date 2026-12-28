@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { launch } from "chrome-launcher";
@@ -14,10 +15,12 @@ const POLL_INTERVAL_MS = 100;
 const OUTPUT_DIR = path.join(process.cwd(), ".lighthouseci");
 const CONFIG_PATH = path.join(process.cwd(), "lighthouserc.json");
 
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+// Next itself, not `npm run start`: stopping npm left the server running on
+// CI's Linux.
+const nextBin = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const server = spawn(
-  npmCommand,
-  ["run", "start", "--", "--hostname", HOST, "--port", PORT],
+  process.execPath,
+  [nextBin, "start", "--hostname", HOST, "--port", PORT],
   {
     env: process.env,
     stdio: "inherit",
@@ -27,7 +30,7 @@ const server = spawn(
 let cleanedUp = false;
 let chrome;
 
-const cleanup = async () => {
+const cleanup = () => {
   if (cleanedUp) {
     return;
   }
@@ -47,13 +50,16 @@ const cleanup = async () => {
   }
 };
 
-process.on("SIGINT", async () => {
-  await cleanup();
+// Every way out, a failed launch or audit included, stops both processes.
+process.on("exit", cleanup);
+
+process.on("SIGINT", () => {
+  cleanup();
   process.exit(130);
 });
 
-process.on("SIGTERM", async () => {
-  await cleanup();
+process.on("SIGTERM", () => {
+  cleanup();
   process.exit(143);
 });
 
@@ -95,7 +101,7 @@ for (let run = 1; run <= numberOfRuns; run += 1) {
   );
 
   if (!runnerResult?.report || !runnerResult.lhr) {
-    await cleanup();
+    cleanup();
     throw new Error(`Lighthouse run ${run} did not return a report.`);
   }
 
@@ -130,7 +136,7 @@ for (const [assertionKey, [level, options]] of Object.entries(
   }
 }
 
-await cleanup();
+cleanup();
 
 if (failures.length > 0) {
   for (const failure of failures) {
@@ -163,7 +169,7 @@ async function waitForServer() {
     await sleep(POLL_INTERVAL_MS);
   }
 
-  await cleanup();
+  cleanup();
   throw new Error(`Timed out waiting for ${BASE_URL} after ${TIMEOUT_MS}ms.`);
 }
 

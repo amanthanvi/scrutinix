@@ -36,7 +36,8 @@ describe("Node toolchain contract", () => {
       runtime: major(process.versions.node),
       types: major(typesPackage.version),
     }).toEqual({
-      onnxInstaller: true,
+      // It only downloads GPU libraries; the CPU binding ships in the package.
+      onnxInstaller: false,
       engine: 24,
       nvm: 24,
       runtime: 24,

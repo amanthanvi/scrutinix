@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 
 import {
   test as base,
@@ -154,20 +154,22 @@ export async function dropRoutes({ browser }: { browser: Browser }) {
 }
 
 let clientCounter = 0;
+// One `verify:launch` server can serve many runs within the limit's window.
+const runId = randomBytes(2).toString("hex");
 
 /**
  * Give each test its own rate-limit identity. The suite runs more scans
  * than one client may start per minute (lib/server/rate-limit.ts), so the
  * limit stays as shipped and each test presents a distinct documentation
  * address through the x-real-ip header the limiter trusts. Keep the
- * worker and counter in separate IPv6 groups so parallel runs can't
- * collide as they did when we added the process ID to the counter.
+ * run, worker and counter in separate IPv6 groups so they can't collide
+ * as they did when we added the process ID to the counter.
  */
 export async function isolateRateLimit(page: Page) {
   const worker = base.info().workerIndex.toString(16);
   clientCounter += 1;
   await page.setExtraHTTPHeaders({
-    "x-real-ip": `2001:db8:${worker}::${clientCounter.toString(16)}`,
+    "x-real-ip": `2001:db8:${runId}:${worker}::${clientCounter.toString(16)}`,
   });
 }
 

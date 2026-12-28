@@ -73,7 +73,6 @@ describe("when the link parser fails to load", () => {
     const shown = band();
     // Neutral, no score, and why in place of the confidence line.
     expect(shown.getAttribute("style")).toContain("var(--sx-unknown-fg)");
-    expect(within(shown).queryByRole("meter")).toBeNull();
     expect(
       within(shown).getByText("Check the link's address before you open it."),
     ).toBeTruthy();
@@ -85,6 +84,7 @@ describe("when the link parser fails to load", () => {
     expect(shown.textContent).not.toMatch(VERDICT_SAFE);
     // The stored verdict and score are stated in the details.
     fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+    expect(screen.queryByRole("meter")).toBeNull();
     expect(
       screen.getByText(
         "No check flagged it: on their own, the checks scored it Safe, 4 out of 100.",

@@ -72,7 +72,9 @@ describe("while the link parser is still loading", () => {
     expect(held.getAttribute("aria-label")).toBe("Checking the link's address");
     expect(held.getAttribute("style")).toContain("var(--sx-pending-fg)");
     expect(within(held).getByRole("heading").textContent).toBe("Checking");
-    expect(within(held).queryByRole("meter")).toBeNull();
+    // The score would sit under 8 checks.
+    fireEvent.click(screen.getByRole("button", { name: "8 checks" }));
+    expect(screen.queryByRole("meter")).toBeNull();
     expect(held.textContent).not.toMatch(VERDICT_SAFE);
     // The announcement waits too.
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -86,7 +88,7 @@ describe("while the link parser is still loading", () => {
       expect(band().getAttribute("aria-label")).toBe("Scan result: Look-alike");
     });
     expect(band().getAttribute("style")).toContain("var(--sx-suspicious-fg)");
-    expect(within(band()).queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
     await waitFor(() => {
       expect(liveRegion()).toBe(
         "Result for paypal.com.safe.scrutinix.test: Look-alike. Don't sign in or enter details here. This link belongs to scrutinix.test, not paypal.com.",

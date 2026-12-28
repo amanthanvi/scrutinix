@@ -10,8 +10,8 @@
 // longer the pull request's head fails: a pass there would prove nothing.
 // The body is never printed.
 
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
@@ -142,6 +142,7 @@ function main() {
   process.exit(result.ok ? 0 : 1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// Real paths, or a symlinked checkout would pass without checking.
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main();
 }

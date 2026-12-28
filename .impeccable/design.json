@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-21T06:42:10.323Z",
+  "generatedAt": "2026-12-25T00:00:00.000Z",
   "title": "Design System: Scrutinix",
   "extensions": {
     "colorMeta": {
@@ -112,16 +112,46 @@
       "dark-lamp": {
         "role": "secondary",
         "displayName": "Night Lamp Gold",
-        "canonical": "oklch(0.4 0.064 82)",
+        "canonical": "oklch(0.885 0.1 87)",
         "tonalRamp": [
-          "oklch(0.150 0.019 82.00)",
-          "oklch(0.265 0.036 82.00)",
-          "oklch(0.380 0.051 82.00)",
-          "oklch(0.495 0.062 82.00)",
-          "oklch(0.610 0.064 82.00)",
-          "oklch(0.725 0.054 82.00)",
-          "oklch(0.840 0.042 82.00)",
-          "oklch(0.950 0.022 82.00)"
+          "oklch(0.150 0.030 87.00)",
+          "oklch(0.265 0.056 87.00)",
+          "oklch(0.380 0.080 87.00)",
+          "oklch(0.495 0.097 87.00)",
+          "oklch(0.610 0.100 87.00)",
+          "oklch(0.725 0.085 87.00)",
+          "oklch(0.840 0.065 87.00)",
+          "oklch(0.950 0.035 87.00)"
+        ]
+      },
+      "lamp-ink": {
+        "role": "neutral",
+        "displayName": "Lamp Ink",
+        "canonical": "oklch(0.28 0.066 254)",
+        "tonalRamp": [
+          "oklch(0.150 0.020 254.00)",
+          "oklch(0.265 0.037 254.00)",
+          "oklch(0.380 0.053 254.00)",
+          "oklch(0.495 0.064 254.00)",
+          "oklch(0.610 0.066 254.00)",
+          "oklch(0.725 0.056 254.00)",
+          "oklch(0.840 0.043 254.00)",
+          "oklch(0.950 0.023 254.00)"
+        ]
+      },
+      "dark-lamp-ink": {
+        "role": "neutral",
+        "displayName": "Night Lamp Ink",
+        "canonical": "oklch(0.208 0.047 255)",
+        "tonalRamp": [
+          "oklch(0.150 0.014 255.00)",
+          "oklch(0.265 0.026 255.00)",
+          "oklch(0.380 0.038 255.00)",
+          "oklch(0.495 0.046 255.00)",
+          "oklch(0.610 0.047 255.00)",
+          "oklch(0.725 0.040 255.00)",
+          "oklch(0.840 0.031 255.00)",
+          "oklch(0.950 0.016 255.00)"
         ]
       },
       "ground": {
@@ -1542,19 +1572,19 @@
       },
       "verdict": {
         "displayName": "Verdict",
-        "purpose": "Wide cap for the container-sized verdict word."
+        "purpose": "Largest size of the container-sized verdict word."
       },
-      "verdict-sm": {
-        "displayName": "Small Verdict",
-        "purpose": "Cap for the container-sized verdict below 768px."
+      "verdict-min": {
+        "displayName": "Smallest Verdict",
+        "purpose": "Smallest size of the container-sized verdict word."
       },
       "score": {
         "displayName": "Score",
-        "purpose": "Wide score numerals in the verdict band."
+        "purpose": "Threat score numerals under 8 checks."
       },
-      "domain": {
-        "displayName": "Domain",
-        "purpose": "Registered domain under the verdict at 40rem and above."
+      "not-found": {
+        "displayName": "Not Found Heading",
+        "purpose": "Heading on the 404 page."
       },
       "headline": {
         "displayName": "Claim Heading",
@@ -1574,7 +1604,11 @@
       },
       "imperative": {
         "displayName": "Instruction",
-        "purpose": "Verdict instruction at 40rem and above."
+        "purpose": "Largest size of the container-sized verdict instruction."
+      },
+      "imperative-min": {
+        "displayName": "Smallest Instruction",
+        "purpose": "Smallest size of the container-sized verdict instruction."
       },
       "lead": {
         "displayName": "Reading Lead",
@@ -1587,6 +1621,10 @@
       "link": {
         "displayName": "Report Address",
         "purpose": "Link parts at 40rem and above."
+      },
+      "link-sm": {
+        "displayName": "Small Report Address",
+        "purpose": "Link parts below 40rem."
       },
       "body": {
         "displayName": "Body",
@@ -1631,11 +1669,6 @@
     },
     "shadows": [
       {
-        "name": "selected-segment",
-        "value": "0 2px 5px oklch(0.24 0.08 253 / 12%)",
-        "purpose": "Selected mode or evidence view segment."
-      },
-      {
         "name": "scanner-control",
         "value": "0 2px 5px oklch(0.26 0.1 253 / 8%), 0 12px 36px oklch(0.3 0.1 253 / 12%)",
         "purpose": "Daylight input and batch composer."
@@ -1660,7 +1693,7 @@
       {
         "name": "ease-out-expo",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Verdict text and waterline arrival."
+        "purpose": "Verdict text arrival."
       },
       {
         "name": "control-transition",
@@ -1670,7 +1703,7 @@
       {
         "name": "verdict-arrival",
         "value": "240ms",
-        "purpose": "Verdict text and line drawing arrival."
+        "purpose": "Verdict text arrival."
       }
     ],
     "breakpoints": [
@@ -1689,10 +1722,6 @@
       {
         "name": "md",
         "value": "48rem"
-      },
-      {
-        "name": "verdict-full-type",
-        "value": "768px"
       },
       {
         "name": "lg",
@@ -1725,25 +1754,25 @@
       "name": "Ghost button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "A lighter button opens a batch report.",
-      "html": "<button type=\"button\" class=\"ds-button ds-ghost\">View report</button>",
-      "css": ".ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-ghost{background:transparent;color:var(--sx-accent, oklch(0.456 0.181 260));min-height:2.75rem;padding:0.375rem 0.875rem}.ds-ghost:hover{background:var(--sx-subtle, oklch(0.95 0.021 246))}.ds-ghost:disabled{opacity:0.6;cursor:not-allowed}"
+      "description": "A quiet text button clears the saved history.",
+      "html": "<button type=\"button\" class=\"ds-button ds-ghost\" aria-label=\"Clear all history\">Clear all</button>",
+      "css": ".ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-ghost{background:transparent;color:var(--sx-text-muted, oklch(0.424 0.064 252));min-height:2.75rem;padding:0.375rem 0.875rem}.ds-ghost:hover{background:var(--sx-subtle, oklch(0.95 0.021 246));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-ghost:disabled{opacity:0.6;cursor:not-allowed}"
     },
     {
       "name": "Single link field",
       "kind": "input",
       "refersTo": "scanner-input",
       "description": "The field and Analyze stay together as one control.",
-      "html": "<div class=\"ds-field\"><div class=\"ds-address\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2\"/></svg><input aria-label=\"URL to analyze\" placeholder=\"Paste a link to check\" inputmode=\"url\"></div><button type=\"button\" class=\"ds-button ds-primary\">Analyze <svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5\"/></svg></button></div>",
+      "html": "<div class=\"ds-field\"><div class=\"ds-address\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2\"/></svg><input aria-label=\"URL to analyze\" placeholder=\"Paste a link or message\" inputmode=\"url\"></div><button type=\"button\" class=\"ds-button ds-primary\">Analyze <svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5\"/></svg></button></div>",
       "css": ".ds-field{display:flex;box-sizing:border-box;width:100%;max-width:47.5rem;gap:0.625rem;padding:9px;background:var(--sx-surface, oklch(1 0 0));border-radius:calc(0.6875rem + 9px);box-shadow:0 2px 5px oklch(0.26 0.1 253 / 8%), 0 12px 36px oklch(0.3 0.1 253 / 12%)}:host-context(.dark) .ds-field{box-shadow:inset 0 0 0 1px var(--sx-control, oklch(0.6 0.049 250))}.ds-address{display:flex;flex:1;align-items:center;min-width:0;padding-left:0.875rem;color:var(--sx-text-muted, oklch(0.424 0.064 252))}.ds-address svg{width:1.4375rem;height:1.4375rem;flex:none}.ds-address input{flex:1;min-width:0;border:0;background:transparent;padding-inline:0.875rem;color:var(--sx-text, oklch(0.28 0.066 254));font:400 1.125rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-address input::placeholder{color:var(--sx-text-soft, oklch(0.495 0.046 251));opacity:1}.ds-address input:focus-visible{outline:none}.ds-field:has(input:focus-visible){outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-field:has([aria-invalid=true]){outline:2px solid var(--sx-danger-border, oklch(0.505 0.16 20))}.ds-button{display:inline-flex;box-sizing:border-box;min-height:3rem;max-width:100%;align-items:center;justify-content:center;gap:0.5rem;border:1px solid transparent;border-radius:var(--radius, 0.6875rem);padding:0.5rem 1.25rem;font:500 1rem/1.5rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-align:center;cursor:pointer;transition:scale 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),border-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),background-color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1)),color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1));min-height:3.25rem;padding-inline:1.5rem}@media (max-width:39.99rem){.ds-field{flex-direction:column;gap:0.5rem}.ds-address{padding-left:0.5rem}.ds-address input{font-size:1rem;padding-inline:0.625rem}}.ds-button:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}.ds-button:active{scale:0.97}@media (prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{scale:none}}.ds-primary{background:var(--sx-button, oklch(0.523 0.212 261));border-color:var(--sx-button, oklch(0.523 0.212 261));color:var(--sx-button-fg, oklch(1 0 0));font-weight:600}.ds-primary:not(:disabled):hover{background:var(--sx-button-hover, oklch(0.445 0.187 261));border-color:var(--sx-button-hover, oklch(0.445 0.187 261))}.ds-primary:is(:disabled,[aria-disabled=true]){background:var(--sx-subtle, oklch(0.95 0.021 246));border-color:var(--sx-border, oklch(0.874 0.026 244));color:var(--sx-text-soft, oklch(0.495 0.046 251));cursor:not-allowed}"
     },
     {
       "name": "Scanner modes",
       "kind": "custom",
       "refersTo": "mode-tabs",
-      "description": "A segmented control selects between Single and Batch.",
-      "html": "<div class=\"ds-modes\" role=\"tablist\" aria-label=\"Scan mode\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-mode\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2M7 10l-2 2a5 5 0 0 0 7 7l2-2\"/></svg> Single</button><button type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\" class=\"ds-mode\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3 10 5-10 5L2 8zM2 12.5l10 5 10-5M2 17l10 5 10-5\"/></svg> Batch</button></div>",
-      "css": ".ds-modes{display:inline-flex;max-width:100%;padding:4px;border-radius:1rem;background:color-mix(in oklch,var(--sx-accent, oklch(0.456 0.181 260)) 9%,var(--sx-bg, oklch(0.985 0.007 245)))}.ds-mode{display:inline-flex;min-width:0;min-height:2.75rem;flex:1;gap:0.5rem;align-items:center;justify-content:center;padding:0.375rem 1.25rem;border:0;border-radius:0.75rem;background:none;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;cursor:pointer}.ds-mode[aria-selected=true]{background:var(--sx-surface, oklch(1 0 0));color:var(--sx-accent, oklch(0.456 0.181 260));box-shadow:0 2px 5px oklch(0.24 0.08 253 / 12%)}:host-context(.dark) .ds-modes{background:var(--sx-surface, oklch(1 0 0))}:host-context(.dark) .ds-mode[aria-selected=true]{background:var(--sx-selection, oklch(0.897 0.053 247));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-mode:is(:hover,:active){color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-mode:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}"
+      "description": "Two text tabs choose Single or Batch. The active label is underlined.",
+      "html": "<div class=\"ds-modes\" role=\"tablist\" aria-label=\"Scan mode\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-mode\">Single</button><button type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\" class=\"ds-mode\">Batch</button></div>",
+      "css": ".ds-modes{display:inline-grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-mode{display:grid;place-items:center;min-height:2.75rem;padding:0 1rem;border:0;border-bottom:2px solid transparent;background:none;color:inherit;font:inherit;overflow-wrap:anywhere;cursor:pointer;transition:color 160ms var(--sx-ease, cubic-bezier(0.23, 1, 0.32, 1))}.ds-mode:is(:hover,[aria-selected=true]){color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-mode[aria-selected=true]{border-color:currentColor}.ds-mode:focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}@media (prefers-reduced-motion:reduce){.ds-mode{transition:none}}@media (forced-colors:active){.ds-mode[aria-selected=true]{text-decoration:underline 2px Highlight;text-underline-offset:4px}}"
     },
     {
       "name": "Primary navigation",
@@ -1759,23 +1788,23 @@
       "refersTo": "registered-domain",
       "description": "Gold and a heavy rule identify the site in the link breakdown.",
       "html": "<div class=\"ds-anatomy\"><span class=\"ds-domain\">scrutinix.test</span><span class=\"ds-caption\">Registered domain</span></div>",
-      "css": ".ds-anatomy{display:inline-flex;flex-direction:column;font:400 1.1875rem/1.3 ui-monospace, SFMono-Regular, \"SF Mono\", \"Cascadia Mono\", Menlo, Consolas, \"Liberation Mono\", monospace;color:var(--sx-text, oklch(0.28 0.066 254))}.ds-domain{align-self:flex-start;max-width:100%;overflow-wrap:anywhere;border-radius:0.2em;background:var(--sx-lamp, oklch(0.923 0.092 87));font-weight:700}.ds-caption{margin-top:0.5rem;border-top:2px solid var(--sx-text, oklch(0.28 0.066 254));padding-top:0.25rem;font:600 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}"
+      "css": ".ds-anatomy{display:inline-flex;flex-direction:column;font:400 1.1875rem/1.3 ui-monospace, SFMono-Regular, \"SF Mono\", \"Cascadia Mono\", Menlo, Consolas, \"Liberation Mono\", monospace;color:var(--sx-text, oklch(0.28 0.066 254))}.ds-domain{align-self:flex-start;max-width:100%;overflow-wrap:anywhere;border-radius:0.2em;background:var(--sx-lamp, oklch(0.923 0.092 87));color:var(--sx-lamp-ink, oklch(0.28 0.066 254));font-weight:700}.ds-caption{margin-top:0.5rem;border-top:2px solid var(--sx-text, oklch(0.28 0.066 254));padding-top:0.25rem;font:600 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}"
     },
     {
       "name": "Verdict band",
       "kind": "card",
-      "refersTo": "verdict-band-malicious",
-      "description": "The report leads with a named verdict, a domain and plain guidance.",
-      "html": "<section class=\"ds-band\" aria-label=\"Scan result: Malicious\"><h2 tabindex=\"-1\" class=\"ds-verdict\">Malicious</h2><p class=\"ds-band-domain\">scrutinix.test</p><p class=\"ds-guidance\">Don't open this link.</p><div class=\"ds-confidence\"><span>Moderate confidence</span><a href=\"#sx-evidence-heading\">View evidence</a><a href=\"/about#scoring\">How scoring works</a><a href=\"#sx-download\">Download or share</a></div></section>",
-      "css": ".ds-band{box-sizing:border-box;container-type:inline-size;border-radius:1.375rem;padding:1.5rem 20px 1.125rem;background:var(--sx-malicious-surface, oklch(0.953 0.031 27));color:var(--sx-text, oklch(0.28 0.066 254))}.ds-verdict{margin:0;font:600 clamp(2rem,16.4cqi,3.75rem)/0.95 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.03em;overflow-wrap:anywhere;color:var(--sx-malicious-fg, oklch(0.466 0.18 23))}.ds-band-domain{margin:0.5rem 0 0;font:600 1.625rem/1.1 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.02em;overflow-wrap:anywhere}.ds-guidance{margin:0.625rem 0 0;font:500 1.125rem/1.45 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-confidence{display:flex;flex-wrap:wrap;align-items:center;column-gap:1.25rem;margin-top:1.25rem;border-top:1px solid var(--sx-malicious-edge, oklch(0.88 0.05 22));padding-top:0.75rem;font:600 0.9375rem/1.375rem system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-confidence a{display:inline-flex;align-items:center;min-height:44px;font-weight:400;color:var(--sx-accent, oklch(0.456 0.181 260));text-underline-offset:3px}.ds-confidence a:is(:hover,:active){text-decoration-color:var(--sx-accent, oklch(0.456 0.181 260))}.ds-band :focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:2px}@media (min-width:40rem){.ds-band{padding:2.125rem 36px 1.25rem}.ds-band-domain{font-size:2.25rem;line-height:1.05}.ds-guidance{font-size:1.25rem}}@media (min-width:768px){.ds-verdict{font-size:clamp(2rem,16.4cqi,4.5rem)}}@container(max-width:30rem){.ds-confidence{justify-content:space-between;column-gap:0.625rem}}"
+      "refersTo": "verdict-malicious",
+      "description": "The verdict, instruction and main finding sit centered on the open sky, with no panel behind them.",
+      "html": "<section class=\"ds-band\" aria-label=\"Scan result: Malicious\"><h2 tabindex=\"-1\" class=\"ds-verdict\">Malicious</h2><p class=\"ds-guidance\">Don't open this link.</p><p class=\"ds-finding\">7 VirusTotal engines flagged this link.</p></section>",
+      "css": ".ds-band{container-type:inline-size;padding-block:clamp(1.75rem,5.75svh,4rem) clamp(0.5rem,2svh,2rem);text-align:center;color:var(--sx-text, oklch(0.28 0.066 254))}.ds-verdict{margin:0;font:600 clamp(2rem,16cqi,5.75rem)/0.95 Newsreader, Georgia, Times New Roman, serif;letter-spacing:-0.03em;overflow-wrap:anywhere;color:var(--sx-malicious-fg, oklch(0.466 0.18 23))}.ds-guidance{max-width:40rem;margin:0 auto;font:500 clamp(1.1875rem,3cqi,1.5rem)/1.45 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-wrap:balance;overflow-wrap:anywhere}.ds-finding{max-width:65ch;margin:0.5rem auto 0;font:400 clamp(1rem,2.3cqi,1.125rem)/1.45 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;text-wrap:balance;color:var(--sx-text-muted, oklch(0.424 0.064 252))}.ds-band :focus-visible{outline:2px solid var(--sx-focus-ring, oklch(0.503 0.205 261));outline-offset:4px}@media (forced-colors:active){.ds-band{outline:2px solid CanvasText}}"
     },
     {
       "name": "Evidence citation",
       "kind": "chip",
       "refersTo": "evidence-citation",
-      "description": "A numbered tag connects the source name to its check in the strip.",
-      "html": "<span class=\"ds-citation\">From <span aria-hidden=\"true\" class=\"ds-tag\">1</span> VirusTotal</span>",
-      "css": ".ds-citation{color:var(--sx-text-muted, oklch(0.424 0.064 252));font:400 0.9375rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-citation .ds-tag{margin-right:0.4375rem}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
+      "description": "A question lists its sources by number and name. A source that affected the score has a tinted tag.",
+      "html": "<span class=\"ds-citation\"><span class=\"ds-source\"><span class=\"ds-tag\" data-contributes=\"true\">1</span> VirusTotal</span> <span class=\"ds-source\"><span class=\"ds-tag\">3</span> Safe Browsing</span></span>",
+      "css": ".ds-citation{display:flex;flex-wrap:wrap;gap:0.375rem 1rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:400 0.9375rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif}.ds-source{display:inline-flex;align-items:center;gap:0.375rem}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}.ds-tag[data-contributes]{background:var(--sx-selection, oklch(0.897 0.053 247));border-color:var(--sx-accent, oklch(0.456 0.181 260));color:var(--sx-accent, oklch(0.456 0.181 260))}"
     },
     {
       "name": "Evidence strip",
@@ -1783,12 +1812,12 @@
       "refersTo": "evidence-cell",
       "description": "Each number connects the check to the report. Its mark and reading explain what the check found.",
       "html": "<div class=\"ds-strip\" role=\"toolbar\" aria-label=\"Checks\"><button type=\"button\" class=\"ds-check\" aria-label=\"VirusTotal: Flagged\"><span class=\"ds-tag\" aria-hidden=\"true\">1</span><span class=\"ds-cell-name\">VirusTotal</span><span class=\"ds-cell\" data-state=\"malicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Flagged</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Link pattern: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">2</span><span class=\"ds-cell-name\">Link pattern</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Safe Browsing: No flags\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">3</span><span class=\"ds-cell-name\">Safe Browsing</span><span class=\"ds-cell\" data-state=\"clear\" aria-hidden=\"true\"></span><span class=\"ds-reading\">No flags</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Threat feeds: Partial\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">4</span><span class=\"ds-cell-name\">Threat feeds</span><span class=\"ds-cell\" data-state=\"neutral\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Partial</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Certificate: Didn't apply\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">5</span><span class=\"ds-cell-name\">Certificate</span><span class=\"ds-cell\" data-state=\"skipped\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Didn't apply</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Registration: Warning sign\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">6</span><span class=\"ds-cell-name\">Registration</span><span class=\"ds-cell\" data-state=\"suspicious\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Warning sign</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"DNS: Couldn't run\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">7</span><span class=\"ds-cell-name\">DNS</span><span class=\"ds-cell\" data-state=\"error\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Couldn't run</span></button><button type=\"button\" class=\"ds-check\" aria-label=\"Redirects: Checking\" tabindex=\"-1\"><span class=\"ds-tag\" aria-hidden=\"true\">8</span><span class=\"ds-cell-name\">Redirects</span><span class=\"ds-cell\" data-state=\"pending\" aria-hidden=\"true\"></span><span class=\"ds-reading\">Checking</span></button></div>",
-      "css": ".ds-strip{display:grid;padding-inline:5px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:.125rem .75rem}.ds-check{display:grid;grid-template-columns:1.25rem minmax(0,1fr);align-items:center;align-content:start;gap:.1875rem .4375rem;box-sizing:border-box;min-height:2.75rem;min-width:0;padding:.375rem 5px;margin-inline:-5px;border:0;border-radius:.375rem;background:none;color:var(--sx-text,oklch(0.28 0.066 254));text-align:left;font:500 .875rem/1.25 system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;cursor:pointer}.ds-check:is(:hover,:focus-visible,:active){background:var(--sx-subtle,oklch(0.95 0.021 246))}.ds-check:is(:hover,:focus-visible) .ds-cell-name{text-decoration:underline;text-underline-offset:3px}.ds-check:focus-visible{outline:2px solid var(--sx-focus-ring,oklch(0.503 0.205 261));outline-offset:2px}.ds-cell{position:relative;display:block;width:100%;height:.75rem;align-self:start;margin-top:.1328125rem;overflow:hidden;border-radius:2px;background:var(--sx-cell-track,oklch(0.928 0.018 249))}.ds-cell[data-state=malicious]{background:var(--sx-cell-flagged, oklch(0.56 0.2 27))}.ds-cell[data-state=suspicious]{background:repeating-linear-gradient(-45deg,var(--sx-cell-caution, oklch(0.62 0.15 58)) 0 2.4px,transparent 2.4px 6.5px),var(--sx-cell-track, oklch(0.928 0.018 249))}.ds-cell:is([data-state=clear],[data-state=neutral])::after{content:'';position:absolute;border-radius:1px}.ds-cell[data-state=clear]::after{inset:calc(50% - max(1px,6%)) 24%;background:var(--sx-cell-clear, oklch(0.57 0.036 258))}.ds-cell[data-state=neutral]::after{inset:20% 30%;background:var(--sx-cell-limited, oklch(0.58 0.035 250))}.ds-cell[data-state=error]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sx-cell-failed, oklch(0.55 0.012 262))}.ds-cell[data-state=skipped]{background:transparent;outline:1px dashed var(--sx-cell-na, oklch(0.596 0.042 254));outline-offset:-1px}.ds-cell-name{text-wrap:balance;overflow-wrap:anywhere}.ds-reading,.ds-check::after{grid-area:2 / 2;align-self:start;font-size:.8125rem;font-weight:400;color:var(--sx-text-muted,oklch(0.424 0.064 252));overflow-wrap:anywhere}.ds-check::after{content:\"Warning sign\";font-weight:600;visibility:hidden}.ds-cell[data-state=malicious]+.ds-reading{color:var(--sx-malicious-fg,oklch(0.466 0.18 23));font-weight:600}.ds-cell[data-state=suspicious]+.ds-reading{color:var(--sx-suspicious-fg,oklch(0.49 0.12 55));font-weight:600}@media(max-width:19.99rem){.ds-strip{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}@media(min-width:40rem){.ds-strip{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-flow:row;gap:.75rem}}@media(min-width:64rem){.ds-strip{column-gap:.625rem;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.125fr) repeat(5,minmax(0,1fr))}}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
+      "css": ".ds-strip{display:grid;padding-inline:5px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:.125rem .75rem}.ds-check{display:grid;grid-template-columns:1.25rem minmax(0,1fr);align-items:center;align-content:start;gap:.1875rem .4375rem;box-sizing:border-box;min-height:2.75rem;min-width:0;padding:.375rem 5px;margin-inline:-5px;border:0;border-radius:.375rem;background:none;color:var(--sx-text,oklch(0.28 0.066 254));text-align:left;font:500 .875rem/1.25 system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;cursor:pointer}.ds-check:is(:hover,:focus-visible,:active){background:var(--sx-subtle,oklch(0.95 0.021 246))}.ds-check:is(:hover,:focus-visible) .ds-cell-name{text-decoration:underline;text-underline-offset:3px}.ds-check:focus-visible{outline:2px solid var(--sx-focus-ring,oklch(0.503 0.205 261));outline-offset:2px}.ds-cell{position:relative;display:block;width:100%;height:.75rem;align-self:start;margin-top:.1328125rem;overflow:hidden;border-radius:2px;background:var(--sx-cell-track,oklch(0.928 0.018 249))}.ds-cell[data-state=malicious]{background:var(--sx-cell-flagged, oklch(0.56 0.2 27))}.ds-cell[data-state=suspicious]{background:repeating-linear-gradient(-45deg,var(--sx-cell-caution, oklch(0.62 0.15 58)) 0 2.4px,transparent 2.4px 6.5px),var(--sx-cell-track, oklch(0.928 0.018 249))}.ds-cell:is([data-state=clear],[data-state=neutral])::after{content:'';position:absolute;border-radius:1px}.ds-cell[data-state=clear]::after{inset:calc(50% - max(1px,6%)) 24%;background:var(--sx-cell-clear, oklch(0.57 0.036 258))}.ds-cell[data-state=neutral]::after{inset:20% 30%;background:var(--sx-cell-limited, oklch(0.58 0.035 250))}.ds-cell[data-state=error]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sx-cell-failed, oklch(0.55 0.012 262))}.ds-cell[data-state=skipped]{background:transparent;outline:1px dashed var(--sx-cell-na, oklch(0.596 0.042 254));outline-offset:-1px}.ds-cell-name{text-wrap:balance;overflow-wrap:anywhere}.ds-reading,.ds-check::after{grid-area:2 / 2;align-self:start;font-size:.8125rem;font-weight:400;color:var(--sx-text-muted,oklch(0.424 0.064 252));overflow-wrap:anywhere}.ds-check::after{content:\"Warning sign\";font-weight:600;visibility:hidden}.ds-cell[data-state=malicious]+.ds-reading{color:var(--sx-malicious-fg,oklch(0.466 0.18 23));font-weight:600}.ds-cell[data-state=suspicious]+.ds-reading{color:var(--sx-suspicious-fg,oklch(0.49 0.12 55));font-weight:600}@media(max-width:19.99rem){.ds-strip{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}@media(min-width:40rem){.ds-strip{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-flow:row;gap:.75rem}}.ds-tag{display:inline-grid;box-sizing:border-box;min-width:1.25rem;height:1.25rem;place-items:center;border:1px solid var(--sx-border, oklch(0.874 0.026 244));border-radius:3px;padding:0 0.25rem;color:var(--sx-text-muted, oklch(0.424 0.064 252));font:500 0.78125rem/1 system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;font-variant-numeric:tabular-nums}"
     }
   ],
   "narrative": {
     "northStar": "The harbor lookout",
-    "overview": "Scrutinix opens on a quiet blue harbor with a lighthouse on the shore. The question, address field and Analyze button sit together above the water. In daylight the sky is pale and cool. At night the shore deepens to navy and the lighthouse is lit. The same lighthouse silhouette identifies the site in the header, app icon and share previews.\n\nOnce checking starts, the view becomes a report. The verdict and the registered domain lead, with the instruction alongside the evidence that supports it. The wide result band can carry a small drawing of the shoreline. About and Privacy carry the sky into their introductions and settle into a flat reading surface.",
+    "overview": "Scrutinix opens on a quiet blue harbor with a lighthouse on the shore. The question, address field and Analyze button sit together above the water. In daylight the sky is pale and cool. At night the shore deepens to navy and the lighthouse is lit. The same lighthouse silhouette identifies the site in the header, app icon and share previews.\n\nWhen a scan starts, the answer takes the center of the page. The verdict, instruction and main finding sit directly on the sky. The highlighted address, checks and history form one column above the shore. About and Privacy carry the sky into their introductions and settle into a flat reading surface.",
     "keyCharacteristics": [
       "Cool light and dark palettes with clear blue actions and focus.",
       "Newsreader for the headline, verdict and headings, with system faces for controls and data.",
