@@ -462,13 +462,14 @@ function answerReported({ signals, lists, now }: Context): Answer {
 
 const UNSEEN_PAGE = "If we can't open the page, we can't vouch for it.";
 
-/** "mailto:" for a Location the probe didn't open; null if it isn't a link. */
-function schemeOf(location: string, base: string): string | null {
-  try {
-    return new URL(location, base || undefined).protocol;
-  } catch {
-    return null;
-  }
+/**
+ * "mailto:" for a Location the probe didn't open; null if it isn't a link.
+ * The probe opens every web address it can read, relative ones included, so
+ * one left here is broken. Read as text: browsers disagree on some hosts.
+ */
+function schemeOf(location: string): string | null {
+  const scheme = /^[a-z][a-z\d+.-]*:/i.exec(location)?.[0].toLowerCase();
+  return !scheme || /^https?:$/.test(scheme) ? null : scheme;
 }
 
 function answerDestination({
@@ -502,9 +503,7 @@ function answerDestination({
   // unreadable address, but a browser would go on to it.
   const last = hops.at(-1);
   const unopened =
-    last?.location && REDIRECT_STATUSES.has(last.status)
-      ? { location: last.location, from: last.url }
-      : null;
+    (last && REDIRECT_STATUSES.has(last.status) && last.location) || null;
   const finished = data.reachable && unopened === null;
 
   // Sites by registered domain when the parser is here; hosts otherwise,
@@ -545,7 +544,7 @@ function answerDestination({
       followed > 0
         ? `After ${countOf(followed, "redirect")}${through}, the next one points`
         : "Its redirect points";
-    const scheme = schemeOf(unopened.location, unopened.from);
+    const scheme = schemeOf(unopened);
     route = scheme
       ? `${lead} to a non-web address (${scheme}), which we don't open, so we can't confirm where it finally leads.`
       : `${lead} to an address that isn't a valid link, so we can't confirm where it finally leads.`;
@@ -571,7 +570,15 @@ function answerDestination({
     route = forwards ? "" : "This site, with no redirects.";
   }
 
-  const downgraded = hops.some(redirectsOverHttp);
+  // The next address is the Location as the server resolved it. Firefox
+  // can't always resolve it again: it refuses some hosts Node accepts.
+  const downgraded = hops.some(
+    (hop, i) =>
+      redirectsOverHttp(hop) ||
+      (hops[i + 1]?.url ?? (data.reachable ? "" : data.finalUrl)).startsWith(
+        "http:",
+      ),
+  );
   const passwordHosts =
     content && content.passwordInputCount > 0
       ? (content.crossOriginPasswordFormHosts ?? [])
