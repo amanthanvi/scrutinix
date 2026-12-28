@@ -13,7 +13,7 @@ and `CLAUDE.md` for the component map.
 
 ## Current snapshot
 
-- [x] CI runs formatting, lint and typechecking together on the Verify runner. All three must pass before unit, integration and DOM tests run in their original order. Audit, the build and browser checks keep their existing gates.
+- [x] CI runs formatting, lint and typechecking together on the Verify runner. Each check has its own output group and reports its exit code on failure. All three must pass before unit, integration and DOM tests run in their original order. Audit, the build and browser checks keep their existing gates.
 
 - [x] Overlapping scans in one process share a pending Redis read for the same key and its one-second deadline. In an offline batch of three identical links, Redis read commands fell from six to two on both hits and misses. The SDK already grouped those commands into one HTTP request. When reads started on separate event-loop turns and overlapped, requests fell from three to one. Each row kept its own scan ID. A miss still ran three sets of checks.
 
