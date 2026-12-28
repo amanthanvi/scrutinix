@@ -13,6 +13,11 @@ concurrency:
   group: verify-smoke-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node's installer downloads a 236 MB GPU package on Linux x64.
+# The URL model runs on the CPU libraries already in the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   smoke:
     name: Doctor, smoke, and drive
@@ -41,6 +46,8 @@ jobs:
           exit "$status"
 
       - name: Install Playwright Chromium
+        # As in ci.yml: apt can stall until the job's own limit.
+        timeout-minutes: 5
         run: |
           status=0
           npx playwright install --with-deps chromium > "$RUNNER_TEMP/playwright-install.log" 2>&1 || status=$?
