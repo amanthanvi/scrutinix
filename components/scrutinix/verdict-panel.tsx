@@ -73,20 +73,17 @@ const EXPIRED_SHARE_LINE = `This shared result is more than ${SHARE_MAX_AGE_WORD
 /**
  * A shared snapshot's time, fixed to UTC: shared views render on the
  * server, so a viewer-local time would differ from the server's and break
- * hydration for nearly every viewer.
+ * hydration for nearly every viewer. Not `toLocaleString`: Safari joins the
+ * date and time with "at" where Node writes a comma.
  */
 export function formatSnapshotTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("en-US", {
-    timeZone: "UTC",
-    timeZoneName: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  // "Thu, 01 Jan 2026 09:00:00 GMT", the same in every engine.
+  const [, day, month, year, time = ""] = date.toUTCString().split(" ");
+  const hour = date.getUTCHours();
+  const clock = String(hour % 12 || 12).padStart(2, "0") + time.slice(2, 5);
+  return `${month} ${Number(day)}, ${year}, ${clock} ${hour < 12 ? "AM" : "PM"} UTC`;
 }
 
 /** Viewer-local time, for client-only metadata (a scan's finish time). */
@@ -534,7 +531,7 @@ export function VerdictBand({
           </p>
           {onRunSharedScan ? (
             <SharedScan
-              url={sharedSnapshot.url}
+              url={sharedUrl}
               onClick={onRunSharedScan}
               label="Run a fresh scan"
             />

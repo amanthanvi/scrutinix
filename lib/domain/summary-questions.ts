@@ -14,7 +14,6 @@ import {
 } from "@/lib/domain/feed-copy";
 import { PRIVATE_ADDRESSES_OMITTED } from "@/lib/domain/blocked-address";
 import { hostOf } from "@/lib/domain/url";
-import { redirectsOverHttp } from "@/lib/domain/redirects";
 import {
   hasConfirmedReputationHit,
   VT_CONVICTION_ENGINES,
@@ -462,14 +461,8 @@ function answerReported({ signals, lists, now }: Context): Answer {
 
 const UNSEEN_PAGE = "If we can't open the page, we can't vouch for it.";
 
-/** "mailto:" for a Location the probe didn't open; null if it isn't a link. */
-function schemeOf(location: string, base: string): string | null {
-  try {
-    return new URL(location, base || undefined).protocol;
-  } catch {
-    return null;
-  }
-}
+/** The probe's note on a Location it won't open, and its scheme if not web. */
+const REFUSED = /stopped at a (?:Location header|non-HTTP scheme \((.+?)\))/;
 
 function answerDestination({
   url,
@@ -502,10 +495,10 @@ function answerDestination({
   // unreadable address, but a browser would go on to it.
   const last = hops.at(-1);
   const unopened =
-    last?.location && REDIRECT_STATUSES.has(last.status)
-      ? { location: last.location, from: last.url }
-      : null;
-  const finished = data.reachable && unopened === null;
+    last && REDIRECT_STATUSES.has(last.status) ? last.location : undefined;
+  const finished = data.reachable && !unopened;
+  // Take the probe's word for it: browsers read some Locations differently.
+  const refused = unopened ? REFUSED.exec(data.observations.join(" ")) : null;
 
   // Sites by registered domain when the parser is here; hosts otherwise,
   // and then a different host is never claimed to be a different site.
@@ -537,7 +530,7 @@ function answerDestination({
   const forwards = pageForward(data);
   const arrival = forwards ? "It reaches" : "It ends on";
   let route: string;
-  if (data.reachable && unopened) {
+  if (refused) {
     // Every hop before the last was followed; the last one wasn't.
     const followed = data.totalHops - 1;
     const through = via.length > 0 ? ` through ${formatList(via)}` : "";
@@ -545,9 +538,9 @@ function answerDestination({
       followed > 0
         ? `After ${countOf(followed, "redirect")}${through}, the next one points`
         : "Its redirect points";
-    const scheme = schemeOf(unopened.location, unopened.from);
+    const scheme = refused[1];
     route = scheme
-      ? `${lead} to a non-web address (${scheme}), which we don't open, so we can't confirm where it finally leads.`
+      ? `${lead} to a non-web address (${scheme}:), which we don't open, so we can't confirm where it finally leads.`
       : `${lead} to an address that isn't a valid link, so we can't confirm where it finally leads.`;
   } else if (!finished) {
     const through = via.length > 0 ? `, through ${formatList(via)},` : "";
@@ -571,7 +564,15 @@ function answerDestination({
     route = forwards ? "" : "This site, with no redirects.";
   }
 
-  const downgraded = hops.some(redirectsOverHttp);
+  // The scorer's `redirectsOverHttp`, read from where the probe went next:
+  // Firefox refuses some hosts Node accepts, and Chromium accepts some Node
+  // refuses. A chain cut short ends on a Location the probe had read as a web
+  // address. URL parsers drop leading spaces and any tabs.
+  const cutShort = refused ? "" : (unopened ?? "").replace(/^[\t ]+|\t/g, "");
+  const downgraded = [
+    ...hops.slice(1).map((hop) => hop.url),
+    cutShort && (/^[a-z][a-z\d+.-]*:/i.test(cutShort) ? cutShort : last?.url),
+  ].some((link) => link && /^http:/i.test(link));
   const passwordHosts =
     content && content.passwordInputCount > 0
       ? (content.crossOriginPasswordFormHosts ?? [])

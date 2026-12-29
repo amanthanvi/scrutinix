@@ -41,6 +41,7 @@ const EXAMPLE = "https://paypal.com.example.org/login";
 const EXAMPLE_NOTICE =
   "Example link filled in. Review the address below or press Analyze to check it.";
 
+/** `url` is normalized (see `mayBeOneTimeLink`). */
 export function linkWarning(url: string) {
   return mayBeOneTimeLink(url) ? "This may be a one-time link." : undefined;
 }
@@ -186,6 +187,8 @@ interface SingleInputProps {
   onUrlChange: (v: string) => void;
   onPasteList: (list: string) => void;
   error?: string | null;
+  /** What to know about the link in the field before scanning it. */
+  warning?: string;
   streaming: boolean;
   offerExample: boolean;
   /** A result for this input is on screen: Analyze steps back to outline. */
@@ -199,6 +202,7 @@ export function SingleInput({
   onUrlChange,
   onPasteList,
   error,
+  warning,
   streaming,
   showingResult = false,
   offerExample,
@@ -429,10 +433,7 @@ export function SingleInput({
               Try an example
             </button>
           ) : null}
-          <PublicLinksNote
-            filled={Boolean(url.trim())}
-            warning={linkWarning(url)}
-          />
+          <PublicLinksNote filled={Boolean(url.trim())} warning={warning} />
         </div>
       ) : null}
     </div>
